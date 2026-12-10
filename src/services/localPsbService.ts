@@ -1,0 +1,623 @@
+import { Timestamp } from 'firebase/firestore';
+import {
+  Applicant,
+  ApplicantFormInput,
+  DEFAULT_ACADEMIC_YEAR,
+  Lead,
+  LeadFormInput,
+  RegistrationStatus,
+} from '../types/psb';
+import {
+  sanitizeAcademicYear,
+  sanitizeApplicantPayload,
+  sanitizeLeadPayload,
+  validateApplicantInput,
+  validateLeadInput,
+} from '../utils/validation';
+
+const APPLICANTS_KEY = 'psb_pesantren_applicants_v1';
+const LEADS_KEY = 'psb_pesantren_leads_v1';
+const SEEDED_KEY = 'psb_pesantren_local_seeded_v1';
+
+type StoredApplicant = Omit<Applicant, 'createdAt' | 'updatedAt' | 'academicYear'> & {
+  academicYear?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+};
+
+type StoredLead = Omit<Lead, 'createdAt' | 'updatedAt' | 'academicYear'> & {
+  academicYear?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+};
+
+function makeId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function toApplicant(raw: StoredApplicant): Applicant {
+  return {
+    ...raw,
+    academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    createdAt: Timestamp.fromMillis(raw.createdAtMs),
+    updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
+  };
+}
+
+function toLead(raw: StoredLead): Lead {
+  return {
+    ...raw,
+    academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    createdAt: Timestamp.fromMillis(raw.createdAtMs),
+    updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
+  };
+}
+
+function readStoredApplicants(): StoredApplicant[] {
+  try {
+    const raw = localStorage.getItem(APPLICANTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredApplicants(items: StoredApplicant[]) {
+  localStorage.setItem(APPLICANTS_KEY, JSON.stringify(items));
+}
+
+function readStoredLeads(): StoredLead[] {
+  try {
+    const raw = localStorage.getItem(LEADS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredLeads(items: StoredLead[]) {
+  localStorage.setItem(LEADS_KEY, JSON.stringify(items));
+}
+
+export function ensureInitialLocalSeed(): void {
+  if (localStorage.getItem(SEEDED_KEY) === 'true') {
+    return;
+  }
+  const existingApplicants = readStoredApplicants();
+  const existingLeads = readStoredLeads();
+  if (existingApplicants.length === 0 && existingLeads.length === 0) {
+    seedLocalSampleData(DEFAULT_ACADEMIC_YEAR);
+  } else {
+    localStorage.setItem(SEEDED_KEY, 'true');
+  }
+}
+
+export function isLocalSeeded(): boolean {
+  return localStorage.getItem(SEEDED_KEY) === 'true';
+}
+
+export function loadLocalData(): { applicants: Applicant[]; leads: Lead[] } {
+  const applicants = readStoredApplicants()
+    .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+    .map(toApplicant);
+  const leads = readStoredLeads()
+    .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+    .map(toLead);
+  return { applicants, leads };
+}
+
+export function createLocalApplicant(
+  rawInput: ApplicantFormInput,
+  teamName = 'Tim Panitia PSB'
+): string {
+  const err = validateApplicantInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeApplicantPayload(rawInput);
+  const now = Date.now();
+  const id = makeId('app');
+  const next: StoredApplicant = {
+    id,
+    ...clean,
+    createdBy: 'local_panitia',
+    createdByEmail: teamName.slice(0, 80),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+
+  const current = readStoredApplicants();
+  writeStoredApplicants([next, ...current]);
+  return id;
+}
+
+export function updateLocalApplicant(
+  applicantId: string,
+  rawInput: ApplicantFormInput
+): void {
+  const err = validateApplicantInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeApplicantPayload(rawInput);
+  const current = readStoredApplicants();
+  const now = Date.now();
+  writeStoredApplicants(
+    current.map((item) =>
+      item.id === applicantId ? { ...item, ...clean, updatedAtMs: now } : item
+    )
+  );
+}
+
+export function updateLocalApplicantStatus(
+  applicantId: string,
+  payload: {
+    status: RegistrationStatus;
+    statusCategoryReason: string;
+    statusReason: string;
+    selectionSchedule: string;
+    followUpNotes: string;
+  }
+): void {
+  if (
+    (payload.status === 'ragu' || payload.status === 'mengundurkan_diri') &&
+    payload.statusReason.trim().length < 3
+  ) {
+    throw new Error(
+      payload.status === 'ragu'
+        ? 'Alasan ragu-ragu wajib diisi minimal 3 karakter.'
+        : 'Alasan mengundurkan diri wajib diisi minimal 3 karakter.'
+    );
+  }
+
+  const current = readStoredApplicants();
+  const now = Date.now();
+  writeStoredApplicants(
+    current.map((item) =>
+      item.id === applicantId
+        ? {
+            ...item,
+            status: payload.status,
+            statusCategoryReason:
+              payload.status === 'ragu' || payload.status === 'mengundurkan_diri'
+                ? payload.statusCategoryReason.trim().slice(0, 100)
+                : '',
+            statusReason:
+              payload.status === 'ragu' || payload.status === 'mengundurkan_diri'
+                ? payload.statusReason.trim().slice(0, 500)
+                : '',
+            selectionSchedule: payload.selectionSchedule.trim().slice(0, 80),
+            followUpNotes: payload.followUpNotes.trim().slice(0, 500),
+            updatedAtMs: now,
+          }
+        : item
+    )
+  );
+}
+
+export function deleteLocalApplicant(applicantId: string): void {
+  const current = readStoredApplicants();
+  writeStoredApplicants(current.filter((item) => item.id !== applicantId));
+}
+
+export function createLocalLead(
+  rawInput: LeadFormInput,
+  teamName = 'Tim Panitia PSB'
+): string {
+  const err = validateLeadInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeLeadPayload(rawInput);
+  const now = Date.now();
+  const id = makeId('lead');
+  const next: StoredLead = {
+    id,
+    ...clean,
+    createdBy: 'local_panitia',
+    createdByEmail: teamName.slice(0, 80),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+
+  const current = readStoredLeads();
+  writeStoredLeads([next, ...current]);
+  return id;
+}
+
+export function updateLocalLead(leadId: string, rawInput: LeadFormInput): void {
+  const err = validateLeadInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeLeadPayload(rawInput);
+  const current = readStoredLeads();
+  const now = Date.now();
+  writeStoredLeads(
+    current.map((item) =>
+      item.id === leadId ? { ...item, ...clean, updatedAtMs: now } : item
+    )
+  );
+}
+
+export function markLocalLeadConverted(
+  leadId: string,
+  applicantId: string
+): void {
+  const current = readStoredLeads();
+  const now = Date.now();
+  writeStoredLeads(
+    current.map((item) =>
+      item.id === leadId
+        ? {
+            ...item,
+            followUpStatus: 'dikonversi',
+            convertedApplicantId: applicantId.slice(0, 128),
+            updatedAtMs: now,
+          }
+        : item
+    )
+  );
+}
+
+export function deleteLocalLead(leadId: string): void {
+  const current = readStoredLeads();
+  writeStoredLeads(current.filter((item) => item.id !== leadId));
+}
+
+export function exportLocalBackupJson(academicYearFilter: string): string {
+  const applicants = readStoredApplicants().filter(
+    (a) =>
+      academicYearFilter === 'ALL' ||
+      (a.academicYear || DEFAULT_ACADEMIC_YEAR) === academicYearFilter
+  );
+  const leads = readStoredLeads().filter(
+    (l) =>
+      academicYearFilter === 'ALL' ||
+      (l.academicYear || DEFAULT_ACADEMIC_YEAR) === academicYearFilter
+  );
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      academicYearFilter,
+      applicants,
+      leads,
+    },
+    null,
+    2
+  );
+}
+
+export function importLocalBackupJson(jsonText: string): {
+  importedApplicants: number;
+  importedLeads: number;
+  yearsFound: string[];
+} {
+  const parsed = JSON.parse(jsonText) as {
+    applicants?: StoredApplicant[];
+    leads?: StoredLead[];
+  };
+  const incomingApps = Array.isArray(parsed.applicants) ? parsed.applicants : [];
+  const incomingLeads = Array.isArray(parsed.leads) ? parsed.leads : [];
+
+  const currentApps = readStoredApplicants();
+  const currentLeads = readStoredLeads();
+
+  const appMap = new Map<string, StoredApplicant>();
+  currentApps.forEach((a) => appMap.set(a.id, a));
+  incomingApps.forEach((a) => {
+    if (a && typeof a.id === 'string' && typeof a.fullName === 'string') {
+      appMap.set(a.id, {
+        ...a,
+        academicYear: sanitizeAcademicYear(a.academicYear || DEFAULT_ACADEMIC_YEAR),
+      });
+    }
+  });
+
+  const leadMap = new Map<string, StoredLead>();
+  currentLeads.forEach((l) => leadMap.set(l.id, l));
+  incomingLeads.forEach((l) => {
+    if (l && typeof l.id === 'string' && typeof l.contactName === 'string') {
+      leadMap.set(l.id, {
+        ...l,
+        academicYear: sanitizeAcademicYear(l.academicYear || DEFAULT_ACADEMIC_YEAR),
+      });
+    }
+  });
+
+  const mergedApps = Array.from(appMap.values());
+  const mergedLeads = Array.from(leadMap.values());
+
+  writeStoredApplicants(mergedApps);
+  writeStoredLeads(mergedLeads);
+  localStorage.setItem(SEEDED_KEY, 'true');
+
+  const yearsFound = Array.from(
+    new Set([
+      ...mergedApps.map((a) => a.academicYear || DEFAULT_ACADEMIC_YEAR),
+      ...mergedLeads.map((l) => l.academicYear || DEFAULT_ACADEMIC_YEAR),
+    ])
+  );
+
+  return {
+    importedApplicants: incomingApps.length,
+    importedLeads: incomingLeads.length,
+    yearsFound,
+  };
+}
+
+export function seedLocalSampleData(
+  academicYear = DEFAULT_ACADEMIC_YEAR
+): void {
+  const targetYear = sanitizeAcademicYear(academicYear);
+  const now = Date.now();
+  const sampleApplicants: StoredApplicant[] = [
+    {
+      id: makeId('app'),
+      academicYear: targetYear,
+      registrationCode: 'PSB-INT-001',
+      fullName: 'Muhammad Farhan Al-Faruq',
+      gender: 'Putra',
+      track: 'internal_sma',
+      targetLevel: 'SMA IT',
+      originClass: '9A Putra',
+      domicileCity: 'Kota Depok',
+      domicileProvince: 'Jawa Barat',
+      domicileAddress: 'Jl. Margonda Raya No. 42, Beji',
+      originSchoolLevel: 'SMP IT (Internal)',
+      originSchoolName: 'SMP IT Darul Hikmah (Internal)',
+      promoName: 'Promo Internal Alumni SMP IT',
+      promoBenefit: 'Bebas Biaya Formulir & Potongan Gedung 30%',
+      infoSource: 'Santri / Alumni SMP IT Internal',
+      parentName: 'H. Ahmad Fauzi',
+      parentPhone: '0812-8890-1122',
+      status: 'tes_seleksi',
+      statusCategoryReason: '',
+      statusReason: '',
+      selectionSchedule: 'Sabtu, 19 Des 2026 · 08.00 WIB',
+      followUpNotes: 'Berkas rapor kelas 7-8 sudah lengkap, siap tes tahfidz & akademik.',
+      linkedLeadId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 50000,
+      updatedAtMs: now - 50000,
+    },
+    {
+      id: makeId('app'),
+      academicYear: targetYear,
+      registrationCode: 'PSB-INT-002',
+      fullName: 'Aisyah Humaira Zahra',
+      gender: 'Putri',
+      track: 'internal_sma',
+      targetLevel: 'SMA IT',
+      originClass: '9B Putri',
+      domicileCity: 'Kota Bogor',
+      domicileProvince: 'Jawa Barat',
+      domicileAddress: 'Perum Yasmin Sektor VI Blok C2',
+      originSchoolLevel: 'SMP IT (Internal)',
+      originSchoolName: 'SMP IT Darul Hikmah (Internal)',
+      promoName: 'Promo Internal Alumni SMP IT',
+      promoBenefit: 'Bebas Biaya Formulir & Potongan Gedung 30%',
+      infoSource: 'Santri / Alumni SMP IT Internal',
+      parentName: 'Hj. Siti Rahmawati',
+      parentPhone: '0813-4455-7788',
+      status: 'ragu',
+      statusCategoryReason: 'Menunggu Diskusi Keluarga Besar',
+      statusReason:
+        'Orang tua masih mendiskusikan pilihan peminatan saintek di SMA IT atau program khusus tahfidz.',
+      selectionSchedule: '',
+      followUpNotes:
+        'Dijadwalkan konsultasi kurikulum SMA IT dengan Wakil Kurikulum pekan ini.',
+      linkedLeadId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 40000,
+      updatedAtMs: now - 40000,
+    },
+    {
+      id: makeId('app'),
+      academicYear: targetYear,
+      registrationCode: 'PSB-INT-003',
+      fullName: 'Zaidan Hakim Pratama',
+      gender: 'Putra',
+      track: 'internal_sma',
+      targetLevel: 'SMA IT',
+      originClass: '9C Putra',
+      domicileCity: 'Jakarta Selatan',
+      domicileProvince: 'DKI Jakarta',
+      domicileAddress: 'Jl. Kebagusan Dalam No. 18, Pasar Minggu',
+      originSchoolLevel: 'SMP IT (Internal)',
+      originSchoolName: 'SMP IT Darul Hikmah (Internal)',
+      promoName: "Beasiswa Tahfidz Qur'an",
+      promoBenefit: 'Potongan SPP / Uang Pangkal s.d. 50%',
+      infoSource: 'Rekomendasi Guru / Ustadz',
+      parentName: 'Budi Santoso, S.T.',
+      parentPhone: '0811-2233-9900',
+      status: 'diterima',
+      statusCategoryReason: '',
+      statusReason: '',
+      selectionSchedule: 'Lulus Seleksi Gelombang 1',
+      followUpNotes: 'Hafalan 8 juz terverifikasi, sudah konfirmasi daftar ulang.',
+      linkedLeadId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 30000,
+      updatedAtMs: now - 30000,
+    },
+    {
+      id: makeId('app'),
+      academicYear: targetYear,
+      registrationCode: 'PSB-EKS-101',
+      fullName: 'Naufal Dzaki Ramadhan',
+      gender: 'Putra',
+      track: 'eksternal_smp',
+      targetLevel: 'SMP IT',
+      originClass: '-',
+      domicileCity: 'Kota Bandung',
+      domicileProvince: 'Jawa Barat',
+      domicileAddress: 'Komplek Antapani Mas Blok D-11',
+      originSchoolLevel: 'SD / MI',
+      originSchoolName: 'SDIT Al-Falah Bandung',
+      promoName: 'Early Bird Gelombang 1',
+      promoBenefit: 'Potongan Uang Pangkal 25%',
+      infoSource: 'Instagram / TikTok Pesantren',
+      parentName: 'Rizky Ramadhan',
+      parentPhone: '0856-7711-2200',
+      status: 'mendaftar',
+      statusCategoryReason: '',
+      statusReason: '',
+      selectionSchedule: 'Menunggu Verifikasi Berkas',
+      followUpNotes:
+        'Baru melunasi biaya formulir Early Bird, perlu kirim panduan tes masuk.',
+      linkedLeadId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 20000,
+      updatedAtMs: now - 20000,
+    },
+    {
+      id: makeId('app'),
+      academicYear: targetYear,
+      registrationCode: 'PSB-EKS-102',
+      fullName: 'Khansa Nabila Putri',
+      gender: 'Putri',
+      track: 'eksternal_sma',
+      targetLevel: 'SMA IT',
+      originClass: '-',
+      domicileCity: 'Kota Bekasi',
+      domicileProvince: 'Jawa Barat',
+      domicileAddress: 'Jl. Kemang Pratama 2 No. 9',
+      originSchoolLevel: 'SMP / MTs (Eksternal)',
+      originSchoolName: 'SMPN 2 Kota Bekasi',
+      promoName: 'Jalur Prestasi Akademik & Lomba',
+      promoBenefit: 'Potongan Biaya Masuk 20%',
+      infoSource: 'Website Resmi Pesantren',
+      parentName: 'Dr. Hendra Wijaya',
+      parentPhone: '0817-9900-3344',
+      status: 'mengundurkan_diri',
+      statusCategoryReason: 'Diterima di Sekolah Negeri / Unggulan Lain',
+      statusReason:
+        'Calon santri diterima jalur prestasi di SMAN unggulan dekat rumah orang tua di Bekasi.',
+      selectionSchedule: '',
+      followUpNotes:
+        'Wali santri sudah mengonfirmasi pengunduran diri dengan baik melalui telepon.',
+      linkedLeadId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 10000,
+      updatedAtMs: now - 10000,
+    },
+    {
+      id: makeId('app'),
+      academicYear: targetYear,
+      registrationCode: 'PSB-EKS-103',
+      fullName: 'Safira Azzahra',
+      gender: 'Putri',
+      track: 'eksternal_smp',
+      targetLevel: 'SMP IT',
+      originClass: '-',
+      domicileCity: 'Kab. Tangerang',
+      domicileProvince: 'Banten',
+      domicileAddress: 'BSD City Cluster The Zora Blok B5',
+      originSchoolLevel: 'SD / MI',
+      originSchoolName: 'MI Pembangunan UIN Jakarta',
+      promoName: 'Diskon Saudara Kandung',
+      promoBenefit: 'Potongan Uang Pangkal 15% (Anak ke-2+)',
+      infoSource: 'Wali Santri Terdata / Saudara',
+      parentName: 'Ibu Ratna Dewi',
+      parentPhone: '0812-3400-5678',
+      status: 'tes_seleksi',
+      statusCategoryReason: '',
+      statusReason: '',
+      selectionSchedule: 'Minggu, 20 Des 2026 · 09.00 WIB',
+      followUpNotes:
+        'Adik dari santri kelas 10 SMA IT; orang tua meminta jadwal tes offline.',
+      linkedLeadId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 5000,
+      updatedAtMs: now - 5000,
+    },
+  ];
+
+  const sampleLeads: StoredLead[] = [
+    {
+      id: makeId('lead'),
+      academicYear: targetYear,
+      contactName: 'Bapak Irfan Maulana',
+      phone: '0813-9090-4545',
+      leadCategory: 'kontak_baru',
+      childName: 'Raffi Al-Ghifari',
+      childGender: 'Putra',
+      targetLevel: 'SMP IT',
+      track: 'eksternal_smp',
+      domicileCity: 'Kota Tangerang Selatan',
+      originSchoolName: 'SDN Pondok Aren 03',
+      infoSource: 'Instagram / TikTok Pesantren',
+      promoInterest: 'Early Bird Gelombang 1',
+      existingSantriRef: '',
+      inquirySummary:
+        'Menanyakan rincian uang pangkal, SPP bulanan asrama, dan kuota kamar putra SMP IT.',
+      followUpStatus: 'sedang_follow_up',
+      convertedApplicantId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 30000,
+      updatedAtMs: now - 30000,
+    },
+    {
+      id: makeId('lead'),
+      academicYear: targetYear,
+      contactName: 'Ibu Nisa Kurniawati',
+      phone: '0852-1122-3344',
+      leadCategory: 'kontak_lama_bertanya',
+      childName: 'Salma Khoirunnisa',
+      childGender: 'Putri',
+      targetLevel: 'SMA IT',
+      track: 'eksternal_sma',
+      domicileCity: 'Kota Cirebon',
+      originSchoolName: 'MTsN 1 Kota Cirebon',
+      infoSource: 'WhatsApp Broadcast / Status',
+      promoInterest: "Beasiswa Tahfidz Qur'an",
+      existingSantriRef: '',
+      inquirySummary:
+        'Pernah bertanya saat open house tahun lalu, kini menghubungi kembali untuk menanyakan syarat beasiswa tahfidz SMA.',
+      followUpStatus: 'berminat',
+      convertedApplicantId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 20000,
+      updatedAtMs: now - 20000,
+    },
+    {
+      id: makeId('lead'),
+      academicYear: targetYear,
+      contactName: 'H. Ahmad Fauzi',
+      phone: '0812-8890-1122',
+      leadCategory: 'wali_santri_mendaftar_kembali',
+      childName: 'Nayla Salsabila',
+      childGender: 'Putri',
+      targetLevel: 'SMP IT',
+      track: 'eksternal_smp',
+      domicileCity: 'Kota Depok',
+      originSchoolName: 'SDIT Nurul Fikri Depok',
+      infoSource: 'Wali Santri Terdata / Saudara',
+      promoInterest: 'Diskon Saudara Kandung',
+      existingSantriRef: 'Wali dari M. Farhan Al-Faruq (Kelas 9A Putra)',
+      inquirySummary:
+        'Wali santri existing mendaftarkan adik perempuannya masuk SMP IT dan meminta aktivasi diskon saudara kandung.',
+      followUpStatus: 'baru_masuk',
+      convertedApplicantId: '',
+      createdBy: 'local_panitia',
+      createdByEmail: 'Tim Panitia PSB',
+      createdAtMs: now - 10000,
+      updatedAtMs: now - 10000,
+    },
+  ];
+
+  const existingApps = readStoredApplicants();
+  const existingLeads = readStoredLeads();
+  writeStoredApplicants([...sampleApplicants, ...existingApps]);
+  writeStoredLeads([...sampleLeads, ...existingLeads]);
+  localStorage.setItem(SEEDED_KEY, 'true');
+}

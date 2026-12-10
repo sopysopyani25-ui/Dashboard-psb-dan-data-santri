@@ -1,0 +1,6 @@
+{
+  "name": "Dashboard PSB Pesantren",
+  "description": "Aplikasi dashboard Penerimaan Santri Baru (PSB) SMP IT & SMA IT untuk pengelolaan pendaftar internal kelas 9, pendaftar eksternal, status pendaftaran beserta alasan, serta manajemen kontak leads.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

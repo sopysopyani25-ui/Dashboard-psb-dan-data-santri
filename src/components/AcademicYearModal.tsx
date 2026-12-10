@@ -1,0 +1,301 @@
+import { useRef, useState } from 'react';
+import {
+  CalendarPlus,
+  Check,
+  Download,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { Applicant, Lead } from '../types/psb';
+import {
+  AcademicYearConfig,
+  isValidYearFormat,
+} from '../services/academicYearService';
+
+interface AcademicYearModalProps {
+  open: boolean;
+  config: AcademicYearConfig;
+  allApplicants: Applicant[];
+  allLeads: Lead[];
+  isCloudMode: boolean;
+  onClose: () => void;
+  onUpdateConfig: (next: AcademicYearConfig) => void;
+  onExportBackup: (yearFilter: string) => void;
+  onImportBackup: (jsonText: string) => Promise<{
+    importedApplicants: number;
+    importedLeads: number;
+    yearsFound: string[];
+  }>;
+}
+
+export function AcademicYearModal({
+  open,
+  config,
+  allApplicants,
+  allLeads,
+  isCloudMode,
+  onClose,
+  onUpdateConfig,
+  onExportBackup,
+  onImportBackup,
+}: AcademicYearModalProps) {
+  const [newYear, setNewYear] = useState('');
+  const [teamName, setTeamName] = useState(config.teamName);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  if (!open) return null;
+
+  const handleAddYear = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const cleaned = newYear.trim();
+    if (!isValidYearFormat(cleaned)) {
+      setError('Gunakan format Tahun Ajaran YYYY/YYYY (contoh: 2028/2029).');
+      return;
+    }
+    if (config.years.includes(cleaned)) {
+      setError(`Tahun Ajaran ${cleaned} sudah terdaftar.`);
+      return;
+    }
+    onUpdateConfig({
+      ...config,
+      years: [...config.years, cleaned],
+      activeYear: cleaned,
+    });
+    setNewYear('');
+    setNotice(`Tahun Ajaran ${cleaned} berhasil ditambahkan & diaktifkan.`);
+  };
+
+  const handleSaveTeam = () => {
+    setError(null);
+    onUpdateConfig({
+      ...config,
+      teamName: teamName.trim() || 'Tim Panitia PSB',
+    });
+    setNotice('Nama tim / petugas PSB berhasil diperbarui.');
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const text = await file.text();
+      const res = await onImportBackup(text);
+      setNotice(
+        `Berhasil mengimpor ${res.importedApplicants} pendaftar dan ${res.importedLeads} kontak leads.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'File JSON backup tidak valid.'
+      );
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Kelola Tahun Ajaran (TA) & Tim PSB
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Buka periode tahun ajaran baru, atur tim panitia aktif, serta ekspor/impor data serah terima antarperiode
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+            aria-label="Tutup modal"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 overflow-y-auto space-y-6">
+          {error && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+              {notice}
+            </div>
+          )}
+
+          {/* Section 1: Daftar Tahun Ajaran */}
+          <div className="space-y-3">
+            <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+              Daftar Tahun Ajaran Tersedia
+            </div>
+
+            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+              {config.years.map((yr) => {
+                const appCount = allApplicants.filter(
+                  (a) => a.academicYear === yr
+                ).length;
+                const leadCount = allLeads.filter(
+                  (l) => l.academicYear === yr
+                ).length;
+                const isActive = config.activeYear === yr;
+                return (
+                  <div
+                    key={yr}
+                    className={`px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
+                      isActive ? 'bg-teal-50/70' : 'bg-white'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-sm font-bold text-slate-900 font-mono">
+                        TA {yr}
+                      </div>
+                      <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                        {appCount} Pendaftar · {leadCount} Leads
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateConfig({ ...config, activeYear: yr })
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-teal-700 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {isActive && <Check className="w-3.5 h-3.5" />}
+                      <span>{isActive ? 'TA Aktif' : 'Pilih TA Ini'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Add New TA */}
+            <form onSubmit={handleAddYear} className="flex flex-wrap gap-2 pt-1">
+              <input
+                type="text"
+                value={newYear}
+                onChange={(e) => setNewYear(e.target.value)}
+                placeholder="Tambah TA baru (contoh: 2028/2029)"
+                className="flex-1 min-w-[200px] px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+              />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                <span>Tambah TA Baru</span>
+              </button>
+            </form>
+          </div>
+
+          {/* Section 2: Identitas Tim / Petugas PSB */}
+          <div className="pt-4 border-t border-slate-200 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wide">
+              <Users className="w-3.5 h-3.5 text-teal-700" />
+              <span>Identitas Petugas / Tim PSB Aktif</span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Siapapun yang bertugas menjadi tim PSB dapat menuliskan nama petugas atau nama tim agar tercatat pada setiap input data.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                placeholder="Contoh: Ust. Ridwan · Panitia PSB 2027"
+                className="flex-1 min-w-[200px] px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+              />
+              <button
+                type="button"
+                onClick={handleSaveTeam}
+                className="px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Simpan Nama Tim
+              </button>
+            </div>
+          </div>
+
+          {/* Section 3: Backup & Serah Terima Data Antar Tim / Tahun */}
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+              Serah Terima & Backup Data PSB (JSON)
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {isCloudMode
+                ? 'Anda sedang menggunakan Sinkronisasi Cloud Google. Anda tetap dapat mengunduh cadangan JSON kapan saja.'
+                : 'Gunakan fitur ekspor/impor JSON ini untuk memindahkan data ke perangkat panitia berikutnya atau mengarsipkan data tiap Tahun Ajaran.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onExportBackup(config.activeYear)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  Ekspor TA{' '}
+                  {config.activeYear === 'ALL' ? 'Semua' : config.activeYear}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onExportBackup('ALL')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Ekspor Semua TA</span>
+              </button>
+
+              {!isCloudMode && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Impor Backup JSON</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

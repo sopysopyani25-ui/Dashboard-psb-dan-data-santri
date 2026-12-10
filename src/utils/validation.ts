@@ -1,0 +1,149 @@
+import {
+  ApplicantFormInput,
+  DEFAULT_ACADEMIC_YEAR,
+  LeadFormInput,
+  RegistrationTrack,
+} from '../types/psb';
+
+export function sanitizeAcademicYear(yr: string): string {
+  const trimmed = (yr || '').trim();
+  if (/^\d{4}\/\d{4}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return DEFAULT_ACADEMIC_YEAR;
+}
+
+function clamp(str: string, max: number): string {
+  return str.trim().slice(0, max);
+}
+
+export function deriveTargetLevel(track: RegistrationTrack): 'SMP IT' | 'SMA IT' {
+  return track === 'eksternal_smp' ? 'SMP IT' : 'SMA IT';
+}
+
+export function sanitizeRegistrationCode(code: string): string {
+  const cleaned = code.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (cleaned.length >= 3) {
+    return cleaned.slice(0, 32);
+  }
+  return `PSB-${Date.now().toString().slice(-6)}`;
+}
+
+export function sanitizePhone(phone: string): string {
+  const cleaned = phone.replace(/[^0-9+\-\s()]/g, '').trim();
+  return cleaned.slice(0, 25);
+}
+
+export function validateApplicantInput(input: ApplicantFormInput): string | null {
+  if (!/^\d{4}\/\d{4}$/.test((input.academicYear || '').trim())) {
+    return 'Format Tahun Ajaran harus YYYY/YYYY (contoh: 2026/2027).';
+  }
+  const code = sanitizeRegistrationCode(input.registrationCode);
+  if (!/^[A-Z0-9-]+$/.test(code) || code.length < 3) {
+    return 'Kode pendaftaran minimal 3 karakter (huruf kapital, angka, atau tanda hubung).';
+  }
+  if (input.fullName.trim().length < 2) {
+    return 'Nama lengkap calon santri minimal 2 karakter.';
+  }
+  if (input.domicileCity.trim().length < 2 || input.domicileProvince.trim().length < 2) {
+    return 'Kota/Kabupaten dan Provinsi domisili wajib diisi.';
+  }
+  if (input.originSchoolName.trim().length < 2) {
+    return 'Nama sekolah asal wajib diisi.';
+  }
+  if (input.parentName.trim().length < 2) {
+    return 'Nama orang tua / wali santri wajib diisi.';
+  }
+  const phone = sanitizePhone(input.parentPhone);
+  if (phone.length < 6) {
+    return 'Nomor WhatsApp / telepon wali minimal 6 digit.';
+  }
+  if (
+    (input.status === 'ragu' || input.status === 'mengundurkan_diri') &&
+    input.statusReason.trim().length < 3
+  ) {
+    return input.status === 'ragu'
+      ? 'Alasan ragu-ragu wajib diisi minimal 3 karakter.'
+      : 'Alasan mengundurkan diri wajib diisi minimal 3 karakter.';
+  }
+  return null;
+}
+
+export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFormInput {
+  const targetLevel = deriveTargetLevel(input.track);
+  return {
+    academicYear: sanitizeAcademicYear(input.academicYear),
+    registrationCode: sanitizeRegistrationCode(input.registrationCode),
+    fullName: clamp(input.fullName, 120),
+    gender: input.gender,
+    track: input.track,
+    targetLevel,
+    originClass: input.track === 'internal_sma' ? clamp(input.originClass || 'Kelas 9', 40) : clamp(input.originClass || '-', 40),
+    domicileCity: clamp(input.domicileCity, 80),
+    domicileProvince: clamp(input.domicileProvince, 80),
+    domicileAddress: clamp(input.domicileAddress, 250),
+    originSchoolLevel:
+      input.track === 'internal_sma'
+        ? 'SMP IT (Internal)'
+        : input.originSchoolLevel,
+    originSchoolName: clamp(input.originSchoolName, 120),
+    promoName: clamp(input.promoName || 'Reguler / Tanpa Promo', 100),
+    promoBenefit: clamp(input.promoBenefit, 150),
+    infoSource: clamp(input.infoSource || 'Lainnya', 80),
+    parentName: clamp(input.parentName, 120),
+    parentPhone: sanitizePhone(input.parentPhone),
+    status: input.status,
+    statusCategoryReason:
+      input.status === 'ragu' || input.status === 'mengundurkan_diri'
+        ? clamp(input.statusCategoryReason, 100)
+        : '',
+    statusReason:
+      input.status === 'ragu' || input.status === 'mengundurkan_diri'
+        ? clamp(input.statusReason, 500)
+        : '',
+    selectionSchedule: clamp(input.selectionSchedule, 80),
+    followUpNotes: clamp(input.followUpNotes, 500),
+    linkedLeadId: clamp(input.linkedLeadId, 128),
+  };
+}
+
+export function validateLeadInput(input: LeadFormInput): string | null {
+  if (!/^\d{4}\/\d{4}$/.test((input.academicYear || '').trim())) {
+    return 'Format Tahun Ajaran harus YYYY/YYYY (contoh: 2026/2027).';
+  }
+  if (input.contactName.trim().length < 2) {
+    return 'Nama kontak wali santri minimal 2 karakter.';
+  }
+  if (sanitizePhone(input.phone).length < 6) {
+    return 'Nomor WhatsApp / telepon kontak minimal 6 digit.';
+  }
+  if (input.childName.trim().length < 2) {
+    return 'Nama calon santri minimal 2 karakter.';
+  }
+  return null;
+}
+
+export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
+  const targetLevel = deriveTargetLevel(input.track);
+  return {
+    academicYear: sanitizeAcademicYear(input.academicYear),
+    contactName: clamp(input.contactName, 120),
+    phone: sanitizePhone(input.phone),
+    leadCategory: input.leadCategory,
+    childName: clamp(input.childName, 120),
+    childGender: input.childGender,
+    targetLevel,
+    track: input.track,
+    domicileCity: clamp(input.domicileCity, 80),
+    originSchoolName: clamp(input.originSchoolName, 120),
+    infoSource: clamp(input.infoSource, 80),
+    promoInterest: clamp(input.promoInterest, 100),
+    existingSantriRef:
+      input.leadCategory === 'wali_santri_mendaftar_kembali'
+        ? clamp(input.existingSantriRef, 120)
+        : '',
+    inquirySummary: clamp(input.inquirySummary, 500),
+    followUpStatus: input.followUpStatus,
+    convertedApplicantId: clamp(input.convertedApplicantId, 128),
+  };
+}

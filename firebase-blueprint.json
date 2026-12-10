@@ -1,0 +1,482 @@
+{
+  "entities": {
+    "Applicant": {
+      "title": "Applicant",
+      "description": "Calon santri pendaftar PSB Pesantren SMP IT dan SMA IT (jalur internal kelas 9 maupun eksternal).",
+      "type": "object",
+      "properties": {
+        "academicYear": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^[0-9]{4}/[0-9]{4}$",
+          "description": "Tahun Ajaran PSB (contoh: 2026/2027)."
+        },
+        "registrationCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9-]+$",
+          "description": "Kode registrasi unik pendaftar PSB."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nama lengkap calon santri."
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["Putra", "Putri"],
+          "description": "Jenis kelamin calon santri."
+        },
+        "track": {
+          "type": "string",
+          "enum": ["internal_sma", "eksternal_smp", "eksternal_sma"],
+          "description": "Jalur pendaftaran: internal kelas 9 SMP ke SMA IT, atau eksternal SMP/SMA."
+        },
+        "targetLevel": {
+          "type": "string",
+          "enum": ["SMP IT", "SMA IT"],
+          "description": "Jenjang pendidikan tujuan."
+        },
+        "originClass": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Kelas 9 asal putra/putri untuk pendaftar internal SMP IT."
+        },
+        "domicileCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Kota atau kabupaten domisili."
+        },
+        "domicileProvince": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Provinsi domisili."
+        },
+        "domicileAddress": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Alamat lengkap domisili calon santri."
+        },
+        "originSchoolLevel": {
+          "type": "string",
+          "enum": ["SD / MI", "SMP IT (Internal)", "SMP / MTs (Eksternal)", "PKBM / Lainnya"],
+          "description": "Jenjang asal sekolah sebelumnya."
+        },
+        "originSchoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nama sekolah asal."
+        },
+        "promoName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Promo atau jalur beasiswa yang digunakan saat mendaftar."
+        },
+        "promoBenefit": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Rincian manfaat atau potongan promo."
+        },
+        "infoSource": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Sumber informasi pesantren."
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nama orang tua atau wali santri."
+        },
+        "parentPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]+$",
+          "description": "Nomor WhatsApp atau telepon wali santri."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["mendaftar", "ragu", "tes_seleksi", "diterima", "mengundurkan_diri"],
+          "description": "Status proses pendaftaran PSB."
+        },
+        "statusCategoryReason": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Kategori alasan ketika status ragu atau mengundurkan diri."
+        },
+        "statusReason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Penjelasan detail alasan ragu atau mengundurkan diri."
+        },
+        "selectionSchedule": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Jadwal atau keterangan tes seleksi."
+        },
+        "followUpNotes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Catatan tindak lanjut tim panitia PSB."
+        },
+        "linkedLeadId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "ID kontak lead asal jika dikonversi dari leads."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID panitia pembuat data."
+        },
+        "createdByEmail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Email panitia pembuat data."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "academicYear",
+        "registrationCode",
+        "fullName",
+        "gender",
+        "track",
+        "targetLevel",
+        "originClass",
+        "domicileCity",
+        "domicileProvince",
+        "domicileAddress",
+        "originSchoolLevel",
+        "originSchoolName",
+        "promoName",
+        "promoBenefit",
+        "infoSource",
+        "parentName",
+        "parentPhone",
+        "status",
+        "statusCategoryReason",
+        "statusReason",
+        "selectionSchedule",
+        "followUpNotes",
+        "linkedLeadId",
+        "createdBy",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Data input kontak leads PSB dengan kategori kontak baru, kontak lama bertanya kembali, atau wali santri terdata mendaftar kembali.",
+      "type": "object",
+      "properties": {
+        "academicYear": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^[0-9]{4}/[0-9]{4}$",
+          "description": "Tahun Ajaran PSB (contoh: 2026/2027)."
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nama kontak atau wali calon santri."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]+$",
+          "description": "Nomor WhatsApp atau telepon kontak."
+        },
+        "leadCategory": {
+          "type": "string",
+          "enum": ["kontak_baru", "kontak_lama_bertanya", "wali_santri_mendaftar_kembali"],
+          "description": "Kategori kontak lead PSB."
+        },
+        "childName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nama anak atau calon santri."
+        },
+        "childGender": {
+          "type": "string",
+          "enum": ["Putra", "Putri"],
+          "description": "Jenis kelamin calon santri."
+        },
+        "targetLevel": {
+          "type": "string",
+          "enum": ["SMP IT", "SMA IT"],
+          "description": "Jenjang yang diminati."
+        },
+        "track": {
+          "type": "string",
+          "enum": ["internal_sma", "eksternal_smp", "eksternal_sma"],
+          "description": "Jalur yang diminati."
+        },
+        "domicileCity": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Kota domisili kontak."
+        },
+        "originSchoolName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Sekolah asal calon santri."
+        },
+        "infoSource": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Sumber informasi pesantren."
+        },
+        "promoInterest": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Promo pendaftaran yang ditanyakan."
+        },
+        "existingSantriRef": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Referensi santri/alumni terdahulu untuk wali santri yang mendaftar kembali."
+        },
+        "inquirySummary": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Ringkasan pertanyaan atau catatan komunikasi."
+        },
+        "followUpStatus": {
+          "type": "string",
+          "enum": ["baru_masuk", "sedang_follow_up", "berminat", "dikonversi", "tidak_lanjut"],
+          "description": "Status tindak lanjut kontak lead."
+        },
+        "convertedApplicantId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "ID dokumen pendaftar jika lead sudah dikonversi."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID panitia pembuat kontak lead."
+        },
+        "createdByEmail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Email panitia pembuat kontak lead."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "academicYear",
+        "contactName",
+        "phone",
+        "leadCategory",
+        "childName",
+        "childGender",
+        "targetLevel",
+        "track",
+        "domicileCity",
+        "originSchoolName",
+        "infoSource",
+        "promoInterest",
+        "existingSantriRef",
+        "inquirySummary",
+        "followUpStatus",
+        "convertedApplicantId",
+        "createdBy",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Daftar panitia admin PSB yang memiliki akses penuh ke seluruh data pendaftar dan leads.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Email panitia admin."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Nama lengkap panitia admin."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Peran akses."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu ditetapkan sebagai admin."
+        }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Penanda status inisialisasi workspace panitia PSB.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "Apakah data contoh PSB sudah dimuat."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID pemilik meta."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat."
+        }
+      },
+      "required": ["seeded", "createdBy", "createdAt"]
+    },
+    "ActiveStudent": {
+      "title": "ActiveStudent",
+      "description": "Data santri aktif SMP IT dan SMA IT Ummul Quro Tasikmalaya per tahun ajaran.",
+      "type": "object",
+      "properties": {
+        "academicYear": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^[0-9]{4}/[0-9]{4}$"
+        },
+        "nis": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9-]+$"
+        },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Putra", "Putri"] },
+        "unitLevel": { "type": "string", "enum": ["SMP IT", "SMA IT"] },
+        "gradeLevel": {
+          "type": "string",
+          "enum": ["Kelas 7", "Kelas 8", "Kelas 9", "Kelas 10", "Kelas 11", "Kelas 12"]
+        },
+        "className": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "dormitoryRoom": { "type": "string", "maxLength": 80 },
+        "originRegion": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "guardianName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "guardianPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]+$"
+        },
+        "programTrack": { "type": "string", "maxLength": 80 },
+        "studentStatus": {
+          "type": "string",
+          "enum": ["aktif", "cuti_izin", "mutasi_keluar", "lulus"]
+        },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdByEmail": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "academicYear",
+        "nis",
+        "fullName",
+        "gender",
+        "unitLevel",
+        "gradeLevel",
+        "className",
+        "dormitoryRoom",
+        "originRegion",
+        "guardianName",
+        "guardianPhone",
+        "programTrack",
+        "studentStatus",
+        "notes",
+        "createdBy",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/applicants/{applicantId}": {
+      "schema": {
+        "$ref": "#/entities/Applicant"
+      },
+      "description": "Dokumen data pendaftar PSB internal dan eksternal SMP IT / SMA IT."
+    },
+    "/leads/{leadId}": {
+      "schema": {
+        "$ref": "#/entities/Lead"
+      },
+      "description": "Dokumen kontak leads calon wali santri dan wali santri terdata."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRole"
+      },
+      "description": "Dokumen otorisasi admin PSB."
+    },
+    "/workspaceMeta/{metaId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceMeta"
+      },
+      "description": "Penanda satu kali pengisian data contoh per panitia."
+    },
+    "/activeStudents/{studentId}": {
+      "schema": {
+        "$ref": "#/entities/ActiveStudent"
+      },
+      "description": "Dokumen data santri aktif SMP IT dan SMA IT Ummul Quro Tasikmalaya."
+    }
+  }
+}
