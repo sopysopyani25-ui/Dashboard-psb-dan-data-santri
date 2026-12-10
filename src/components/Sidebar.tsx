@@ -2,9 +2,9 @@ import {
   ArrowLeft,
   BarChart3,
   BookOpenCheck,
-  CheckCircle2,
   GitBranch,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { ActiveView } from '../types/psb';
 import { SantriActiveTab } from '../types/santri';
 import { useAuth } from '../contexts/AuthContext';
@@ -22,10 +23,8 @@ interface SidebarProps {
   activeView: ActiveView;
   santriTab: SantriActiveTab;
   teamName: string;
-  requestPending?: boolean;
-  requestingAccess?: boolean;
   pendingRequestsCount?: number;
-  onRequestAccess?: () => Promise<void>;
+  onJoinWithPin?: (pin: string) => Promise<void>;
   onOpenTaModal?: () => void;
   onSwitchPortal: (portal: 'hub' | 'psb' | 'santri') => void;
   onNavigatePsb: (view: ActiveView) => void;
@@ -51,10 +50,8 @@ export function Sidebar({
   activeView,
   santriTab,
   teamName,
-  requestPending = false,
-  requestingAccess = false,
   pendingRequestsCount = 0,
-  onRequestAccess,
+  onJoinWithPin,
   onOpenTaModal,
   onSwitchPortal,
   onNavigatePsb,
@@ -64,7 +61,11 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const { user, isAdmin, signingIn, signInWithGoogle, logout } = useAuth();
+  const { user, isAdmin, hasTeamAccess, signingIn, signInWithGoogle, logout } =
+    useAuth();
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [verifyingPin, setVerifyingPin] = useState(false);
   const isCloudMode = Boolean(user && user.emailVerified);
 
   const psbNavItems: Array<{
@@ -287,29 +288,52 @@ export function Sidebar({
                 {user?.displayName || 'Panitia Sekolah'}
               </div>
               <div className="text-xs text-slate-400 truncate">
-                {user?.email || '-'} · {isAdmin ? 'Admin' : 'Tim'}
+                {user?.email || '-'} ·{' '}
+                {isAdmin ? 'Admin' : hasTeamAccess ? 'Tim Aktif' : 'Belum Verifikasi'}
               </div>
             </div>
-            {!isAdmin && onRequestAccess && (
-              <button
-                type="button"
-                disabled={requestPending || requestingAccess}
-                onClick={onRequestAccess}
-                className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                  requestPending
-                    ? 'bg-emerald-900/60 text-emerald-200 border border-emerald-700 cursor-default'
-                    : 'bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-60'
-                }`}
+            {!hasTeamAccess && onJoinWithPin && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPinError(null);
+                  setVerifyingPin(true);
+                  try {
+                    await onJoinWithPin(pinInput);
+                    setPinInput('');
+                  } catch (err) {
+                    setPinError(
+                      err instanceof Error ? err.message : 'PIN salah.'
+                    );
+                  } finally {
+                    setVerifyingPin(false);
+                  }
+                }}
+                className="space-y-1.5"
               >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {requestingAccess
-                    ? 'Mengirim...'
-                    : requestPending
-                      ? 'Menunggu ACC Admin'
-                      : 'Minta Akses Tim'}
-                </span>
-              </button>
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value)}
+                    placeholder="Kode PIN Tim..."
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-slate-800 border border-slate-700 text-white rounded-md focus:outline-none focus:border-teal-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={verifyingPin || pinInput.trim().length < 4}
+                    className="px-2.5 py-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+                    title="Verifikasi Kode PIN Tim"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {pinError && (
+                  <div className="text-[11px] text-red-300 leading-snug">
+                    {pinError}
+                  </div>
+                )}
+              </form>
             )}
             {isAdmin && pendingRequestsCount > 0 && onOpenTaModal && (
               <button

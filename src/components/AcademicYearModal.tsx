@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import {
   CalendarPlus,
   Check,
+  Copy,
   Download,
+  KeyRound,
   ShieldCheck,
   Trash2,
   Upload,
@@ -15,9 +17,13 @@ import {
   isAllowedAcademicYear,
   isValidYearFormat,
 } from '../services/academicYearService';
+import { BOOTSTRAPPED_ADMIN_EMAIL } from '../firebase';
 import {
   CloudAccessRequest,
+  CloudAdminEmail,
   CloudAdminMember,
+  CloudTeamMember,
+  CloudTeamPinInfo,
 } from '../services/cloudWorkspaceService';
 
 interface AcademicYearModalProps {
@@ -27,14 +33,29 @@ interface AcademicYearModalProps {
   allLeads: Lead[];
   isCloudMode: boolean;
   isAdmin: boolean;
+  hasTeamAccess?: boolean;
   currentUserUid?: string;
+  currentUserEmail?: string;
   cloudAdmins: CloudAdminMember[];
+  cloudAdminEmails?: CloudAdminEmail[];
   cloudAccessRequests?: CloudAccessRequest[];
+  teamPinInfo?: CloudTeamPinInfo | null;
+  cloudTeamMembers?: CloudTeamMember[];
   requestPending?: boolean;
   requestingAccess?: boolean;
+  onSaveTeamPin?: (input: { pin: string; updatedBy: string }) => Promise<void>;
+  onDeleteTeamPin?: () => Promise<void>;
+  onRemoveTeamMember?: (uid: string) => Promise<void>;
+  onJoinWithPin?: (pin: string) => Promise<void>;
   onRequestAccess?: () => Promise<void>;
   onApproveAccessRequest?: (req: CloudAccessRequest) => Promise<void>;
   onRejectAccessRequest?: (uid: string) => Promise<void>;
+  onAddAdminEmail?: (input: {
+    email: string;
+    name: string;
+    addedBy: string;
+  }) => Promise<void>;
+  onRemoveAdminEmail?: (email: string) => Promise<void>;
   onAddCloudAdmin?: (input: {
     uid: string;
     email: string;
@@ -58,14 +79,25 @@ export function AcademicYearModal({
   allLeads,
   isCloudMode,
   isAdmin,
+  hasTeamAccess = false,
   currentUserUid,
+  currentUserEmail,
   cloudAdmins,
+  cloudAdminEmails = [],
   cloudAccessRequests = [],
+  teamPinInfo = null,
+  cloudTeamMembers = [],
   requestPending = false,
   requestingAccess = false,
+  onSaveTeamPin,
+  onDeleteTeamPin,
+  onRemoveTeamMember,
+  onJoinWithPin,
   onRequestAccess,
   onApproveAccessRequest,
   onRejectAccessRequest,
+  onAddAdminEmail,
+  onRemoveAdminEmail,
   onAddCloudAdmin,
   onRemoveCloudAdmin,
   onClose,
@@ -75,6 +107,14 @@ export function AcademicYearModal({
 }: AcademicYearModalProps) {
   const [newYear, setNewYear] = useState('');
   const [teamName, setTeamName] = useState(config.teamName);
+  const [pinDraft, setPinDraft] = useState('');
+  const [savingPin, setSavingPin] = useState(false);
+  const [copiedPin, setCopiedPin] = useState(false);
+  const [joinPinInput, setJoinPinInput] = useState('');
+  const [joiningPin, setJoiningPin] = useState(false);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminEmailName, setNewAdminEmailName] = useState('');
+  const [savingEmailAdmin, setSavingEmailAdmin] = useState(false);
   const [adminUid, setAdminUid] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminName, setAdminName] = useState('');
@@ -276,18 +316,229 @@ export function AcademicYearModal({
             </div>
           </div>
 
-          {/* Section 3: Akses Tim Cloud (1 Database Bersama) */}
+          {/* Section 3: Admin & Tim Cloud (1 Database Bersama) */}
           {isCloudMode && (
-            <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="pt-4 border-t border-slate-200 space-y-3.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wide">
                 <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
-                <span>Akses Tim Cloud (1 Data Semua Perangkat)</span>
+                <span>Admin & Tim Cloud (1 Data Semua Perangkat)</span>
               </div>
               {isAdmin ? (
                 <>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Anggota tim lain cukup login dengan email Google masing-masing lalu klik &ldquo;Minta Akses Tim ke Admin&rdquo;. Nama mereka akan muncul di bawah ini untuk Anda setujui dengan 1 klik.
+                  {/* Card 1: Kode PIN Tim (Paling Simpel — Tanpa Minta Akses) */}
+                  {onSaveTeamPin && (
+                    <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-sky-950">
+                          <KeyRound className="w-4 h-4 text-sky-700" />
+                          <span>Kode PIN Tim (Langsung Buka Tanpa ACC Admin)</span>
+                        </div>
+                        {teamPinInfo?.displayPin && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-mono font-bold bg-white border border-sky-300 text-sky-900 px-2.5 py-1 rounded-md">
+                              PIN Aktif: {teamPinInfo.displayPin}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(
+                                  teamPinInfo.displayPin
+                                );
+                                setCopiedPin(true);
+                                setTimeout(() => setCopiedPin(false), 2000);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-sky-300 text-sky-900 text-xs font-semibold rounded-md hover:bg-sky-100 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>{copiedPin ? 'Tersalin' : 'Salin'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-sky-900 leading-relaxed">
+                        Bagikan 1 Kode PIN ini ke panitia. Siapa pun yang login memakai emailnya sendiri lalu memasukkan PIN ini langsung terhubung ke 1 database bersama tanpa perlu Anda ACC satu per satu. Jika ada anggota keluar/resign, cukup ganti Kode PIN di bawah.
+                      </p>
+
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="text"
+                          value={pinDraft}
+                          onChange={(e) => setPinDraft(e.target.value)}
+                          placeholder={
+                            teamPinInfo?.displayPin
+                              ? 'Ketik PIN baru untuk mengganti...'
+                              : 'Buat Kode PIN (contoh: UQPSB27)'
+                          }
+                          className="flex-1 min-w-[200px] px-3 py-2 text-xs font-mono bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-sky-700"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingPin}
+                          onClick={async () => {
+                            setError(null);
+                            setNotice(null);
+                            setSavingPin(true);
+                            try {
+                              await onSaveTeamPin({
+                                pin: pinDraft,
+                                updatedBy:
+                                  currentUserEmail || BOOTSTRAPPED_ADMIN_EMAIL,
+                              });
+                              setNotice(
+                                `Kode PIN Tim berhasil ${teamPinInfo?.displayPin ? 'diganti' : 'disimpan'}. Semua akun dengan PIN lama otomatis diminta memasukkan PIN baru.`
+                              );
+                              setPinDraft('');
+                            } catch (err) {
+                              setError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Gagal menyimpan Kode PIN.'
+                              );
+                            } finally {
+                              setSavingPin(false);
+                            }
+                          }}
+                          className="px-3.5 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 disabled:opacity-60 cursor-pointer shrink-0"
+                        >
+                          {savingPin
+                            ? 'Menyimpan...'
+                            : teamPinInfo?.displayPin
+                              ? 'Ganti Kode PIN'
+                              : 'Simpan Kode PIN'}
+                        </button>
+                        {teamPinInfo?.displayPin && onDeleteTeamPin && (
+                          <button
+                            type="button"
+                            disabled={savingPin}
+                            onClick={async () => {
+                              setError(null);
+                              setNotice(null);
+                              setSavingPin(true);
+                              try {
+                                await onDeleteTeamPin();
+                                setNotice(
+                                  'Kode PIN Tim dinonaktifkan. Hanya email admin terdaftar yang bisa mengakses.'
+                                );
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Gagal menonaktifkan PIN.'
+                                );
+                              } finally {
+                                setSavingPin(false);
+                              }
+                            }}
+                            className="px-3 py-2 bg-white border border-red-200 text-red-700 text-xs font-semibold rounded-lg hover:bg-red-50 disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            Nonaktifkan
+                          </button>
+                        )}
+                      </div>
+
+                      {cloudTeamMembers.length > 0 && (
+                        <div className="pt-2 border-t border-sky-200/80 space-y-1.5">
+                          <div className="text-[11px] font-semibold text-sky-900 uppercase tracking-wide">
+                            Perangkat Terhubung Pakai PIN ({cloudTeamMembers.length})
+                          </div>
+                          <div className="bg-white border border-sky-200 rounded-lg divide-y divide-slate-100">
+                            {cloudTeamMembers.map((member) => (
+                              <div
+                                key={member.uid}
+                                className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-900 truncate">
+                                    {member.name}
+                                  </div>
+                                  <div className="text-slate-500 font-mono truncate">
+                                    {member.email}
+                                  </div>
+                                </div>
+                                {onRemoveTeamMember && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onRemoveTeamMember(member.uid)
+                                    }
+                                    title="Cabut akses anggota ini"
+                                    className="p-1.5 text-slate-400 hover:text-red-700 rounded-md cursor-pointer shrink-0"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="text-xs text-slate-500 leading-relaxed pt-1">
+                    Anda juga dapat mendaftarkan email Google sebagai <span className="font-semibold text-slate-700">Co-Admin</span> (bisa mengatur TA, mengganti PIN, dan mengelola admin baru jika ada panitia resign).
                   </p>
+
+                  {onAddAdminEmail && (
+                    <div className="bg-teal-50/70 border border-teal-200 rounded-lg p-3 space-y-2">
+                      <div className="text-xs font-bold text-teal-900">
+                        Tambah Email Admin Baru (Langsung Aktif Saat Login)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="email"
+                          value={newAdminEmail}
+                          onChange={(e) => setNewAdminEmail(e.target.value)}
+                          placeholder="Email Google (contoh: tu.psb@gmail.com)"
+                          className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={newAdminEmailName}
+                            onChange={(e) => setNewAdminEmailName(e.target.value)}
+                            placeholder="Nama / Jabatan (contoh: TU Sekolah)"
+                            className="flex-1 min-w-0 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingEmailAdmin}
+                            onClick={async () => {
+                              setError(null);
+                              setNotice(null);
+                              setSavingEmailAdmin(true);
+                              try {
+                                await onAddAdminEmail({
+                                  email: newAdminEmail,
+                                  name: newAdminEmailName,
+                                  addedBy:
+                                    currentUserEmail || BOOTSTRAPPED_ADMIN_EMAIL,
+                                });
+                                const added = newAdminEmail.trim().toLowerCase();
+                                setNewAdminEmail('');
+                                setNewAdminEmailName('');
+                                setNotice(
+                                  `Email admin ${added} berhasil ditambahkan. Saat login memakai email tersebut, akses admin penuh langsung aktif.`
+                                );
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Gagal menambahkan email admin.'
+                                );
+                              } finally {
+                                setSavingEmailAdmin(false);
+                              }
+                            }}
+                            className="px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            {savingEmailAdmin ? 'Menyimpan...' : 'Tambah Admin'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {cloudAccessRequests.length > 0 && (
                     <div className="bg-amber-50 border border-amber-300 rounded-lg overflow-hidden">
@@ -372,8 +623,52 @@ export function AcademicYearModal({
                     </div>
                   )}
 
-                  {cloudAdmins.length > 0 && (
+                  {/* Daftar Semua Admin Aktif (Email & UID) */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                      Daftar Admin Aktif (Bisa Dicabut Jika Resign / Ganti Tugas)
+                    </div>
                     <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-slate-50/70">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 truncate">
+                            Admin Awal Sistem
+                          </div>
+                          <div className="text-slate-500 font-mono truncate">
+                            {BOOTSTRAPPED_ADMIN_EMAIL}
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded shrink-0">
+                          Default
+                        </span>
+                      </div>
+
+                      {cloudAdminEmails.map((item) => (
+                        <div
+                          key={item.email}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">
+                              {item.name}
+                            </div>
+                            <div className="text-slate-500 font-mono truncate">
+                              {item.email} · Akses Email Langsung
+                            </div>
+                          </div>
+                          {onRemoveAdminEmail && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveAdminEmail(item.email)}
+                              title="Cabut akses admin email ini"
+                              className="p-1.5 text-slate-400 hover:text-red-700 rounded-md cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+
                       {cloudAdmins.map((member) => (
                         <div
                           key={member.uid}
@@ -391,7 +686,7 @@ export function AcademicYearModal({
                             <button
                               type="button"
                               onClick={() => onRemoveCloudAdmin(member.uid)}
-                              title="Hapus akses admin tim"
+                              title="Cabut akses admin ini"
                               className="p-1.5 text-slate-400 hover:text-red-700 rounded-md cursor-pointer shrink-0"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -400,14 +695,14 @@ export function AcademicYearModal({
                         </div>
                       ))}
                     </div>
-                  )}
+                  </div>
 
                   {onAddCloudAdmin && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                        Atau Tambah Manual via ID Akun (UID)
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <details className="pt-1">
+                      <summary className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer select-none">
+                        Opsi Lanjutan: Tambah Manual via ID Akun (UID)
+                      </summary>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2">
                         <input
                           type="text"
                           value={adminUid}
@@ -463,41 +758,78 @@ export function AcademicYearModal({
                           </button>
                         </div>
                       </div>
-                    </div>
+                    </details>
                   )}
                 </>
+              ) : hasTeamAccess ? (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+                  Akun Anda sudah terverifikasi menggunakan Kode PIN Tim dan terhubung ke 1 database bersama di semua perangkat.
+                </div>
               ) : (
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-2.5">
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-3">
                   <div>
-                    Anda masuk sebagai petugas standar. Klik tombol di bawah untuk mengirim permintaan akses otomatis ke admin utama agar semua data tim langsung terbuka:
+                    Masukkan <span className="font-semibold">Kode PIN Tim</span> dari admin/panitia untuk langsung membuka dan mengupdate 1 database bersama tanpa menunggu verifikasi:
                   </div>
-                  {onRequestAccess && (
-                    <button
-                      type="button"
-                      disabled={requestPending || requestingAccess}
-                      onClick={onRequestAccess}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                        requestPending
-                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
-                          : 'bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-60'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>
-                        {requestingAccess
-                          ? 'Mengirim Permintaan...'
-                          : requestPending
-                            ? 'Permintaan Sudah Dikirim · Menunggu Admin'
-                            : 'Minta Akses ke Admin'}
-                      </span>
-                    </button>
+                  {onJoinWithPin && (
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        value={joinPinInput}
+                        onChange={(e) => setJoinPinInput(e.target.value)}
+                        placeholder="Ketik Kode PIN Tim..."
+                        className="flex-1 min-w-[180px] px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
+                      />
+                      <button
+                        type="button"
+                        disabled={joiningPin || joinPinInput.trim().length < 4}
+                        onClick={async () => {
+                          setError(null);
+                          setNotice(null);
+                          setJoiningPin(true);
+                          try {
+                            await onJoinWithPin(joinPinInput);
+                            setJoinPinInput('');
+                            setNotice(
+                              'Kode PIN benar! Semua data bersama langsung terbuka.'
+                            );
+                          } catch (err) {
+                            setError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Kode PIN salah.'
+                            );
+                          } finally {
+                            setJoiningPin(false);
+                          }
+                        }}
+                        className="px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer shrink-0"
+                      >
+                        {joiningPin ? 'Memverifikasi...' : 'Buka Data Tim'}
+                      </button>
+                    </div>
                   )}
-                  <div className="pt-1 border-t border-slate-200 text-[11px] text-slate-500">
-                    ID Akun (UID):{' '}
-                    <span className="font-mono font-bold text-slate-900 select-all">
-                      {currentUserUid || '-'}
-                    </span>
-                  </div>
+                  {onRequestAccess && (
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
+                      <button
+                        type="button"
+                        disabled={requestPending || requestingAccess}
+                        onClick={onRequestAccess}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline disabled:opacity-60 cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>
+                          {requestingAccess
+                            ? 'Mengirim...'
+                            : requestPending
+                              ? 'Permintaan sudah dikirim · Menunggu Admin'
+                              : 'Atau minta ACC Admin tanpa PIN'}
+                        </span>
+                      </button>
+                      <span className="font-mono text-[11px] text-slate-500 select-all">
+                        ID: {currentUserUid || '-'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

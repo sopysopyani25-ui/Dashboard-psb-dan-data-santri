@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Copy,
   GraduationCap,
+  KeyRound,
   LogIn,
   LogOut,
   Users,
@@ -26,6 +27,7 @@ interface PortalHubProps {
   requestPending?: boolean;
   requestingAccess?: boolean;
   pendingRequestsCount?: number;
+  onJoinWithPin?: (pin: string) => Promise<void>;
   onRequestAccess?: () => Promise<void>;
   onChangeActiveYear: (year: string) => void;
   onOpenTaModal: () => void;
@@ -42,6 +44,7 @@ export function PortalHub({
   requestPending = false,
   requestingAccess = false,
   pendingRequestsCount = 0,
+  onJoinWithPin,
   onRequestAccess,
   onChangeActiveYear,
   onOpenTaModal,
@@ -50,6 +53,7 @@ export function PortalHub({
   const {
     user,
     isAdmin,
+    hasTeamAccess,
     authError,
     signingIn,
     clearAuthError,
@@ -57,6 +61,9 @@ export function PortalHub({
     logout,
   } = useAuth();
   const [copiedUid, setCopiedUid] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
   const isCloudMode = Boolean(user && user.emailVerified);
 
   // PSB metrics
@@ -198,7 +205,7 @@ export function PortalHub({
 
           {/* Sync Status Bar */}
           {isCloudMode ? (
-            isAdmin ? (
+            hasTeamAccess ? (
               <div className="space-y-2.5">
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 text-xs text-emerald-900">
@@ -208,69 +215,109 @@ export function PortalHub({
                     </span>
                   </div>
                 </div>
-                {pendingRequestsCount > 0 && (
+                {isAdmin && pendingRequestsCount > 0 && (
                   <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs text-amber-900 leading-relaxed">
                       <span className="font-bold">
                         {pendingRequestsCount} permintaan akses tim masuk:
                       </span>{' '}
-                      Ada anggota tim yang baru login dengan emailnya sendiri dan meminta akses 1 data bersama.
+                      Ada anggota tim yang meminta akses lewat tombol permintaan.
                     </div>
                     <button
                       type="button"
                       onClick={onOpenTaModal}
                       className="px-3.5 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg hover:bg-amber-800 transition-colors cursor-pointer shrink-0"
                     >
-                      Terima di Kelola TA
+                      Buka Kelola TA
                     </button>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-amber-950 leading-relaxed max-w-2xl">
-                  <span className="font-bold">
-                    {requestPending
-                      ? 'Permintaan Akses Terkirim:'
-                      : 'Login Berhasil — Menunggu Izin Tim:'}
-                  </span>{' '}
-                  {requestPending
-                    ? 'Admin utama tinggal klik "Terima" di menu Kelola TA pada perangkatnya. Setelah disetujui, semua data tim akan langsung muncul otomatis di perangkat ini.'
-                    : 'Klik "Minta Akses Tim ke Admin" agar email Anda langsung disetujui admin utama untuk melihat dan mengupdate 1 database yang sama.'}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {onRequestAccess && (
-                    <button
-                      type="button"
-                      disabled={requestPending || requestingAccess}
-                      onClick={onRequestAccess}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                        requestPending
-                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
-                          : 'bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-60'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+              <div className="bg-teal-50 border border-teal-300 rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 max-w-2xl">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-teal-950">
+                      <KeyRound className="w-4 h-4 text-teal-700 shrink-0" />
                       <span>
-                        {requestingAccess
-                          ? 'Mengirim...'
-                          : requestPending
-                            ? 'Menunggu ACC Admin'
-                            : 'Minta Akses Tim ke Admin'}
+                        Masukkan Kode PIN Tim untuk Buka 1 Data Bersama
                       </span>
-                    </button>
-                  )}
+                    </div>
+                    <p className="text-xs text-teal-900 leading-relaxed">
+                      Akun Anda (<span className="font-mono font-semibold">{user?.email}</span>) sudah terhubung. Masukkan <span className="font-semibold">Kode PIN Tim</span> dari panitia untuk langsung melihat & mengupdate data secara otomatis tanpa menunggu persetujuan admin.
+                    </p>
+                  </div>
                   {user?.uid && (
                     <button
                       type="button"
                       onClick={handleCopyUid}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-amber-300 text-amber-900 text-xs font-mono font-semibold rounded-lg hover:bg-amber-100 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-teal-200 text-teal-900 text-[11px] font-mono font-semibold rounded-lg hover:bg-teal-100 cursor-pointer shrink-0"
                     >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{copiedUid ? 'Tersalin' : 'Salin ID'}</span>
+                      <Copy className="w-3 h-3" />
+                      <span>{copiedUid ? 'ID Tersalin' : 'Salin ID'}</span>
                     </button>
                   )}
                 </div>
+
+                {onJoinWithPin && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setPinError(null);
+                      setVerifyingPin(true);
+                      try {
+                        await onJoinWithPin(pinInput);
+                        setPinInput('');
+                      } catch (err) {
+                        setPinError(
+                          err instanceof Error
+                            ? err.message
+                            : 'Kode PIN tidak sesuai.'
+                        );
+                      } finally {
+                        setVerifyingPin(false);
+                      }
+                    }}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="Masukkan Kode PIN Tim..."
+                      className="flex-1 min-w-[200px] max-w-xs px-3.5 py-2 text-sm font-mono font-bold bg-white border border-teal-300 rounded-lg focus:outline-none focus:border-teal-700"
+                    />
+                    <button
+                      type="submit"
+                      disabled={verifyingPin || pinInput.trim().length < 4}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>
+                        {verifyingPin ? 'Memverifikasi...' : 'Buka Data Sekarang'}
+                      </span>
+                    </button>
+
+                    {onRequestAccess && (
+                      <button
+                        type="button"
+                        disabled={requestPending || requestingAccess}
+                        onClick={onRequestAccess}
+                        className="px-3 py-2 text-xs font-semibold text-teal-800 hover:underline disabled:opacity-60 cursor-pointer"
+                      >
+                        {requestPending
+                          ? 'Permintaan dikirim ke admin'
+                          : 'Belum punya PIN? Minta ACC admin'}
+                      </button>
+                    )}
+                  </form>
+                )}
+
+                {pinError && (
+                  <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                    {pinError}
+                  </div>
+                )}
               </div>
             )
           ) : (

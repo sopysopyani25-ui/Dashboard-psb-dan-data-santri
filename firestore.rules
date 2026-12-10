@@ -27,11 +27,28 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 150 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function isAdmin() {
       return isVerified() && (
-        request.auth.token.email == 'sopysopyani25@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        request.auth.token.email.lower() == 'sopysopyani25@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
       );
+    }
+
+    function isTeamPinMember() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/workspaceSecret/teamPin) &&
+        get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.pinHash ==
+          get(/databases/$(database)/documents/workspaceSecret/teamPin).data.pinHash;
+    }
+
+    function hasTeamAccess() {
+      return isAdmin() || isTeamPinMember();
     }
 
     function isOwner(data) {
@@ -221,10 +238,38 @@ service cloud.firestore {
         data.requestedAt is timestamp;
     }
 
+    function isValidAdminEmail(data) {
+      return data.keys().hasAll(['email', 'name', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'addedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 150 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTeamPinSecret(data) {
+      return data.keys().hasAll(['pinHash', 'displayPin', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['pinHash', 'displayPin', 'updatedBy', 'updatedAt']) &&
+        data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]+$') &&
+        data.displayPin is string && data.displayPin.size() >= 4 && data.displayPin.size() <= 32 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 150 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'pinHash', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'pinHash', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]+$') &&
+        data.createdAt is timestamp;
+    }
+
     // --- Collection: applicants ---
     match /applicants/{applicantId} {
-      allow get: if isVerified() && isValidId(applicantId) && (isAdmin() || isOwner(existing()));
-      allow list: if isVerified() && (isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow get: if isVerified() && isValidId(applicantId) && (hasTeamAccess() || isOwner(existing()));
+      allow list: if isVerified() && (hasTeamAccess() || resource.data.createdBy == request.auth.uid);
 
       allow create: if isVerified() &&
         isValidId(applicantId) &&
@@ -239,9 +284,9 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (isOwner(existing()) && existing().status != 'mengundurkan_diri')) &&
+        (hasTeamAccess() || (isOwner(existing()) && existing().status != 'mengundurkan_diri')) &&
         (
-          isAdmin() ||
+          hasTeamAccess() ||
           // Action: Update Registration Status & Reason
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'followUpNotes', 'updatedAt']) ||
           // Action: Edit Applicant Profile & Details
@@ -255,13 +300,13 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isVerified() && isValidId(applicantId) && (isAdmin() || isOwner(existing()));
+      allow delete: if isVerified() && isValidId(applicantId) && (hasTeamAccess() || isOwner(existing()));
     }
 
     // --- Collection: leads ---
     match /leads/{leadId} {
-      allow get: if isVerified() && isValidId(leadId) && (isAdmin() || isOwner(existing()));
-      allow list: if isVerified() && (isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow get: if isVerified() && isValidId(leadId) && (hasTeamAccess() || isOwner(existing()));
+      allow list: if isVerified() && (hasTeamAccess() || resource.data.createdBy == request.auth.uid);
 
       allow create: if isVerified() &&
         isValidId(leadId) &&
@@ -276,9 +321,9 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || isOwner(existing())) &&
+        (hasTeamAccess() || isOwner(existing())) &&
         (
-          isAdmin() ||
+          hasTeamAccess() ||
           // Action: Follow-up update or conversion to applicant
           incoming().diff(existing()).affectedKeys().hasOnly(['followUpStatus', 'convertedApplicantId', 'inquirySummary', 'updatedAt']) ||
           // Action: Full edit lead contact
@@ -290,7 +335,7 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isVerified() && isValidId(leadId) && (isAdmin() || isOwner(existing()));
+      allow delete: if isVerified() && isValidId(leadId) && (hasTeamAccess() || isOwner(existing()));
     }
 
     // --- Collection: admins ---
@@ -315,8 +360,8 @@ service cloud.firestore {
 
     // --- Collection: activeStudents ---
     match /activeStudents/{studentId} {
-      allow get: if isVerified() && isValidId(studentId) && (isAdmin() || isOwner(existing()));
-      allow list: if isVerified() && (isAdmin() || resource.data.createdBy == request.auth.uid);
+      allow get: if isVerified() && isValidId(studentId) && (hasTeamAccess() || isOwner(existing()));
+      allow list: if isVerified() && (hasTeamAccess() || resource.data.createdBy == request.auth.uid);
 
       allow create: if isVerified() &&
         isValidId(studentId) &&
@@ -331,9 +376,9 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || isOwner(existing())) &&
+        (hasTeamAccess() || isOwner(existing())) &&
         (
-          isAdmin() ||
+          hasTeamAccess() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
             'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
@@ -341,14 +386,14 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isVerified() && isValidId(studentId) && (isAdmin() || isOwner(existing()));
+      allow delete: if isVerified() && isValidId(studentId) && (hasTeamAccess() || isOwner(existing()));
     }
 
     // --- Collection: workspaceSettings ---
     match /workspaceSettings/{settingId} {
       allow get: if isVerified() && settingId == 'shared';
       allow list: if false;
-      allow create, update: if isAdmin() &&
+      allow create, update: if hasTeamAccess() &&
         settingId == 'shared' &&
         isValidWorkspaceSetting(incoming()) &&
         incoming().updatedAt == request.time;
@@ -365,6 +410,44 @@ service cloud.firestore {
         isValidAccessRequest(incoming()) &&
         incoming().uid == request.auth.uid &&
         incoming().requestedAt == request.time;
+      allow delete: if isVerified() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
+    }
+
+    // --- Collection: adminEmails ---
+    match /adminEmails/{emailKey} {
+      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || request.auth.token.email.lower() == emailKey);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidEmailDocId(emailKey) &&
+        isValidAdminEmail(incoming()) &&
+        incoming().email == emailKey &&
+        incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidEmailDocId(emailKey);
+    }
+
+    // --- Collection: workspaceSecret ---
+    match /workspaceSecret/{secretId} {
+      allow get: if isAdmin() && secretId == 'teamPin';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        secretId == 'teamPin' &&
+        isValidTeamPinSecret(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && secretId == 'teamPin';
+    }
+
+    // --- Collection: teamMembers ---
+    match /teamMembers/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow create, update: if isVerified() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidTeamMember(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/workspaceSecret/teamPin) &&
+        incoming().pinHash == get(/databases/$(database)/documents/workspaceSecret/teamPin).data.pinHash;
       allow delete: if isVerified() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
     }
   }

@@ -24,18 +24,30 @@ import {
   sortAcademicYears,
 } from './services/academicYearService';
 import {
+  addCloudAdminEmail,
   addCloudAdminMember,
   approveCloudAccessRequest,
   CloudAccessRequest,
+  CloudAdminEmail,
   CloudAdminMember,
+  CloudTeamMember,
+  CloudTeamPinInfo,
+  deleteTeamPinSecret,
+  joinWithTeamPin,
   rejectCloudAccessRequest,
+  removeCloudAdminEmail,
   removeCloudAdminMember,
+  removeCloudTeamMember,
   requestCloudTeamAccess,
   saveCloudWorkspaceSettings,
+  saveTeamPinSecret,
   subscribeCloudAccessRequests,
+  subscribeCloudAdminEmails,
   subscribeCloudAdmins,
+  subscribeCloudTeamMembers,
   subscribeCloudWorkspaceSettings,
   subscribeOwnAccessRequest,
+  subscribeTeamPinSecret,
 } from './services/cloudWorkspaceService';
 import {
   createLocalApplicant,
@@ -127,7 +139,8 @@ function readPortalFromUrl(): PortalMode {
 }
 
 function DashboardShell() {
-  const { user, authReady, isAdmin, authError } = useAuth();
+  const { user, authReady, isAdmin, hasTeamAccess, authError, markPinStale } =
+    useAuth();
   const [activePortal, setActivePortal] = useState<PortalMode>(() =>
     readPortalFromUrl()
   );
@@ -141,7 +154,14 @@ function DashboardShell() {
   const [taModalOpen, setTaModalOpen] = useState(false);
   const [quotaVersion, setQuotaVersion] = useState(0);
   const [cloudAdmins, setCloudAdmins] = useState<CloudAdminMember[]>([]);
+  const [cloudAdminEmails, setCloudAdminEmails] = useState<CloudAdminEmail[]>(
+    []
+  );
   const [cloudRequests, setCloudRequests] = useState<CloudAccessRequest[]>([]);
+  const [teamPinInfo, setTeamPinInfo] = useState<CloudTeamPinInfo | null>(null);
+  const [cloudTeamMembers, setCloudTeamMembers] = useState<CloudTeamMember[]>(
+    []
+  );
   const [ownRequestPending, setOwnRequestPending] = useState(false);
   const [requestingAccess, setRequestingAccess] = useState(false);
 
@@ -246,46 +266,54 @@ function DashboardShell() {
       }
     };
 
+    const handleSubscriptionError = (err: Error) => {
+      const msg = err.message.toLowerCase();
+      if (
+        !isAdmin &&
+        hasTeamAccess &&
+        (msg.includes('permission') || msg.includes('insufficient'))
+      ) {
+        markPinStale();
+        setDataError(
+          'Kode PIN Tim telah diganti oleh admin. Masukkan Kode PIN terbaru untuk menyinkronkan data kembali.'
+        );
+      } else {
+        setDataError(err.message);
+      }
+      setLoadingData(false);
+    };
+
     const unsubApplicants = subscribeApplicants(
       uid,
-      isAdmin,
+      hasTeamAccess,
       (rows) => {
         setApplicants(rows);
         applicantsLoaded = true;
         checkLoaded();
       },
-      (err) => {
-        setDataError(err.message);
-        setLoadingData(false);
-      }
+      handleSubscriptionError
     );
 
     const unsubLeads = subscribeLeads(
       uid,
-      isAdmin,
+      hasTeamAccess,
       (rows) => {
         setLeads(rows);
         leadsLoaded = true;
         checkLoaded();
       },
-      (err) => {
-        setDataError(err.message);
-        setLoadingData(false);
-      }
+      handleSubscriptionError
     );
 
     const unsubStudents = subscribeActiveStudents(
       uid,
-      isAdmin,
+      hasTeamAccess,
       (rows) => {
         setStudents(rows);
         studentsLoaded = true;
         checkLoaded();
       },
-      (err) => {
-        setDataError(err.message);
-        setLoadingData(false);
-      }
+      handleSubscriptionError
     );
 
     const unsubSettings = subscribeCloudWorkspaceSettings((remoteTa) => {
@@ -297,6 +325,24 @@ function DashboardShell() {
       ? subscribeCloudAdmins((members) => setCloudAdmins(members))
       : () => {
           setCloudAdmins([]);
+        };
+
+    const unsubAdminEmails = isAdmin
+      ? subscribeCloudAdminEmails((emails) => setCloudAdminEmails(emails))
+      : () => {
+          setCloudAdminEmails([]);
+        };
+
+    const unsubTeamPin = isAdmin
+      ? subscribeTeamPinSecret((info) => setTeamPinInfo(info))
+      : () => {
+          setTeamPinInfo(null);
+        };
+
+    const unsubTeamMembers = isAdmin
+      ? subscribeCloudTeamMembers((members) => setCloudTeamMembers(members))
+      : () => {
+          setCloudTeamMembers([]);
         };
 
     const unsubRequests = isAdmin
@@ -315,9 +361,12 @@ function DashboardShell() {
       unsubStudents();
       unsubSettings();
       unsubAdmins();
+      unsubAdminEmails();
+      unsubTeamPin();
+      unsubTeamMembers();
       unsubRequests();
     };
-  }, [authReady, isCloudMode, uid, isAdmin]);
+  }, [authReady, isCloudMode, uid, isAdmin, hasTeamAccess]);
 
   // Combine configured years with any years found in records
   const availableYears = useMemo(() => {
@@ -353,15 +402,26 @@ function DashboardShell() {
   const handleUpdateTaConfig = (next: AcademicYearConfig) => {
     const saved = saveAcademicYearConfig(next);
     setTaConfig(saved);
-    if (isCloudMode && isAdmin) {
+    if (isCloudMode && hasTeamAccess) {
       saveCloudWorkspaceSettings(saved).catch(() => {});
     }
   };
 
   const handleQuotaSaved = () => {
-    if (isCloudMode && isAdmin) {
+    if (isCloudMode && hasTeamAccess) {
       saveCloudWorkspaceSettings(taConfig).catch(() => {});
     }
+  };
+
+  const handleJoinWithTeamPin = async (pin: string) => {
+    if (!isCloudMode || !user) return;
+    setDataError(null);
+    await joinWithTeamPin({
+      uid: user.uid,
+      email: user.email || 'tim@pesantren.id',
+      name: user.displayName || user.email || 'Panitia Tim',
+      pin,
+    });
   };
 
   const handleRequestTeamAccess = async () => {
@@ -729,6 +789,7 @@ function DashboardShell() {
           requestPending={ownRequestPending}
           requestingAccess={requestingAccess}
           pendingRequestsCount={cloudRequests.length}
+          onJoinWithPin={handleJoinWithTeamPin}
           onRequestAccess={handleRequestTeamAccess}
           onChangeActiveYear={(yr) =>
             handleUpdateTaConfig({ ...taConfig, activeYear: yr })
@@ -743,10 +804,8 @@ function DashboardShell() {
             activeView={activeView}
             santriTab={santriTab}
             teamName={taConfig.teamName}
-            requestPending={ownRequestPending}
-            requestingAccess={requestingAccess}
             pendingRequestsCount={cloudRequests.length}
-            onRequestAccess={handleRequestTeamAccess}
+            onJoinWithPin={handleJoinWithTeamPin}
             onOpenTaModal={() => setTaModalOpen(true)}
             onSwitchPortal={switchPortal}
             onNavigatePsb={setActiveView}
@@ -1029,14 +1088,25 @@ function DashboardShell() {
         allLeads={leads}
         isCloudMode={isCloudMode}
         isAdmin={isAdmin}
+        hasTeamAccess={hasTeamAccess}
         currentUserUid={uid}
+        currentUserEmail={user?.email || undefined}
         cloudAdmins={cloudAdmins}
+        cloudAdminEmails={cloudAdminEmails}
         cloudAccessRequests={cloudRequests}
+        teamPinInfo={teamPinInfo}
+        cloudTeamMembers={cloudTeamMembers}
         requestPending={ownRequestPending}
         requestingAccess={requestingAccess}
+        onSaveTeamPin={saveTeamPinSecret}
+        onDeleteTeamPin={deleteTeamPinSecret}
+        onRemoveTeamMember={removeCloudTeamMember}
+        onJoinWithPin={handleJoinWithTeamPin}
         onRequestAccess={handleRequestTeamAccess}
         onApproveAccessRequest={approveCloudAccessRequest}
         onRejectAccessRequest={rejectCloudAccessRequest}
+        onAddAdminEmail={addCloudAdminEmail}
+        onRemoveAdminEmail={removeCloudAdminEmail}
         onAddCloudAdmin={addCloudAdminMember}
         onRemoveCloudAdmin={removeCloudAdminMember}
         onClose={() => setTaModalOpen(false)}

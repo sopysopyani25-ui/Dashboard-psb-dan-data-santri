@@ -13,9 +13,11 @@ interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  hasTeamAccess: boolean;
   authError: string | null;
   signingIn: boolean;
   clearAuthError: () => void;
+  markPinStale: () => void;
   signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -42,46 +44,108 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [hasTeamPin, setHasTeamPin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     let unsubAdminDoc: (() => void) | null = null;
+    let unsubAdminEmailDoc: (() => void) | null = null;
+    let unsubTeamMemberDoc: (() => void) | null = null;
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (unsubAdminDoc) {
         unsubAdminDoc();
         unsubAdminDoc = null;
       }
+      if (unsubAdminEmailDoc) {
+        unsubAdminEmailDoc();
+        unsubAdminEmailDoc = null;
+      }
+      if (unsubTeamMemberDoc) {
+        unsubTeamMemberDoc();
+        unsubTeamMemberDoc = null;
+      }
 
       setUser(currentUser);
 
       if (currentUser && currentUser.emailVerified) {
-        if (currentUser.email === BOOTSTRAPPED_ADMIN_EMAIL) {
+        const emailLower = (currentUser.email || '').trim().toLowerCase();
+        if (emailLower === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
           setIsAdmin(true);
+          setHasTeamPin(true);
           setAuthReady(true);
         } else {
-          // Real-time listener so approval by main admin takes effect immediately without refresh
+          let uidAdmin = false;
+          let emailAdmin = false;
+          let pinMember = false;
+          let uidChecked = false;
+          let emailChecked = !emailLower;
+          let pinChecked = false;
+
+          const syncAdminState = () => {
+            setIsAdmin(uidAdmin || emailAdmin);
+            setHasTeamPin(pinMember);
+            if (uidChecked && emailChecked && pinChecked) {
+              setAuthReady(true);
+            }
+          };
+
           unsubAdminDoc = onSnapshot(
             doc(db, 'admins', currentUser.uid),
             (snap) => {
-              setIsAdmin(snap.exists());
-              setAuthReady(true);
+              uidAdmin = snap.exists();
+              uidChecked = true;
+              syncAdminState();
             },
             () => {
-              setIsAdmin(false);
-              setAuthReady(true);
+              uidAdmin = false;
+              uidChecked = true;
+              syncAdminState();
+            }
+          );
+
+          if (emailLower) {
+            unsubAdminEmailDoc = onSnapshot(
+              doc(db, 'adminEmails', emailLower),
+              (snap) => {
+                emailAdmin = snap.exists();
+                emailChecked = true;
+                syncAdminState();
+              },
+              () => {
+                emailAdmin = false;
+                emailChecked = true;
+                syncAdminState();
+              }
+            );
+          }
+
+          unsubTeamMemberDoc = onSnapshot(
+            doc(db, 'teamMembers', currentUser.uid),
+            (snap) => {
+              pinMember = snap.exists();
+              pinChecked = true;
+              syncAdminState();
+            },
+            () => {
+              pinMember = false;
+              pinChecked = true;
+              syncAdminState();
             }
           );
         }
       } else {
         setIsAdmin(false);
+        setHasTeamPin(false);
         setAuthReady(true);
       }
     });
 
     return () => {
       if (unsubAdminDoc) unsubAdminDoc();
+      if (unsubAdminEmailDoc) unsubAdminEmailDoc();
+      if (unsubTeamMemberDoc) unsubTeamMemberDoc();
       unsubscribe();
     };
   }, []);
@@ -106,6 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearAuthError = () => setAuthError(null);
+  const markPinStale = () => setHasTeamPin(false);
 
   return (
     <AuthContext.Provider
@@ -113,9 +178,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authReady,
         isAdmin,
+        hasTeamAccess: isAdmin || hasTeamPin,
         authError,
         signingIn,
         clearAuthError,
+        markPinStale,
         signInWithGoogle,
         logout,
       }}

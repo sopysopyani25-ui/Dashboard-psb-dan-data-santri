@@ -472,6 +472,58 @@
         "requestedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "name", "requestedAt"]
+    },
+    "AdminEmail": {
+      "title": "AdminEmail",
+      "description": "Daftar email Google admin yang otomatis mendapat hak admin penuh tanpa perlu meminta akses saat login.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "addedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "addedBy", "createdAt"]
+    },
+    "TeamPinSecret": {
+      "title": "TeamPinSecret",
+      "description": "Kode PIN tim rahasia (hanya dapat dibaca admin) untuk verifikasi akses anggota tim tanpa menunggu persetujuan.",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "displayPin": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pinHash", "displayPin", "updatedBy", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Anggota tim yang terverifikasi menggunakan Kode PIN Tim aktif.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "pinHash", "createdAt"]
     }
   },
   "firestore": {
@@ -516,6 +568,24 @@
         "$ref": "#/entities/AccessRequest"
       },
       "description": "Permintaan akses tim Cloud yang menunggu persetujuan admin."
+    },
+    "/adminEmails/{emailKey}": {
+      "schema": {
+        "$ref": "#/entities/AdminEmail"
+      },
+      "description": "Daftar email Google admin aktif yang langsung mendapat akses penuh saat login."
+    },
+    "/workspaceSecret/{secretId}": {
+      "schema": {
+        "$ref": "#/entities/TeamPinSecret"
+      },
+      "description": "Konfigurasi Kode PIN Tim rahasia yang hanya dapat dibaca dan diubah oleh Admin."
+    },
+    "/teamMembers/{uid}": {
+      "schema": {
+        "$ref": "#/entities/TeamMember"
+      },
+      "description": "Daftar akun panitia yang telah memverifikasi Kode PIN Tim aktif."
     }
   }
 }

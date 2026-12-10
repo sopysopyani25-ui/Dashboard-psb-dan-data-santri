@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   serverTimestamp,
@@ -28,6 +29,24 @@ export interface CloudAdminMember {
 }
 
 export interface CloudAccessRequest {
+  uid: string;
+  email: string;
+  name: string;
+}
+
+export interface CloudAdminEmail {
+  email: string;
+  name: string;
+  addedBy: string;
+}
+
+export interface CloudTeamPinInfo {
+  displayPin: string;
+  pinHash: string;
+  updatedBy: string;
+}
+
+export interface CloudTeamMember {
   uid: string;
   email: string;
   name: string;
@@ -273,6 +292,239 @@ export async function rejectCloudAccessRequest(uid: string): Promise<void> {
       error,
       OperationType.DELETE,
       `accessRequests/${uid}`
+    );
+  }
+}
+
+// --- Pre-approved Admin Emails (No Request Needed on Login) ---
+const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+
+export function subscribeCloudAdminEmails(
+  onData: (emails: CloudAdminEmail[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'adminEmails'),
+    (snap) => {
+      const rows: CloudAdminEmail[] = snap.docs.map((d) => {
+        const data = d.data() as {
+          email?: string;
+          name?: string;
+          addedBy?: string;
+        };
+        return {
+          email: data.email || d.id,
+          name: data.name || 'Admin Sekolah',
+          addedBy: data.addedBy || '-',
+        };
+      });
+      onData(rows);
+    },
+    () => onData([])
+  );
+}
+
+export async function addCloudAdminEmail(input: {
+  email: string;
+  name: string;
+  addedBy: string;
+}): Promise<void> {
+  const cleanEmail = input.email.trim().toLowerCase();
+  if (!EMAIL_REGEX.test(cleanEmail) || cleanEmail.length > 150) {
+    throw new Error('Masukkan alamat email Google yang valid (contoh: panitia@gmail.com).');
+  }
+  const cleanName = (input.name || cleanEmail.split('@')[0]).trim().slice(0, 120);
+  if (cleanName.length < 1) {
+    throw new Error('Nama / jabatan admin wajib diisi.');
+  }
+  const cleanAddedBy = (input.addedBy || 'admin').trim().slice(0, 150);
+
+  try {
+    await setDoc(doc(db, 'adminEmails', cleanEmail), {
+      email: cleanEmail,
+      name: cleanName,
+      addedBy: cleanAddedBy,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `adminEmails/${cleanEmail}`
+    );
+  }
+}
+
+export async function removeCloudAdminEmail(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    await deleteDoc(doc(db, 'adminEmails', cleanEmail));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `adminEmails/${cleanEmail}`
+    );
+  }
+}
+
+// --- Team PIN Access (Instant Verification Without Admin Approval) ---
+async function hashTeamPin(rawPin: string): Promise<string> {
+  const normalized = `UQ-TEAM-PIN:${rawPin.trim()}`;
+  const encoded = new TextEncoder().encode(normalized);
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  throw new Error('Browser tidak mendukung enkripsi PIN (Web Crypto API).');
+}
+
+export function subscribeTeamPinSecret(
+  onData: (info: CloudTeamPinInfo | null) => void
+) {
+  return onSnapshot(
+    doc(db, 'workspaceSecret', 'teamPin'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const data = snap.data() as {
+        displayPin?: string;
+        pinHash?: string;
+        updatedBy?: string;
+      };
+      onData({
+        displayPin: data.displayPin || '',
+        pinHash: data.pinHash || '',
+        updatedBy: data.updatedBy || '-',
+      });
+    },
+    () => onData(null)
+  );
+}
+
+export async function saveTeamPinSecret(input: {
+  pin: string;
+  updatedBy: string;
+}): Promise<void> {
+  const cleanPin = input.pin.trim();
+  if (cleanPin.length < 4 || cleanPin.length > 32) {
+    throw new Error('Kode PIN Tim minimal 4 karakter dan maksimal 32 karakter.');
+  }
+  const pinHash = await hashTeamPin(cleanPin);
+  const cleanUpdatedBy = (input.updatedBy || 'admin').trim().slice(0, 150);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'workspaceSecret', 'teamPin'), {
+      pinHash,
+      displayPin: cleanPin,
+      updatedBy: cleanUpdatedBy,
+      updatedAt: serverTimestamp(),
+    });
+    // Revoke any outdated PIN member docs so old holders must re-enter the new PIN
+    const existingMembers = await getDocs(collection(db, 'teamMembers'));
+    existingMembers.docs.forEach((memberDoc) => {
+      const mData = memberDoc.data() as { pinHash?: string };
+      if (mData.pinHash !== pinHash) {
+        batch.delete(memberDoc.ref);
+      }
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'workspaceSecret/teamPin'
+    );
+  }
+}
+
+export async function deleteTeamPinSecret(): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'workspaceSecret', 'teamPin'));
+    const existingMembers = await getDocs(collection(db, 'teamMembers'));
+    existingMembers.docs.forEach((memberDoc) => {
+      batch.delete(memberDoc.ref);
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      'workspaceSecret/teamPin'
+    );
+  }
+}
+
+export function subscribeCloudTeamMembers(
+  onData: (members: CloudTeamMember[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'teamMembers'),
+    (snap) => {
+      const rows: CloudTeamMember[] = snap.docs.map((d) => {
+        const data = d.data() as { email?: string; name?: string };
+        return {
+          uid: d.id,
+          email: data.email || '-',
+          name: data.name || 'Anggota Tim',
+        };
+      });
+      onData(rows);
+    },
+    () => onData([])
+  );
+}
+
+export async function removeCloudTeamMember(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'teamMembers', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `teamMembers/${uid}`);
+  }
+}
+
+export async function joinWithTeamPin(input: {
+  uid: string;
+  email: string;
+  name: string;
+  pin: string;
+}): Promise<void> {
+  const cleanPin = input.pin.trim();
+  if (cleanPin.length < 4) {
+    throw new Error('Masukkan Kode PIN Tim minimal 4 karakter.');
+  }
+  const pinHash = await hashTeamPin(cleanPin);
+  const cleanUid = input.uid.trim();
+  const cleanEmail = (input.email || 'tim@pesantren.id').trim().slice(0, 150);
+  const cleanName = (input.name || cleanEmail).trim().slice(0, 120);
+
+  try {
+    await setDoc(doc(db, 'teamMembers', cleanUid), {
+      uid: cleanUid,
+      email: cleanEmail,
+      name: cleanName,
+      pinHash,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    if (
+      raw.toLowerCase().includes('permission') ||
+      raw.toLowerCase().includes('insufficient')
+    ) {
+      throw new Error(
+        'Kode PIN salah atau belum dibuat oleh admin. Pastikan huruf/angka PIN sesuai.'
+      );
+    }
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `teamMembers/${cleanUid}`
     );
   }
 }
