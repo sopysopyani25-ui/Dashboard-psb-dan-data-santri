@@ -23,6 +23,10 @@ interface PortalHubProps {
   taConfig: AcademicYearConfig;
   availableYears: string[];
   loading: boolean;
+  requestPending?: boolean;
+  requestingAccess?: boolean;
+  pendingRequestsCount?: number;
+  onRequestAccess?: () => Promise<void>;
   onChangeActiveYear: (year: string) => void;
   onOpenTaModal: () => void;
   onSelectPortal: (portal: 'psb' | 'santri') => void;
@@ -35,6 +39,10 @@ export function PortalHub({
   taConfig,
   availableYears,
   loading,
+  requestPending = false,
+  requestingAccess = false,
+  pendingRequestsCount = 0,
+  onRequestAccess,
   onChangeActiveYear,
   onOpenTaModal,
   onSelectPortal,
@@ -126,10 +134,15 @@ export function PortalHub({
               <button
                 type="button"
                 onClick={onOpenTaModal}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer"
               >
                 <CalendarRange className="w-3.5 h-3.5 text-teal-700" />
                 <span>Kelola TA</span>
+                {isCloudMode && isAdmin && pendingRequestsCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-600 text-white rounded">
+                    {pendingRequestsCount}
+                  </span>
+                )}
               </button>
             </div>
 
@@ -185,34 +198,87 @@ export function PortalHub({
 
           {/* Sync Status Bar */}
           {isCloudMode ? (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs text-emerald-900">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span>
-                  {isAdmin
-                    ? 'Sinkronisasi Cloud Aktif — Semua input dan perubahan tersimpan ke 1 database bersama di seluruh perangkat yang terhubung.'
-                    : 'Akun terhubung ke Cloud. Agar Anda bisa melihat seluruh data tim, salin ID akun di kanan dan minta admin mendaftarkannya di Kelola TA.'}
-                </span>
+            isAdmin ? (
+              <div className="space-y-2.5">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs text-emerald-900">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>
+                      Sinkronisasi Cloud Aktif — Semua input dan perubahan tersimpan ke 1 database bersama di seluruh perangkat yang terhubung.
+                    </span>
+                  </div>
+                </div>
+                {pendingRequestsCount > 0 && (
+                  <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-amber-900 leading-relaxed">
+                      <span className="font-bold">
+                        {pendingRequestsCount} permintaan akses tim masuk:
+                      </span>{' '}
+                      Ada anggota tim yang baru login dengan emailnya sendiri dan meminta akses 1 data bersama.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenTaModal}
+                      className="px-3.5 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg hover:bg-amber-800 transition-colors cursor-pointer shrink-0"
+                    >
+                      Terima di Kelola TA
+                    </button>
+                  </div>
+                )}
               </div>
-              {!isAdmin && user?.uid && (
-                <button
-                  type="button"
-                  onClick={handleCopyUid}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-emerald-300 text-emerald-900 text-xs font-mono font-semibold rounded-lg hover:bg-emerald-100 cursor-pointer shrink-0"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>
-                    {copiedUid ? 'ID Tersalin!' : `Salin ID: ${user.uid.slice(0, 10)}...`}
-                  </span>
-                </button>
-              )}
-            </div>
+            ) : (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-amber-950 leading-relaxed max-w-2xl">
+                  <span className="font-bold">
+                    {requestPending
+                      ? 'Permintaan Akses Terkirim:'
+                      : 'Login Berhasil — Menunggu Izin Tim:'}
+                  </span>{' '}
+                  {requestPending
+                    ? 'Admin utama tinggal klik "Terima" di menu Kelola TA pada perangkatnya. Setelah disetujui, semua data tim akan langsung muncul otomatis di perangkat ini.'
+                    : 'Klik "Minta Akses Tim ke Admin" agar email Anda langsung disetujui admin utama untuk melihat dan mengupdate 1 database yang sama.'}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onRequestAccess && (
+                    <button
+                      type="button"
+                      disabled={requestPending || requestingAccess}
+                      onClick={onRequestAccess}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                        requestPending
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
+                          : 'bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-60'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>
+                        {requestingAccess
+                          ? 'Mengirim...'
+                          : requestPending
+                            ? 'Menunggu ACC Admin'
+                            : 'Minta Akses Tim ke Admin'}
+                      </span>
+                    </button>
+                  )}
+                  {user?.uid && (
+                    <button
+                      type="button"
+                      onClick={handleCopyUid}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-amber-300 text-amber-900 text-xs font-mono font-semibold rounded-lg hover:bg-amber-100 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copiedUid ? 'Tersalin' : 'Salin ID'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
           ) : (
             <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-amber-900 leading-relaxed">
                 <span className="font-bold">Mode Lokal (Perangkat Ini Saja):</span>{' '}
                 Data saat ini hanya tersimpan di browser perangkat ini. Klik{' '}
-                <span className="font-semibold">Masuk Google (Cloud)</span> untuk menyatukan 1 data real-time di semua HP & laptop tim.
+                <span className="font-semibold">Masuk Google (Cloud)</span> dengan email masing-masing untuk menyatukan 1 data real-time di semua HP & laptop tim.
               </div>
               <button
                 type="button"
@@ -221,7 +287,7 @@ export function PortalHub({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg hover:bg-amber-800 disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>{signingIn ? 'Menghubungkan...' : 'Aktifkan 1 Data Cloud'}</span>
+                <span>{signingIn ? 'Menghubungkan...' : 'Masuk Google (Cloud)'}</span>
               </button>
             </div>
           )}

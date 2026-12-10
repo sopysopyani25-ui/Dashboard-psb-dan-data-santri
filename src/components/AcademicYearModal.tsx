@@ -15,7 +15,10 @@ import {
   isAllowedAcademicYear,
   isValidYearFormat,
 } from '../services/academicYearService';
-import { CloudAdminMember } from '../services/cloudWorkspaceService';
+import {
+  CloudAccessRequest,
+  CloudAdminMember,
+} from '../services/cloudWorkspaceService';
 
 interface AcademicYearModalProps {
   open: boolean;
@@ -26,6 +29,12 @@ interface AcademicYearModalProps {
   isAdmin: boolean;
   currentUserUid?: string;
   cloudAdmins: CloudAdminMember[];
+  cloudAccessRequests?: CloudAccessRequest[];
+  requestPending?: boolean;
+  requestingAccess?: boolean;
+  onRequestAccess?: () => Promise<void>;
+  onApproveAccessRequest?: (req: CloudAccessRequest) => Promise<void>;
+  onRejectAccessRequest?: (uid: string) => Promise<void>;
   onAddCloudAdmin?: (input: {
     uid: string;
     email: string;
@@ -51,6 +60,12 @@ export function AcademicYearModal({
   isAdmin,
   currentUserUid,
   cloudAdmins,
+  cloudAccessRequests = [],
+  requestPending = false,
+  requestingAccess = false,
+  onRequestAccess,
+  onApproveAccessRequest,
+  onRejectAccessRequest,
   onAddCloudAdmin,
   onRemoveCloudAdmin,
   onClose,
@@ -64,6 +79,9 @@ export function AcademicYearModal({
   const [adminEmail, setAdminEmail] = useState('');
   const [adminName, setAdminName] = useState('');
   const [savingAdmin, setSavingAdmin] = useState(false);
+  const [processingRequestUid, setProcessingRequestUid] = useState<string | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -268,8 +286,92 @@ export function AcademicYearModal({
               {isAdmin ? (
                 <>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Tambahkan ID Akun Google (UID) anggota tim lain agar perangkat mereka bisa melihat dan mengupdate 1 database yang sama secara otomatis.
+                    Anggota tim lain cukup login dengan email Google masing-masing lalu klik &ldquo;Minta Akses Tim ke Admin&rdquo;. Nama mereka akan muncul di bawah ini untuk Anda setujui dengan 1 klik.
                   </p>
+
+                  {cloudAccessRequests.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-300 rounded-lg overflow-hidden">
+                      <div className="px-3.5 py-2 border-b border-amber-200 text-xs font-bold text-amber-900">
+                        Permintaan Akses Masuk ({cloudAccessRequests.length})
+                      </div>
+                      <div className="divide-y divide-amber-200/80">
+                        {cloudAccessRequests.map((req) => {
+                          const isBusy = processingRequestUid === req.uid;
+                          return (
+                            <div
+                              key={req.uid}
+                              className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-white/70"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 truncate">
+                                  {req.name}
+                                </div>
+                                <div className="text-slate-600 font-mono truncate">
+                                  {req.email}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {onApproveAccessRequest && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={async () => {
+                                      setError(null);
+                                      setNotice(null);
+                                      setProcessingRequestUid(req.uid);
+                                      try {
+                                        await onApproveAccessRequest(req);
+                                        setNotice(
+                                          `Akses ${req.email} berhasil disetujui.`
+                                        );
+                                      } catch (err) {
+                                        setError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Gagal menyetujui permintaan.'
+                                        );
+                                      } finally {
+                                        setProcessingRequestUid(null);
+                                      }
+                                    }}
+                                    className="px-3 py-1.5 bg-teal-700 text-white font-semibold rounded-md hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
+                                  >
+                                    {isBusy ? 'Memproses...' : 'Terima'}
+                                  </button>
+                                )}
+                                {onRejectAccessRequest && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={async () => {
+                                      setError(null);
+                                      setNotice(null);
+                                      setProcessingRequestUid(req.uid);
+                                      try {
+                                        await onRejectAccessRequest(req.uid);
+                                      } catch (err) {
+                                        setError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Gagal menolak permintaan.'
+                                        );
+                                      } finally {
+                                        setProcessingRequestUid(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1.5 bg-white border border-slate-300 text-slate-700 font-semibold rounded-md hover:bg-slate-100 disabled:opacity-60 cursor-pointer"
+                                  >
+                                    Tolak
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {cloudAdmins.length > 0 && (
                     <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
                       {cloudAdmins.map((member) => (
@@ -301,71 +403,100 @@ export function AcademicYearModal({
                   )}
 
                   {onAddCloudAdmin && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <input
-                        type="text"
-                        value={adminUid}
-                        onChange={(e) => setAdminUid(e.target.value)}
-                        placeholder="UID Akun Google Tim"
-                        className="px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
-                      />
-                      <input
-                        type="text"
-                        value={adminName}
-                        onChange={(e) => setAdminName(e.target.value)}
-                        placeholder="Nama Petugas"
-                        className="px-3 py-2 text-xs border border-slate-200 rounded-lg"
-                      />
-                      <div className="flex gap-1.5">
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                        Atau Tambah Manual via ID Akun (UID)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
-                          type="email"
-                          value={adminEmail}
-                          onChange={(e) => setAdminEmail(e.target.value)}
-                          placeholder="Email Google"
-                          className="flex-1 min-w-0 px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                          type="text"
+                          value={adminUid}
+                          onChange={(e) => setAdminUid(e.target.value)}
+                          placeholder="UID Akun Google Tim"
+                          className="px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
                         />
-                        <button
-                          type="button"
-                          disabled={savingAdmin}
-                          onClick={async () => {
-                            setError(null);
-                            setNotice(null);
-                            setSavingAdmin(true);
-                            try {
-                              await onAddCloudAdmin({
-                                uid: adminUid,
-                                email: adminEmail,
-                                name: adminName,
-                              });
-                              setAdminUid('');
-                              setAdminEmail('');
-                              setAdminName('');
-                              setNotice('Akses tim Cloud berhasil ditambahkan.');
-                            } catch (err) {
-                              setError(
-                                err instanceof Error
-                                  ? err.message
-                                  : 'Gagal menambahkan akses tim.'
-                              );
-                            } finally {
-                              setSavingAdmin(false);
-                            }
-                          }}
-                          className="px-3 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 cursor-pointer shrink-0"
-                        >
-                          Tambah
-                        </button>
+                        <input
+                          type="text"
+                          value={adminName}
+                          onChange={(e) => setAdminName(e.target.value)}
+                          placeholder="Nama Petugas"
+                          className="px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="email"
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmail(e.target.value)}
+                            placeholder="Email Google"
+                            className="flex-1 min-w-0 px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingAdmin}
+                            onClick={async () => {
+                              setError(null);
+                              setNotice(null);
+                              setSavingAdmin(true);
+                              try {
+                                await onAddCloudAdmin({
+                                  uid: adminUid,
+                                  email: adminEmail,
+                                  name: adminName,
+                                });
+                                setAdminUid('');
+                                setAdminEmail('');
+                                setAdminName('');
+                                setNotice('Akses tim Cloud berhasil ditambahkan.');
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Gagal menambahkan akses tim.'
+                                );
+                              } finally {
+                                setSavingAdmin(false);
+                              }
+                            }}
+                            className="px-3 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            Tambah
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
                 </>
               ) : (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-1">
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-2.5">
                   <div>
-                    Anda masuk sebagai petugas standar. Untuk membuka seluruh data bersama, kirim ID Akun berikut ke admin utama:
+                    Anda masuk sebagai petugas standar. Klik tombol di bawah untuk mengirim permintaan akses otomatis ke admin utama agar semua data tim langsung terbuka:
                   </div>
-                  <div className="font-mono font-bold text-slate-900 select-all">
-                    {currentUserUid || '-'}
+                  {onRequestAccess && (
+                    <button
+                      type="button"
+                      disabled={requestPending || requestingAccess}
+                      onClick={onRequestAccess}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                        requestPending
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300 cursor-default'
+                          : 'bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-60'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>
+                        {requestingAccess
+                          ? 'Mengirim Permintaan...'
+                          : requestPending
+                            ? 'Permintaan Sudah Dikirim · Menunggu Admin'
+                            : 'Minta Akses ke Admin'}
+                      </span>
+                    </button>
+                  )}
+                  <div className="pt-1 border-t border-slate-200 text-[11px] text-slate-500">
+                    ID Akun (UID):{' '}
+                    <span className="font-mono font-bold text-slate-900 select-all">
+                      {currentUserUid || '-'}
+                    </span>
                   </div>
                 </div>
               )}

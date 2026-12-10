@@ -6,6 +6,7 @@ import {
   onSnapshot,
   serverTimestamp,
   setDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { DEFAULT_ACADEMIC_YEAR, PRESET_ACADEMIC_YEARS } from '../types/psb';
@@ -21,6 +22,12 @@ import {
 } from './quotaService';
 
 export interface CloudAdminMember {
+  uid: string;
+  email: string;
+  name: string;
+}
+
+export interface CloudAccessRequest {
   uid: string;
   email: string;
   name: string;
@@ -173,6 +180,100 @@ export async function removeCloudAdminMember(uid: string): Promise<void> {
     await deleteDoc(doc(db, 'admins', uid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
+  }
+}
+
+// --- 1-Click Access Requests for Teammates ---
+export function subscribeOwnAccessRequest(
+  uid: string,
+  onStatus: (pending: boolean) => void
+) {
+  return onSnapshot(
+    doc(db, 'accessRequests', uid),
+    (snap) => onStatus(snap.exists()),
+    () => onStatus(false)
+  );
+}
+
+export async function requestCloudTeamAccess(input: {
+  uid: string;
+  email: string;
+  name: string;
+}): Promise<void> {
+  const cleanUid = input.uid.trim();
+  const cleanEmail = (input.email || 'tim@pesantren.id').trim().slice(0, 150);
+  const cleanName = (input.name || cleanEmail).trim().slice(0, 120);
+  try {
+    await setDoc(doc(db, 'accessRequests', cleanUid), {
+      uid: cleanUid,
+      email: cleanEmail,
+      name: cleanName,
+      requestedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `accessRequests/${cleanUid}`
+    );
+  }
+}
+
+export function subscribeCloudAccessRequests(
+  onData: (requests: CloudAccessRequest[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'accessRequests'),
+    (snap) => {
+      const rows: CloudAccessRequest[] = snap.docs.map((d) => {
+        const data = d.data() as {
+          uid?: string;
+          email?: string;
+          name?: string;
+        };
+        return {
+          uid: data.uid || d.id,
+          email: data.email || '-',
+          name: data.name || 'Anggota Tim',
+        };
+      });
+      onData(rows);
+    },
+    () => onData([])
+  );
+}
+
+export async function approveCloudAccessRequest(
+  req: CloudAccessRequest
+): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'admins', req.uid), {
+      email: req.email.slice(0, 150),
+      name: req.name.slice(0, 120),
+      role: 'admin',
+      createdAt: serverTimestamp(),
+    });
+    batch.delete(doc(db, 'accessRequests', req.uid));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `admins/${req.uid}`
+    );
+  }
+}
+
+export async function rejectCloudAccessRequest(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'accessRequests', uid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `accessRequests/${uid}`
+    );
   }
 }
 

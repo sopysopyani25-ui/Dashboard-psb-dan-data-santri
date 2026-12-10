@@ -455,6 +455,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["yearsJson", "activeYear", "teamName", "quotasJson", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Permintaan akses tim Cloud dari anggota panitia agar dapat melihat dan mengedit 1 database bersama.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requestedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "requestedAt"]
     }
   },
   "firestore": {
@@ -493,6 +510,12 @@
         "$ref": "#/entities/WorkspaceSetting"
       },
       "description": "Pengaturan Tahun Ajaran dan Target Kuota bersama antarperangkat."
+    },
+    "/accessRequests/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AccessRequest"
+      },
+      "description": "Permintaan akses tim Cloud yang menunggu persetujuan admin."
     }
   }
 }

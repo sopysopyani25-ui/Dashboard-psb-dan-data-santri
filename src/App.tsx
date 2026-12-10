@@ -25,11 +25,17 @@ import {
 } from './services/academicYearService';
 import {
   addCloudAdminMember,
+  approveCloudAccessRequest,
+  CloudAccessRequest,
   CloudAdminMember,
+  rejectCloudAccessRequest,
   removeCloudAdminMember,
+  requestCloudTeamAccess,
   saveCloudWorkspaceSettings,
+  subscribeCloudAccessRequests,
   subscribeCloudAdmins,
   subscribeCloudWorkspaceSettings,
+  subscribeOwnAccessRequest,
 } from './services/cloudWorkspaceService';
 import {
   createLocalApplicant,
@@ -135,6 +141,9 @@ function DashboardShell() {
   const [taModalOpen, setTaModalOpen] = useState(false);
   const [quotaVersion, setQuotaVersion] = useState(0);
   const [cloudAdmins, setCloudAdmins] = useState<CloudAdminMember[]>([]);
+  const [cloudRequests, setCloudRequests] = useState<CloudAccessRequest[]>([]);
+  const [ownRequestPending, setOwnRequestPending] = useState(false);
+  const [requestingAccess, setRequestingAccess] = useState(false);
 
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -286,7 +295,15 @@ function DashboardShell() {
 
     const unsubAdmins = isAdmin
       ? subscribeCloudAdmins((members) => setCloudAdmins(members))
-      : () => {};
+      : () => {
+          setCloudAdmins([]);
+        };
+
+    const unsubRequests = isAdmin
+      ? subscribeCloudAccessRequests((reqs) => setCloudRequests(reqs))
+      : subscribeOwnAccessRequest(uid, (pending) => {
+          setOwnRequestPending(pending);
+        });
 
     checkWorkspaceSeeded(uid).then((alreadySeeded) => {
       setCanSeedCloud(!alreadySeeded);
@@ -298,6 +315,7 @@ function DashboardShell() {
       unsubStudents();
       unsubSettings();
       unsubAdmins();
+      unsubRequests();
     };
   }, [authReady, isCloudMode, uid, isAdmin]);
 
@@ -343,6 +361,25 @@ function DashboardShell() {
   const handleQuotaSaved = () => {
     if (isCloudMode && isAdmin) {
       saveCloudWorkspaceSettings(taConfig).catch(() => {});
+    }
+  };
+
+  const handleRequestTeamAccess = async () => {
+    if (!isCloudMode || !user || isAdmin) return;
+    setRequestingAccess(true);
+    setDataError(null);
+    try {
+      await requestCloudTeamAccess({
+        uid: user.uid,
+        email: user.email || 'tim@pesantren.id',
+        name: user.displayName || user.email || 'Panitia Tim',
+      });
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal mengirim permintaan akses.'
+      );
+    } finally {
+      setRequestingAccess(false);
     }
   };
 
@@ -689,6 +726,10 @@ function DashboardShell() {
           taConfig={taConfig}
           availableYears={availableYears}
           loading={loadingData}
+          requestPending={ownRequestPending}
+          requestingAccess={requestingAccess}
+          pendingRequestsCount={cloudRequests.length}
+          onRequestAccess={handleRequestTeamAccess}
           onChangeActiveYear={(yr) =>
             handleUpdateTaConfig({ ...taConfig, activeYear: yr })
           }
@@ -702,6 +743,11 @@ function DashboardShell() {
             activeView={activeView}
             santriTab={santriTab}
             teamName={taConfig.teamName}
+            requestPending={ownRequestPending}
+            requestingAccess={requestingAccess}
+            pendingRequestsCount={cloudRequests.length}
+            onRequestAccess={handleRequestTeamAccess}
+            onOpenTaModal={() => setTaModalOpen(true)}
             onSwitchPortal={switchPortal}
             onNavigatePsb={setActiveView}
             onNavigateSantri={setSantriTab}
@@ -772,10 +818,15 @@ function DashboardShell() {
                     type="button"
                     onClick={() => setTaModalOpen(true)}
                     title="Kelola Tahun Ajaran & Tim"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <CalendarRange className="w-3.5 h-3.5 text-teal-700" />
                     <span className="hidden md:inline">Kelola TA</span>
+                    {isCloudMode && isAdmin && cloudRequests.length > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-600 text-white rounded">
+                        {cloudRequests.length}
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -980,6 +1031,12 @@ function DashboardShell() {
         isAdmin={isAdmin}
         currentUserUid={uid}
         cloudAdmins={cloudAdmins}
+        cloudAccessRequests={cloudRequests}
+        requestPending={ownRequestPending}
+        requestingAccess={requestingAccess}
+        onRequestAccess={handleRequestTeamAccess}
+        onApproveAccessRequest={approveCloudAccessRequest}
+        onRejectAccessRequest={rejectCloudAccessRequest}
         onAddCloudAdmin={addCloudAdminMember}
         onRemoveCloudAdmin={removeCloudAdminMember}
         onClose={() => setTaModalOpen(false)}

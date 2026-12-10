@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   BarChart3,
   BookOpenCheck,
+  CheckCircle2,
   GitBranch,
   GraduationCap,
   LayoutDashboard,
@@ -21,6 +22,11 @@ interface SidebarProps {
   activeView: ActiveView;
   santriTab: SantriActiveTab;
   teamName: string;
+  requestPending?: boolean;
+  requestingAccess?: boolean;
+  pendingRequestsCount?: number;
+  onRequestAccess?: () => Promise<void>;
+  onOpenTaModal?: () => void;
   onSwitchPortal: (portal: 'hub' | 'psb' | 'santri') => void;
   onNavigatePsb: (view: ActiveView) => void;
   onNavigateSantri: (tab: SantriActiveTab) => void;
@@ -45,6 +51,11 @@ export function Sidebar({
   activeView,
   santriTab,
   teamName,
+  requestPending = false,
+  requestingAccess = false,
+  pendingRequestsCount = 0,
+  onRequestAccess,
+  onOpenTaModal,
   onSwitchPortal,
   onNavigatePsb,
   onNavigateSantri,
@@ -268,7 +279,7 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="p-4 border-t border-slate-800 space-y-3">
+      <div className="p-4 border-t border-slate-800 space-y-2.5">
         {isCloudMode ? (
           <>
             <div className="min-w-0">
@@ -279,6 +290,42 @@ export function Sidebar({
                 {user?.email || '-'} · {isAdmin ? 'Admin' : 'Tim'}
               </div>
             </div>
+            {!isAdmin && onRequestAccess && (
+              <button
+                type="button"
+                disabled={requestPending || requestingAccess}
+                onClick={onRequestAccess}
+                className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  requestPending
+                    ? 'bg-emerald-900/60 text-emerald-200 border border-emerald-700 cursor-default'
+                    : 'bg-teal-700 text-white hover:bg-teal-600 disabled:opacity-60'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {requestingAccess
+                    ? 'Mengirim...'
+                    : requestPending
+                      ? 'Menunggu ACC Admin'
+                      : 'Minta Akses Tim'}
+                </span>
+              </button>
+            )}
+            {isAdmin && pendingRequestsCount > 0 && onOpenTaModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenTaModal();
+                  onCloseMobile();
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white rounded-lg transition-colors cursor-pointer"
+              >
+                <span>Permintaan Akses</span>
+                <span className="font-mono font-bold bg-amber-900/40 px-1.5 py-0.5 rounded">
+                  {pendingRequestsCount}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={logout}

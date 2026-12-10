@@ -6,7 +6,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, db } from '../firebase';
 
 interface AuthContextValue {
@@ -46,25 +46,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    let unsubAdminDoc: (() => void) | null = null;
+
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (unsubAdminDoc) {
+        unsubAdminDoc();
+        unsubAdminDoc = null;
+      }
+
       setUser(currentUser);
+
       if (currentUser && currentUser.emailVerified) {
         if (currentUser.email === BOOTSTRAPPED_ADMIN_EMAIL) {
           setIsAdmin(true);
+          setAuthReady(true);
         } else {
-          try {
-            const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
-            setIsAdmin(adminSnap.exists());
-          } catch {
-            setIsAdmin(false);
-          }
+          // Real-time listener so approval by main admin takes effect immediately without refresh
+          unsubAdminDoc = onSnapshot(
+            doc(db, 'admins', currentUser.uid),
+            (snap) => {
+              setIsAdmin(snap.exists());
+              setAuthReady(true);
+            },
+            () => {
+              setIsAdmin(false);
+              setAuthReady(true);
+            }
+          );
         }
       } else {
         setIsAdmin(false);
+        setAuthReady(true);
       }
-      setAuthReady(true);
     });
-    return unsubscribe;
+
+    return () => {
+      if (unsubAdminDoc) unsubAdminDoc();
+      unsubscribe();
+    };
   }, []);
 
   const signInWithGoogle = async () => {
