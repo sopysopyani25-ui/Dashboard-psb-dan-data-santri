@@ -272,50 +272,6 @@ export function OverviewView({
     );
   }
 
-  if (applicants.length === 0 && leads.length === 0) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 lg:p-12 text-center max-w-2xl mx-auto space-y-5">
-        <div className="space-y-2">
-          <h2 className="text-xl font-bold text-slate-900">
-            Belum Ada Data Pendaftar & Kontak Leads PSB
-          </h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Mulai dengan menambahkan pendaftar internal kelas 9 SMP IT ke SMA IT, pendaftar eksternal SMP/SMA, atau mencatat kontak leads wali santri baru. Anda juga dapat memuat data contoh realistis untuk meninjau seluruh fitur dashboard.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => onOpenNewApplicant()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-teal-700 text-white text-sm font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Pendaftar</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenNewLead}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-slate-800 text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Input Kontak Lead</span>
-          </button>
-          {canSeed && (
-            <button
-              type="button"
-              onClick={onSeedSample}
-              disabled={seeding}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              <Database className="w-4 h-4" />
-              <span>{seeding ? 'Memuat Data...' : 'Muat Data Contoh PSB'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   const allShortageTotal = calcShortage(targetAllTotal, activeAll.total);
   const allShortagePutra = calcShortage(targetAllPutra, activeAll.putra);
   const allShortagePutri = calcShortage(targetAllPutri, activeAll.putri);
@@ -323,23 +279,68 @@ export function OverviewView({
   const smpShortageTotal = calcShortage(targetSmpTotal, activeEksSmp.total);
   const smaShortageTotal = calcShortage(targetSmaTotal, activeTotalSma.total);
 
+  const isEmpty = applicants.length === 0 && leads.length === 0;
+
   return (
     <div className="space-y-5">
-      {canSeed && (
-        <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-600">
-            Ingin mengisi contoh data internal kelas 9, eksternal SMP/SMA, dan leads secara otomatis?
-          </p>
-          <button
-            type="button"
-            onClick={onSeedSample}
-            disabled={seeding}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>{seeding ? 'Memuat...' : 'Muat Data Contoh PSB'}</span>
-          </button>
+      {isEmpty ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-slate-900">
+              Belum Ada Data Pendaftar untuk{' '}
+              {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
+              Target kuota per jenjang & gender sudah tampil di bawah. Mulai tambahkan pendaftar internal kelas 9, pendaftar eksternal SMP/SMA, atau kontak leads wali santri baru.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpenNewApplicant()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Tambah Pendaftar</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenNewLead}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Input Lead</span>
+            </button>
+            {canSeed && (
+              <button
+                type="button"
+                onClick={onSeedSample}
+                disabled={seeding}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>{seeding ? 'Memuat...' : 'Muat Data Contoh'}</span>
+              </button>
+            )}
+          </div>
         </div>
+      ) : (
+        canSeed && (
+          <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-600">
+              Ingin mengisi contoh data internal kelas 9, eksternal SMP/SMA, dan leads secara otomatis?
+            </p>
+            <button
+              type="button"
+              onClick={onSeedSample}
+              disabled={seeding}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span>{seeding ? 'Memuat...' : 'Muat Data Contoh PSB'}</span>
+            </button>
+          </div>
+        )
       )}
 
       {/* COMPACT COLOR-CODED KPI GRID (4 CARDS — DENSE, INFORMATIVE, EYE-CATCHING) */}
