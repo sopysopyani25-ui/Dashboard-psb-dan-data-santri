@@ -3,6 +3,8 @@ import {
   CalendarPlus,
   Check,
   Download,
+  ShieldCheck,
+  Trash2,
   Upload,
   Users,
   X,
@@ -13,6 +15,7 @@ import {
   isAllowedAcademicYear,
   isValidYearFormat,
 } from '../services/academicYearService';
+import { CloudAdminMember } from '../services/cloudWorkspaceService';
 
 interface AcademicYearModalProps {
   open: boolean;
@@ -20,6 +23,15 @@ interface AcademicYearModalProps {
   allApplicants: Applicant[];
   allLeads: Lead[];
   isCloudMode: boolean;
+  isAdmin: boolean;
+  currentUserUid?: string;
+  cloudAdmins: CloudAdminMember[];
+  onAddCloudAdmin?: (input: {
+    uid: string;
+    email: string;
+    name: string;
+  }) => Promise<void>;
+  onRemoveCloudAdmin?: (uid: string) => Promise<void>;
   onClose: () => void;
   onUpdateConfig: (next: AcademicYearConfig) => void;
   onExportBackup: (yearFilter: string) => void;
@@ -36,6 +48,11 @@ export function AcademicYearModal({
   allApplicants,
   allLeads,
   isCloudMode,
+  isAdmin,
+  currentUserUid,
+  cloudAdmins,
+  onAddCloudAdmin,
+  onRemoveCloudAdmin,
   onClose,
   onUpdateConfig,
   onExportBackup,
@@ -43,6 +60,10 @@ export function AcademicYearModal({
 }: AcademicYearModalProps) {
   const [newYear, setNewYear] = useState('');
   const [teamName, setTeamName] = useState(config.teamName);
+  const [adminUid, setAdminUid] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [savingAdmin, setSavingAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -237,7 +258,121 @@ export function AcademicYearModal({
             </div>
           </div>
 
-          {/* Section 3: Backup & Serah Terima Data Antar Tim / Tahun */}
+          {/* Section 3: Akses Tim Cloud (1 Database Bersama) */}
+          {isCloudMode && (
+            <div className="pt-4 border-t border-slate-200 space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wide">
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
+                <span>Akses Tim Cloud (1 Data Semua Perangkat)</span>
+              </div>
+              {isAdmin ? (
+                <>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Tambahkan ID Akun Google (UID) anggota tim lain agar perangkat mereka bisa melihat dan mengupdate 1 database yang sama secara otomatis.
+                  </p>
+                  {cloudAdmins.length > 0 && (
+                    <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+                      {cloudAdmins.map((member) => (
+                        <div
+                          key={member.uid}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">
+                              {member.name}
+                            </div>
+                            <div className="text-slate-500 font-mono truncate">
+                              {member.email} · {member.uid}
+                            </div>
+                          </div>
+                          {onRemoveCloudAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveCloudAdmin(member.uid)}
+                              title="Hapus akses admin tim"
+                              className="p-1.5 text-slate-400 hover:text-red-700 rounded-md cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {onAddCloudAdmin && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={adminUid}
+                        onChange={(e) => setAdminUid(e.target.value)}
+                        placeholder="UID Akun Google Tim"
+                        className="px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        value={adminName}
+                        onChange={(e) => setAdminName(e.target.value)}
+                        placeholder="Nama Petugas"
+                        className="px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="email"
+                          value={adminEmail}
+                          onChange={(e) => setAdminEmail(e.target.value)}
+                          placeholder="Email Google"
+                          className="flex-1 min-w-0 px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingAdmin}
+                          onClick={async () => {
+                            setError(null);
+                            setNotice(null);
+                            setSavingAdmin(true);
+                            try {
+                              await onAddCloudAdmin({
+                                uid: adminUid,
+                                email: adminEmail,
+                                name: adminName,
+                              });
+                              setAdminUid('');
+                              setAdminEmail('');
+                              setAdminName('');
+                              setNotice('Akses tim Cloud berhasil ditambahkan.');
+                            } catch (err) {
+                              setError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Gagal menambahkan akses tim.'
+                              );
+                            } finally {
+                              setSavingAdmin(false);
+                            }
+                          }}
+                          className="px-3 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 cursor-pointer shrink-0"
+                        >
+                          Tambah
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-1">
+                  <div>
+                    Anda masuk sebagai petugas standar. Untuk membuka seluruh data bersama, kirim ID Akun berikut ke admin utama:
+                  </div>
+                  <div className="font-mono font-bold text-slate-900 select-all">
+                    {currentUserUid || '-'}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Section 4: Backup & Serah Terima Data Antar Tim / Tahun */}
           <div className="pt-4 border-t border-slate-200 space-y-3">
             <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
               Serah Terima & Backup Data PSB (JSON)

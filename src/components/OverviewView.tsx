@@ -37,6 +37,8 @@ interface OverviewViewProps {
     track?: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma'
   ) => void;
   onOpenNewLead: () => void;
+  quotaVersion?: number;
+  onQuotaSaved?: () => void;
 }
 
 interface GenderSplit {
@@ -92,6 +94,8 @@ export function OverviewView({
   onNavigate,
   onOpenNewApplicant,
   onOpenNewLead,
+  quotaVersion = 0,
+  onQuotaSaved,
 }: OverviewViewProps) {
   const [targets, setTargets] = useState<PsbQuotaTargets>(() =>
     loadQuotaTargetsForYear(activeYear, availableYears)
@@ -100,7 +104,7 @@ export function OverviewView({
 
   useEffect(() => {
     setTargets(loadQuotaTargetsForYear(activeYear, availableYears));
-  }, [activeYear, availableYears]);
+  }, [activeYear, availableYears, quotaVersion]);
 
   const handleSaveTargets = (next: PsbQuotaTargets) => {
     const targetYear =
@@ -111,6 +115,7 @@ export function OverviewView({
     } else {
       setTargets(saved);
     }
+    onQuotaSaved?.();
   };
 
   // Lists by track

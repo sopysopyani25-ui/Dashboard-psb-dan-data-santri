@@ -24,6 +24,14 @@ import {
   sortAcademicYears,
 } from './services/academicYearService';
 import {
+  addCloudAdminMember,
+  CloudAdminMember,
+  removeCloudAdminMember,
+  saveCloudWorkspaceSettings,
+  subscribeCloudAdmins,
+  subscribeCloudWorkspaceSettings,
+} from './services/cloudWorkspaceService';
+import {
   createLocalApplicant,
   createLocalLead,
   deleteLocalApplicant,
@@ -125,6 +133,8 @@ function DashboardShell() {
     loadAcademicYearConfig()
   );
   const [taModalOpen, setTaModalOpen] = useState(false);
+  const [quotaVersion, setQuotaVersion] = useState(0);
+  const [cloudAdmins, setCloudAdmins] = useState<CloudAdminMember[]>([]);
 
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -269,6 +279,15 @@ function DashboardShell() {
       }
     );
 
+    const unsubSettings = subscribeCloudWorkspaceSettings((remoteTa) => {
+      setTaConfig(remoteTa);
+      setQuotaVersion((v) => v + 1);
+    });
+
+    const unsubAdmins = isAdmin
+      ? subscribeCloudAdmins((members) => setCloudAdmins(members))
+      : () => {};
+
     checkWorkspaceSeeded(uid).then((alreadySeeded) => {
       setCanSeedCloud(!alreadySeeded);
     });
@@ -277,6 +296,8 @@ function DashboardShell() {
       unsubApplicants();
       unsubLeads();
       unsubStudents();
+      unsubSettings();
+      unsubAdmins();
     };
   }, [authReady, isCloudMode, uid, isAdmin]);
 
@@ -314,6 +335,15 @@ function DashboardShell() {
   const handleUpdateTaConfig = (next: AcademicYearConfig) => {
     const saved = saveAcademicYearConfig(next);
     setTaConfig(saved);
+    if (isCloudMode && isAdmin) {
+      saveCloudWorkspaceSettings(saved).catch(() => {});
+    }
+  };
+
+  const handleQuotaSaved = () => {
+    if (isCloudMode && isAdmin) {
+      saveCloudWorkspaceSettings(taConfig).catch(() => {});
+    }
   };
 
   // PSB Applicant Handlers
@@ -816,6 +846,8 @@ function DashboardShell() {
                       onNavigate={setActiveView}
                       onOpenNewApplicant={handleOpenNewApplicant}
                       onOpenNewLead={() => handleOpenNewLead()}
+                      quotaVersion={quotaVersion}
+                      onQuotaSaved={handleQuotaSaved}
                     />
                   )}
 
@@ -945,6 +977,11 @@ function DashboardShell() {
         allApplicants={applicants}
         allLeads={leads}
         isCloudMode={isCloudMode}
+        isAdmin={isAdmin}
+        currentUserUid={uid}
+        cloudAdmins={cloudAdmins}
+        onAddCloudAdmin={addCloudAdminMember}
+        onRemoveCloudAdmin={removeCloudAdminMember}
         onClose={() => setTaModalOpen(false)}
         onUpdateConfig={handleUpdateTaConfig}
         onExportBackup={handleExportBackup}

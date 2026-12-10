@@ -202,6 +202,16 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidWorkspaceSetting(data) {
+      return data.keys().hasAll(['yearsJson', 'activeYear', 'teamName', 'quotasJson', 'updatedAt']) &&
+        data.keys().hasOnly(['yearsJson', 'activeYear', 'teamName', 'quotasJson', 'updatedAt']) &&
+        data.yearsJson is string && data.yearsJson.size() <= 500 &&
+        data.activeYear is string && data.activeYear.size() >= 3 && data.activeYear.size() <= 16 &&
+        data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 80 &&
+        data.quotasJson is string && data.quotasJson.size() <= 4000 &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection: applicants ---
     match /applicants/{applicantId} {
       allow get: if isVerified() && isValidId(applicantId) && (isAdmin() || isOwner(existing()));
@@ -323,6 +333,17 @@ service cloud.firestore {
         );
 
       allow delete: if isVerified() && isValidId(studentId) && (isAdmin() || isOwner(existing()));
+    }
+
+    // --- Collection: workspaceSettings ---
+    match /workspaceSettings/{settingId} {
+      allow get: if isVerified() && settingId == 'shared';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        settingId == 'shared' &&
+        isValidWorkspaceSetting(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

@@ -442,6 +442,19 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorkspaceSetting": {
+      "title": "WorkspaceSetting",
+      "description": "Pengaturan Tahun Ajaran, nama tim, dan target kuota PSB bersama dalam mode Cloud.",
+      "type": "object",
+      "properties": {
+        "yearsJson": { "type": "string", "maxLength": 500 },
+        "activeYear": { "type": "string", "minLength": 3, "maxLength": 16 },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "quotasJson": { "type": "string", "maxLength": 4000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["yearsJson", "activeYear", "teamName", "quotasJson", "updatedAt"]
     }
   },
   "firestore": {
@@ -474,6 +487,12 @@
         "$ref": "#/entities/ActiveStudent"
       },
       "description": "Dokumen data santri aktif SMP IT dan SMA IT Ummul Quro Tasikmalaya."
+    },
+    "/workspaceSettings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceSetting"
+      },
+      "description": "Pengaturan Tahun Ajaran dan Target Kuota bersama antarperangkat."
     }
   }
 }

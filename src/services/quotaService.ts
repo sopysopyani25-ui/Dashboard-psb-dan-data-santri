@@ -61,7 +61,7 @@ function sanitizeTargetObj(raw?: Partial<PsbQuotaTargets>): PsbQuotaTargets {
   };
 }
 
-function readAllTargetsMap(): Record<string, PsbQuotaTargets> {
+export function readAllTargetsMap(): Record<string, PsbQuotaTargets> {
   try {
     const raw = localStorage.getItem(QUOTA_BY_YEAR_KEY);
     if (raw) {
@@ -85,6 +85,17 @@ function readAllTargetsMap(): Record<string, PsbQuotaTargets> {
   } catch {
     return {};
   }
+}
+
+export function saveAllTargetsMap(
+  rawMap: Record<string, Partial<PsbQuotaTargets>>
+): Record<string, PsbQuotaTargets> {
+  const cleanMap: Record<string, PsbQuotaTargets> = {};
+  for (const [yr, val] of Object.entries(rawMap)) {
+    cleanMap[yr] = sanitizeTargetObj(val);
+  }
+  localStorage.setItem(QUOTA_BY_YEAR_KEY, JSON.stringify(cleanMap));
+  return cleanMap;
 }
 
 export function loadQuotaTargetsForYear(
