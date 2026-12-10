@@ -55,24 +55,15 @@ export function PortalHub({
   const psbPutri = psbActiveApplicants.filter((a) => a.gender === 'Putri').length;
 
   // Santri Aktif metrics
-  const activeLearningStudents = students.filter(
-    (s) => s.studentStatus === 'aktif'
-  );
-  const santriSmp = activeLearningStudents.filter(
-    (s) => s.unitLevel === 'SMP IT'
-  );
-  const santriSma = activeLearningStudents.filter(
-    (s) => s.unitLevel === 'SMA IT'
-  );
-  const santriIkhwan = activeLearningStudents.filter(
-    (s) => s.gender === 'Putra'
-  ).length;
-  const santriAkhwat = activeLearningStudents.filter(
-    (s) => s.gender === 'Putri'
-  ).length;
-  const santriSpecialStatus = students.filter(
-    (s) => s.studentStatus !== 'aktif'
-  ).length;
+  const santriSmp = students.filter((s) => s.unitLevel === 'SMP IT');
+  const santriSma = students.filter((s) => s.unitLevel === 'SMA IT');
+  const santriIkhwan = students.filter((s) => s.gender === 'Putra').length;
+  const santriAkhwat = students.filter((s) => s.gender === 'Putri').length;
+  const uniqueOriginSchools = new Set(
+    students
+      .map((s) => s.originSchool.trim().toLowerCase())
+      .filter((name) => name.length > 0)
+  ).size;
 
   const yearLabel =
     taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`;
@@ -130,7 +121,9 @@ export function PortalHub({
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>
-                  {user?.email ? `${user.email.split('@')[0]} (${isAdmin ? 'Admin' : 'Tim'})` : 'Mode Lokal'}
+                  {user?.email
+                    ? `${user.email.split('@')[0]} (${isAdmin ? 'Admin' : 'Tim'})`
+                    : 'Mode Lokal'}
                 </span>
               </button>
             ) : (
@@ -155,7 +148,10 @@ export function PortalHub({
         <div className="max-w-6xl w-full space-y-8">
           <div className="max-w-2xl space-y-2">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 font-mono">
-              {yearLabel} · {isCloudMode ? 'Sinkronisasi Cloud Aktif' : `${taConfig.teamName} · Mode Lokal`}
+              {yearLabel} ·{' '}
+              {isCloudMode
+                ? 'Sinkronisasi Cloud Aktif'
+                : `${taConfig.teamName} · Mode Lokal`}
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               Pilih Dashboard Data yang Ingin Dibuka
@@ -270,7 +266,7 @@ export function PortalHub({
                     Lihat Data Santri Aktif SMP IT - SMA IT Ummul Quro Tasikmalaya
                   </h3>
                   <p className="text-sm text-slate-600 leading-relaxed">
-                    Pantau rekap jumlah santri aktif per jenjang (Kelas 7–12), sebaran Ikhwan & Akhwat, kelas & kamar asrama, program pembinaan, serta status cuti/izin atau mutasi.
+                    Pantau rekap jumlah santri aktif per jenjang (Kelas 7–12), sebaran Ikhwan & Akhwat, kelas & asrama, sebaran sekolah asal beserta alamatnya, serta profesi orang tua.
                   </p>
                 </div>
 
@@ -281,7 +277,7 @@ export function PortalHub({
                       Santri Aktif
                     </div>
                     <div className="text-xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {loading ? '—' : activeLearningStudents.length}
+                      {loading ? '—' : students.length}
                     </div>
                     <div className="text-[11px] text-slate-600 font-mono tabular-nums mt-0.5">
                       {santriIkhwan}P · {santriAkhwat}Pi
@@ -314,15 +310,15 @@ export function PortalHub({
                     </div>
                   </div>
 
-                  <div className="bg-slate-100 border border-slate-200 rounded-lg p-3">
-                    <div className="text-[11px] font-semibold uppercase text-slate-700">
-                      Izin / Mutasi
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    <div className="text-[11px] font-semibold uppercase text-amber-800">
+                      Sekolah Asal
                     </div>
                     <div className="text-xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {loading ? '—' : santriSpecialStatus}
+                      {loading ? '—' : uniqueOriginSchools}
                     </div>
                     <div className="text-[11px] text-slate-600 mt-0.5">
-                      Total {students.length} data
+                      Sekolah terdata
                     </div>
                   </div>
                 </div>

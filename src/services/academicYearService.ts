@@ -10,13 +10,20 @@ export interface AcademicYearConfig {
 }
 
 const TA_CONFIG_KEY = 'psb_pesantren_ta_config_v1';
+export const MIN_ACADEMIC_YEAR_START = 2026;
 
 export function isValidYearFormat(yr: string): boolean {
   return /^\d{4}\/\d{4}$/.test(yr.trim());
 }
 
+export function isAllowedAcademicYear(yr: string): boolean {
+  if (!isValidYearFormat(yr)) return false;
+  const startYear = Number(yr.trim().slice(0, 4));
+  return Number.isFinite(startYear) && startYear >= MIN_ACADEMIC_YEAR_START;
+}
+
 export function sortAcademicYears(years: string[]): string[] {
-  return Array.from(new Set(years.filter(isValidYearFormat))).sort((a, b) =>
+  return Array.from(new Set(years.filter(isAllowedAcademicYear))).sort((a, b) =>
     a.localeCompare(b)
   );
 }

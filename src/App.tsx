@@ -512,11 +512,12 @@ function DashboardShell() {
             className: '7A Ikhwan',
             dormitoryRoom: 'Asrama Abu Bakar · Kmr 02',
             originRegion: 'Kota Tasikmalaya',
+            originSchool: 'SDIT Ummul Quro Tasikmalaya',
+            originSchoolAddress:
+              'Jl. Paseh No. 45, Kec. Cihideung, Kota Tasikmalaya',
             guardianName: 'Ust. Dadan Ramdani',
             guardianPhone: '0813-2244-5501',
-            programTrack: 'Tahfidz Takhasus',
-            studentStatus: 'aktif',
-            notes: 'Hafalan berjalan 4 juz, aktif di ekstrakurikuler panahan.',
+            parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
           },
           {
             academicYear: defaultFormYear,
@@ -528,11 +529,11 @@ function DashboardShell() {
             className: '10 IPA Ikhwan',
             dormitoryRoom: 'Asrama Ali bin Abi Thalib · Kmr 01',
             originRegion: 'Kota Bandung',
+            originSchool: 'SMP IT Ummul Quro Tasikmalaya',
+            originSchoolAddress: 'Jl. Cieunteung Gede No. 12, Kota Tasikmalaya',
             guardianName: 'Drs. Wahyu Pratama',
             guardianPhone: '0812-9911-2233',
-            programTrack: 'Sains & Riset',
-            studentStatus: 'aktif',
-            notes: 'Alumni SMP IT internal, penerima beasiswa tahfidz.',
+            parentOccupation: 'Dokter / Tenaga Kesehatan',
           },
         ];
         for (const item of samples) {
@@ -881,7 +882,6 @@ function DashboardShell() {
                       onSeedSample={handleSeedSantriSample}
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
-                      onEditStudent={handleOpenEditStudent}
                     />
                   ) : (
                     <SantriTableView

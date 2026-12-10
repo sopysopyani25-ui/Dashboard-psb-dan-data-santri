@@ -402,6 +402,8 @@
         "className": { "type": "string", "minLength": 1, "maxLength": 40 },
         "dormitoryRoom": { "type": "string", "maxLength": 80 },
         "originRegion": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "originSchool": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "originSchoolAddress": { "type": "string", "maxLength": 250 },
         "guardianName": { "type": "string", "minLength": 2, "maxLength": 120 },
         "guardianPhone": {
           "type": "string",
@@ -409,12 +411,7 @@
           "maxLength": 25,
           "pattern": "^[0-9+\\-\\s()]+$"
         },
-        "programTrack": { "type": "string", "maxLength": 80 },
-        "studentStatus": {
-          "type": "string",
-          "enum": ["aktif", "cuti_izin", "mutasi_keluar", "lulus"]
-        },
-        "notes": { "type": "string", "maxLength": 500 },
+        "parentOccupation": { "type": "string", "minLength": 2, "maxLength": 80 },
         "createdBy": {
           "type": "string",
           "minLength": 1,
@@ -435,11 +432,11 @@
         "className",
         "dormitoryRoom",
         "originRegion",
+        "originSchool",
+        "originSchoolAddress",
         "guardianName",
         "guardianPhone",
-        "programTrack",
-        "studentStatus",
-        "notes",
+        "parentOccupation",
         "createdBy",
         "createdByEmail",
         "createdAt",

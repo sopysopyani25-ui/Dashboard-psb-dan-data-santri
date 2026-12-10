@@ -35,16 +35,22 @@ export function validateActiveStudentInput(
     return 'Nama lengkap santri minimal 2 karakter.';
   }
   if (input.className.trim().length < 1) {
-    return 'Nama kelas wajib diisi (contoh: 7A Putra).';
+    return 'Nama kelas wajib diisi (contoh: 7A Ikhwan).';
   }
   if (input.originRegion.trim().length < 2) {
     return 'Daerah asal santri wajib diisi.';
+  }
+  if (input.originSchool.trim().length < 2) {
+    return 'Nama sekolah asal wajib diisi.';
   }
   if (input.guardianName.trim().length < 2) {
     return 'Nama wali santri wajib diisi.';
   }
   if (sanitizePhone(input.guardianPhone).length < 6) {
     return 'Nomor WhatsApp wali minimal 6 digit.';
+  }
+  if (input.parentOccupation.trim().length < 2) {
+    return 'Profesi / pekerjaan orang tua wajib diisi.';
   }
   return null;
 }
@@ -62,10 +68,10 @@ export function sanitizeActiveStudentPayload(
     className: clamp(input.className, 40),
     dormitoryRoom: clamp(input.dormitoryRoom, 80),
     originRegion: clamp(input.originRegion, 80),
+    originSchool: clamp(input.originSchool, 120),
+    originSchoolAddress: clamp(input.originSchoolAddress, 250),
     guardianName: clamp(input.guardianName, 120),
     guardianPhone: sanitizePhone(input.guardianPhone),
-    programTrack: clamp(input.programTrack || 'Reguler Boarding', 80),
-    studentStatus: input.studentStatus,
-    notes: clamp(input.notes, 500),
+    parentOccupation: clamp(input.parentOccupation, 80),
   };
 }

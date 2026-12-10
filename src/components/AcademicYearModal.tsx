@@ -10,6 +10,7 @@ import {
 import { Applicant, Lead } from '../types/psb';
 import {
   AcademicYearConfig,
+  isAllowedAcademicYear,
   isValidYearFormat,
 } from '../services/academicYearService';
 
@@ -55,6 +56,10 @@ export function AcademicYearModal({
     const cleaned = newYear.trim();
     if (!isValidYearFormat(cleaned)) {
       setError('Gunakan format Tahun Ajaran YYYY/YYYY (contoh: 2028/2029).');
+      return;
+    }
+    if (!isAllowedAcademicYear(cleaned)) {
+      setError('Daftar Tahun Ajaran dimulai dari 2026/2027.');
       return;
     }
     if (config.years.includes(cleaned)) {

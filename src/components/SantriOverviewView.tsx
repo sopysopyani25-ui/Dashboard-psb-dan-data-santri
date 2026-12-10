@@ -2,12 +2,9 @@ import { ArrowRight, Database, Download, Plus } from 'lucide-react';
 import {
   ActiveStudent,
   GradeLevel,
-  PROGRAM_TRACK_OPTIONS,
   SantriActiveTab,
   SMA_GRADES,
   SMP_GRADES,
-  STUDENT_STATUS_LABELS,
-  StudentStatus,
 } from '../types/santri';
 
 interface SantriOverviewViewProps {
@@ -19,7 +16,6 @@ interface SantriOverviewViewProps {
   onSeedSample: () => void;
   onNavigateTab: (tab: SantriActiveTab) => void;
   onOpenNewStudent: (unitLevel?: 'SMP IT' | 'SMA IT') => void;
-  onEditStudent: (student: ActiveStudent) => void;
 }
 
 function formatPercent(part: number, whole: number): string {
@@ -47,12 +43,12 @@ export function exportSantriCsv(students: ActiveStudent[], yearLabel: string) {
     'Tingkat Kelas',
     'Rombel / Kelas',
     'Asrama / Kamar',
-    'Program Pembinaan',
+    'Sekolah Asal',
+    'Alamat Sekolah Asal',
     'Daerah Asal',
     'Nama Wali',
+    'Profesi / Pekerjaan Orang Tua',
     'No HP Wali',
-    'Status Santri',
-    'Catatan',
   ];
   const esc = (val: string) => `"${(val || '').replace(/"/g, '""')}"`;
   const rows = students.map((s) => [
@@ -64,12 +60,12 @@ export function exportSantriCsv(students: ActiveStudent[], yearLabel: string) {
     esc(s.gradeLevel),
     esc(s.className),
     esc(s.dormitoryRoom),
-    esc(s.programTrack),
+    esc(s.originSchool),
+    esc(s.originSchoolAddress),
     esc(s.originRegion),
     esc(s.guardianName),
+    esc(s.parentOccupation),
     esc(s.guardianPhone),
-    esc(STUDENT_STATUS_LABELS[s.studentStatus]),
-    esc(s.notes),
   ]);
   const csvContent =
     '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -94,67 +90,90 @@ export function SantriOverviewView({
   onSeedSample,
   onNavigateTab,
   onOpenNewStudent,
-  onEditStudent,
 }: SantriOverviewViewProps) {
-  const activeLearning = students.filter((s) => s.studentStatus === 'aktif');
-  const activeAll = countGender(activeLearning);
+  const activeAll = countGender(students);
   const activeSmp = countGender(
-    activeLearning.filter((s) => s.unitLevel === 'SMP IT')
+    students.filter((s) => s.unitLevel === 'SMP IT')
   );
   const activeSma = countGender(
-    activeLearning.filter((s) => s.unitLevel === 'SMA IT')
+    students.filter((s) => s.unitLevel === 'SMA IT')
   );
-  const tahfidzCount = activeLearning.filter((s) =>
-    s.programTrack.toLowerCase().includes('tahfidz')
-  ).length;
-  const specialStudents = students.filter((s) => s.studentStatus !== 'aktif');
 
   const gradeRow = (grade: GradeLevel) => {
-    const matches = activeLearning.filter((s) => s.gradeLevel === grade);
+    const matches = students.filter((s) => s.gradeLevel === grade);
     return countGender(matches);
   };
 
-  const statusCounts: Array<{
-    key: StudentStatus;
-    label: string;
-    bg: string;
-    text: string;
-  }> = [
+  // Aggregate Sekolah Asal + Alamat Sekolah
+  const schoolMap = new Map<
+    string,
     {
-      key: 'aktif',
-      label: 'AKTIF BELAJAR',
-      bg: 'bg-emerald-50',
-      text: 'text-emerald-800',
-    },
-    {
-      key: 'cuti_izin',
-      label: 'IZIN / CUTI',
-      bg: 'bg-amber-50',
-      text: 'text-amber-800',
-    },
-    {
-      key: 'mutasi_keluar',
-      label: 'MUTASI / KELUAR',
-      bg: 'bg-red-50',
-      text: 'text-red-700',
-    },
-    {
-      key: 'lulus',
-      label: 'LULUS / ALUMNI',
-      bg: 'bg-sky-50',
-      text: 'text-sky-800',
-    },
-  ];
+      name: string;
+      address: string;
+      putra: number;
+      putri: number;
+      total: number;
+    }
+  >();
+  for (const s of students) {
+    const name = s.originSchool.trim() || 'Belum Diisi';
+    const key = name.toLowerCase();
+    const current = schoolMap.get(key) || {
+      name,
+      address: s.originSchoolAddress.trim() || '-',
+      putra: 0,
+      putri: 0,
+      total: 0,
+    };
+    if (
+      current.address === '-' &&
+      s.originSchoolAddress.trim() &&
+      s.originSchoolAddress.trim() !== '-'
+    ) {
+      current.address = s.originSchoolAddress.trim();
+    }
+    if (s.gender === 'Putra') current.putra += 1;
+    else current.putri += 1;
+    current.total += 1;
+    schoolMap.set(key, current);
+  }
+  const schoolStats = Array.from(schoolMap.values()).sort(
+    (a, b) => b.total - a.total || a.name.localeCompare(b.name)
+  );
+
+  // Aggregate Profesi / Pekerjaan Orang Tua
+  const occupationMap = new Map<
+    string,
+    { occupation: string; smp: number; sma: number; total: number }
+  >();
+  for (const s of students) {
+    const occ = s.parentOccupation.trim() || 'Lainnya';
+    const current = occupationMap.get(occ) || {
+      occupation: occ,
+      smp: 0,
+      sma: 0,
+      total: 0,
+    };
+    if (s.unitLevel === 'SMP IT') current.smp += 1;
+    else current.sma += 1;
+    current.total += 1;
+    occupationMap.set(occ, current);
+  }
+  const occupationStats = Array.from(occupationMap.values()).sort(
+    (a, b) => b.total - a.total || a.occupation.localeCompare(b.occupation)
+  );
 
   // Top origin regions
   const regionMap = new Map<string, number>();
-  for (const s of activeLearning) {
+  for (const s of students) {
     const key = s.originRegion.trim() || 'Belum Diisi';
     regionMap.set(key, (regionMap.get(key) || 0) + 1);
   }
   const topRegions = Array.from(regionMap.entries())
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 6);
+    .slice(0, 8);
+
+  const topOccupation = occupationStats[0];
 
   return (
     <div className="space-y-5">
@@ -209,7 +228,7 @@ export function SantriOverviewView({
             </div>
           </div>
           <div className="text-xs text-slate-600 tabular-nums">
-            Total database tercatat: {students.length} santri
+            SMP IT & SMA IT Ummul Quro Tasikmalaya
           </div>
         </div>
 
@@ -263,23 +282,25 @@ export function SantriOverviewView({
 
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col justify-between gap-2">
           <div className="text-xs font-bold uppercase tracking-wide text-amber-800">
-            Tahfidz & Status Khusus
+            Sekolah Asal & Profesi Wali
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <div className="text-3xl font-bold text-slate-900 font-mono tabular-nums">
-              {tahfidzCount}
+              {schoolStats.length}
             </div>
             <div className="text-xs font-mono font-semibold text-amber-900 tabular-nums">
-              Izin/Mutasi: {specialStudents.length}
+              {occupationStats.length} profesi
             </div>
           </div>
-          <div className="text-xs text-slate-600">
-            Santri aktif program Tahfidz Takhasus
+          <div className="text-xs text-slate-600 truncate">
+            {topOccupation
+              ? `Terbanyak: ${topOccupation.occupation}`
+              : 'Belum ada data profesi wali'}
           </div>
         </div>
       </div>
 
-      {/* Main Matrix: Rekap Santri Aktif per Tingkat & Gender */}
+      {/* Main Matrix: Rekap Santri Aktif per Tingkat & Gender + Profesi Orang Tua */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -288,7 +309,7 @@ export function SantriOverviewView({
                 REKAP SANTRI AKTIF PER TINGKAT (KELAS 7 – 12) & GENDER
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Hanya menghitung santri berstatus Aktif Belajar di SMP IT & SMA IT Ummul Quro
+                Jumlah santri aktif per tingkatan kelas SMP IT & SMA IT Ummul Quro Tasikmalaya
               </p>
             </div>
             <button
@@ -423,113 +444,157 @@ export function SantriOverviewView({
           </div>
         </div>
 
-        {/* Right Side: Status Matrix & Program Track */}
-        <div className="xl:col-span-5 space-y-5">
-          {/* Status Summary Matrix */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              REKAP STATUS ADMINISTRASI SANTRI
-            </h2>
-            <div className="overflow-x-auto border border-slate-200 rounded-lg">
-              <table className="w-full text-center border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-700">
-                    <th className="py-2 px-3 text-left border-r border-slate-200">
-                      STATUS
-                    </th>
-                    <th className="py-2 px-2.5 border-r border-slate-200">
-                      SMP IT
-                    </th>
-                    <th className="py-2 px-2.5 border-r border-slate-200">
-                      SMA IT
-                    </th>
-                    <th className="py-2 px-2.5">TOTAL</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
-                  {statusCounts.map((st) => {
-                    const smp = students.filter(
-                      (s) => s.studentStatus === st.key && s.unitLevel === 'SMP IT'
-                    ).length;
-                    const sma = students.filter(
-                      (s) => s.studentStatus === st.key && s.unitLevel === 'SMA IT'
-                    ).length;
-                    return (
-                      <tr key={st.key}>
-                        <td
-                          className={`py-2.5 px-3 text-left font-bold ${st.bg} ${st.text} border-r border-slate-200`}
-                        >
-                          {st.label}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-900 tabular-nums border-r border-slate-200">
-                          {smp}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-900 tabular-nums border-r border-slate-200">
-                          {sma}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-900 tabular-nums">
-                          {smp + sma}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Program Pembinaan Distribution */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              SEBARAN PROGRAM PEMBINAAN (AKTIF)
-            </h2>
-            <div className="space-y-3">
-              {PROGRAM_TRACK_OPTIONS.map((track) => {
-                const count = activeLearning.filter(
-                  (s) => s.programTrack === track
-                ).length;
-                const pct =
-                  activeAll.total > 0
-                    ? Math.round((count / activeAll.total) * 100)
-                    : 0;
-                return (
-                  <div key={track} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800">
-                        {track}
-                      </span>
-                      <span className="font-mono font-bold text-slate-900 tabular-nums">
-                        {count} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-sky-700 rounded-full transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Row: Top Origin Regions & Special Status Log */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+        {/* Right Side: Sebaran Profesi / Pekerjaan Orang Tua */}
+        <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              SEBARAN DAERAH ASAL SANTRI AKTIF
-            </h2>
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                SEBARAN PROFESI / PEKERJAAN ORANG TUA
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Rincian latar belakang pekerjaan wali santri SMP IT & SMA IT
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => onNavigateTab('all')}
-              className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer"
+              className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer shrink-0"
+            >
+              Detail →
+            </button>
+          </div>
+
+          {occupationStats.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4">
+              Belum ada data profesi pekerjaan orang tua.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-center border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-700">
+                      <th className="py-2 px-3 text-left border-r border-slate-200">
+                        PROFESI ORANG TUA
+                      </th>
+                      <th className="py-2 px-2.5 border-r border-slate-200">
+                        SMP
+                      </th>
+                      <th className="py-2 px-2.5 border-r border-slate-200">
+                        SMA
+                      </th>
+                      <th className="py-2 px-2.5 border-r border-slate-200">
+                        TOTAL
+                      </th>
+                      <th className="py-2 px-2.5">%</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
+                    {occupationStats.map((row) => (
+                      <tr key={row.occupation} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3 text-left font-semibold text-slate-800 bg-sky-50/40 border-r border-slate-200">
+                          {row.occupation}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800 tabular-nums border-r border-slate-200">
+                          {row.smp}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800 tabular-nums border-r border-slate-200">
+                          {row.sma}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono font-bold text-sky-800 tabular-nums border-r border-slate-200">
+                          {row.total}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono text-slate-600 tabular-nums">
+                          {formatPercent(row.total, activeAll.total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Row: Sebaran Sekolah Asal & Alamat Sekolah + Sebaran Daerah Asal */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                SEBARAN SEKOLAH ASAL & ALAMAT SEKOLAH SANTRI
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Daftar sekolah asal beserta alamat sekolah dan jumlah santri aktif
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('all')}
+              className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer shrink-0"
             >
               Lihat Semua →
             </button>
+          </div>
+
+          {schoolStats.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              Belum ada data sekolah asal santri.
+            </p>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-700">
+                    <th className="py-2 px-3 border-r border-slate-200">
+                      SEKOLAH ASAL & ALAMAT
+                    </th>
+                    <th className="py-2 px-2.5 text-center border-r border-slate-200">
+                      IKHWAN
+                    </th>
+                    <th className="py-2 px-2.5 text-center border-r border-slate-200">
+                      AKHWAT
+                    </th>
+                    <th className="py-2 px-2.5 text-center">JUMLAH</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
+                  {schoolStats.slice(0, 8).map((sc) => (
+                    <tr key={sc.name} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-3 border-r border-slate-200">
+                        <div className="font-semibold text-slate-900">
+                          {sc.name}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {sc.address}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-center font-mono font-bold text-slate-800 tabular-nums border-r border-slate-200">
+                        {sc.putra}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-center font-mono font-bold text-slate-800 tabular-nums border-r border-slate-200">
+                        {sc.putri}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-center font-mono font-bold text-sky-800 tabular-nums">
+                        {sc.total}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              SEBARAN DAERAH ASAL / DOMISILI SANTRI
+            </h2>
+            <span className="text-xs font-mono text-slate-500 tabular-nums">
+              {regionMap.size} wilayah
+            </span>
           </div>
           {topRegions.length === 0 ? (
             <p className="text-xs text-slate-500">Belum ada data daerah asal.</p>
@@ -538,65 +603,11 @@ export function SantriOverviewView({
               {topRegions.map(([region, count]) => (
                 <div
                   key={region}
-                  className="py-2 flex items-center justify-between text-sm"
+                  className="py-2.5 flex items-center justify-between text-sm"
                 >
                   <span className="text-slate-700 font-medium">{region}</span>
                   <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {count} santri
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-              CATATAN SANTRI IZIN / CUTI / MUTASI
-            </h2>
-            <span className="text-xs font-mono text-slate-500 tabular-nums">
-              {specialStudents.length} santri
-            </span>
-          </div>
-          {specialStudents.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              Seluruh santri saat ini berstatus Aktif Belajar.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {specialStudents.slice(0, 5).map((st) => (
-                <div
-                  key={st.id}
-                  className="py-2.5 flex items-start justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => onEditStudent(st)}
-                      className="text-sm font-semibold text-slate-900 hover:text-sky-700 text-left cursor-pointer truncate block"
-                    >
-                      {st.fullName}
-                    </button>
-                    <div className="text-xs text-slate-500">
-                      {st.unitLevel} · {st.gradeLevel} ({st.className})
-                    </div>
-                    {st.notes && (
-                      <div className="text-xs text-amber-800 mt-0.5 line-clamp-2">
-                        {st.notes}
-                      </div>
-                    )}
-                  </div>
-                  <span
-                    className={`shrink-0 text-xs font-semibold ${
-                      st.studentStatus === 'cuti_izin'
-                        ? 'text-amber-700'
-                        : st.studentStatus === 'mutasi_keluar'
-                          ? 'text-red-700'
-                          : 'text-sky-700'
-                    }`}
-                  >
-                    {STUDENT_STATUS_LABELS[st.studentStatus]}
+                    {count} santri ({formatPercent(count, activeAll.total)})
                   </span>
                 </div>
               ))}

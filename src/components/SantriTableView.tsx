@@ -7,8 +7,6 @@ import {
   GradeLevel,
   SMA_GRADES,
   SMP_GRADES,
-  STUDENT_STATUS_LABELS,
-  StudentStatus,
 } from '../types/santri';
 import { exportSantriCsv } from './SantriOverviewView';
 
@@ -21,13 +19,6 @@ interface SantriTableViewProps {
   onDelete: (student: ActiveStudent) => void;
 }
 
-const STATUS_STYLE: Record<StudentStatus, string> = {
-  aktif: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-  cuti_izin: 'text-amber-800 bg-amber-50 border-amber-200',
-  mutasi_keluar: 'text-red-700 bg-red-50 border-red-200',
-  lulus: 'text-sky-700 bg-sky-50 border-sky-200',
-};
-
 export function SantriTableView({
   mode,
   students,
@@ -39,7 +30,7 @@ export function SantriTableView({
   const [search, setSearch] = useState('');
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
   const [gradeFilter, setGradeFilter] = useState<'ALL' | GradeLevel>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | StudentStatus>('ALL');
+  const [occupationFilter, setOccupationFilter] = useState<string>('ALL');
   const [unitFilter, setUnitFilter] = useState<'ALL' | 'SMP IT' | 'SMA IT'>('ALL');
 
   const baseList = useMemo(() => {
@@ -50,6 +41,16 @@ export function SantriTableView({
     });
   }, [students, mode]);
 
+  const occupationOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        baseList
+          .map((s) => s.parentOccupation.trim())
+          .filter((val) => val.length > 0)
+      )
+    ).sort((a, b) => a.localeCompare(b));
+  }, [baseList]);
+
   const filtered = useMemo(() => {
     return baseList.filter((s) => {
       if (mode === 'all' && unitFilter !== 'ALL' && s.unitLevel !== unitFilter) {
@@ -57,7 +58,12 @@ export function SantriTableView({
       }
       if (genderFilter !== 'ALL' && s.gender !== genderFilter) return false;
       if (gradeFilter !== 'ALL' && s.gradeLevel !== gradeFilter) return false;
-      if (statusFilter !== 'ALL' && s.studentStatus !== statusFilter) return false;
+      if (
+        occupationFilter !== 'ALL' &&
+        s.parentOccupation !== occupationFilter
+      ) {
+        return false;
+      }
 
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -66,11 +72,12 @@ export function SantriTableView({
           s.fullName,
           s.className,
           s.dormitoryRoom,
+          s.originSchool,
+          s.originSchoolAddress,
           s.originRegion,
-          s.programTrack,
           s.guardianName,
+          s.parentOccupation,
           s.guardianPhone,
-          s.notes,
         ]
           .join(' ')
           .toLowerCase();
@@ -84,7 +91,7 @@ export function SantriTableView({
     unitFilter,
     genderFilter,
     gradeFilter,
-    statusFilter,
+    occupationFilter,
     search,
   ]);
 
@@ -99,16 +106,15 @@ export function SantriTableView({
             ? SMA_GRADES
             : ALL_GRADES;
 
-  const activeOnlyCount = baseList.filter((s) => s.studentStatus === 'aktif').length;
-  const putraCount = baseList.filter((s) => s.gender === 'Putra').length;
-  const putriCount = baseList.filter((s) => s.gender === 'Putri').length;
+  const putraCount = baseList.filter((a) => a.gender === 'Putra').length;
+  const putriCount = baseList.filter((a) => a.gender === 'Putri').length;
 
   const titleText =
     mode === 'smp'
       ? 'Data Santri Aktif SMP IT Ummul Quro Tasikmalaya (Kelas 7–9)'
       : mode === 'sma'
         ? 'Data Santri Aktif SMA IT Ummul Quro Tasikmalaya (Kelas 10–12)'
-        : 'Seluruh Data Santri SMP IT & SMA IT Ummul Quro Tasikmalaya';
+        : 'Seluruh Data Santri Aktif SMP IT & SMA IT Ummul Quro Tasikmalaya';
 
   return (
     <div className="space-y-5">
@@ -117,7 +123,7 @@ export function SantriTableView({
         <div className="space-y-1">
           <h2 className="text-base font-bold text-slate-900">{titleText}</h2>
           <p className="text-xs text-slate-500 tabular-nums">
-            Total {baseList.length} santri · Aktif Belajar: {activeOnlyCount} · Ikhwan (Putra): {putraCount} · Akhwat (Putri): {putriCount}
+            Total {baseList.length} santri · Ikhwan (Putra): {putraCount} · Akhwat (Putri): {putriCount}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -131,9 +137,7 @@ export function SantriTableView({
           </button>
           <button
             type="button"
-            onClick={() =>
-              onAddNew(mode === 'sma' ? 'SMA IT' : 'SMP IT')
-            }
+            onClick={() => onAddNew(mode === 'sma' ? 'SMA IT' : 'SMP IT')}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -150,7 +154,7 @@ export function SantriTableView({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari NIS, nama santri, rombel, asrama, daerah, wali..."
+            placeholder="Cari NIS, nama, sekolah asal, alamat sekolah, profesi wali..."
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-sky-700"
           />
         </div>
@@ -197,18 +201,17 @@ export function SantriTableView({
         </select>
 
         <select
-          aria-label="Filter Status Santri"
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as 'ALL' | StudentStatus)
-          }
+          aria-label="Filter Profesi Orang Tua"
+          value={occupationFilter}
+          onChange={(e) => setOccupationFilter(e.target.value)}
           className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-sky-700"
         >
-          <option value="ALL">Semua Status</option>
-          <option value="aktif">Aktif Belajar</option>
-          <option value="cuti_izin">Izin / Cuti</option>
-          <option value="mutasi_keluar">Mutasi / Keluar</option>
-          <option value="lulus">Lulus / Alumni</option>
+          <option value="ALL">Semua Profesi Ortu</option>
+          {occupationOptions.map((occ) => (
+            <option key={occ} value={occ}>
+              {occ}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -221,9 +224,9 @@ export function SantriTableView({
                 <th className="py-3 px-4">NIS & TA</th>
                 <th className="py-3 px-4">Nama Santri & Gender</th>
                 <th className="py-3 px-4">Unit, Kelas & Asrama</th>
-                <th className="py-3 px-4">Program & Daerah Asal</th>
-                <th className="py-3 px-4">Wali Santri</th>
-                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Sekolah Asal & Alamat Sekolah</th>
+                <th className="py-3 px-4">Wali & Profesi Orang Tua</th>
+                <th className="py-3 px-4">Daerah Asal</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
             </thead>
@@ -266,37 +269,29 @@ export function SantriTableView({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 max-w-[260px]">
                       <div className="font-medium text-slate-800">
-                        {item.programTrack}
+                        {item.originSchool}
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        Asal: {item.originRegion}
+                      <div className="text-xs text-slate-500 mt-0.5 line-clamp-2">
+                        {item.originSchoolAddress || '-'}
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-3.5 px-4">
                       <div className="font-medium text-slate-800">
                         {item.guardianName}
+                      </div>
+                      <div className="text-xs font-semibold text-sky-800 mt-0.5">
+                        {item.parentOccupation}
                       </div>
                       <div className="font-mono text-xs text-slate-500 mt-0.5 tabular-nums">
                         {item.guardianPhone}
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 max-w-[200px]">
-                      <span
-                        className={`inline-block text-xs font-semibold px-2 py-0.5 border rounded-md ${
-                          STATUS_STYLE[item.studentStatus]
-                        }`}
-                      >
-                        {STUDENT_STATUS_LABELS[item.studentStatus]}
-                      </span>
-                      {item.notes && (
-                        <div className="text-xs text-slate-500 mt-1 line-clamp-2">
-                          {item.notes}
-                        </div>
-                      )}
+                    <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">
+                      {item.originRegion}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">

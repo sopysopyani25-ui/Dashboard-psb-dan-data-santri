@@ -43,11 +43,14 @@ export function subscribeActiveStudents(
     q,
     (snapshot) => {
       const rows: ActiveStudent[] = snapshot.docs.map((d) => {
-        const data = d.data() as Omit<ActiveStudent, 'id'>;
+        const data = d.data() as Partial<ActiveStudent>;
         return {
           id: d.id,
-          ...data,
+          ...(data as Omit<ActiveStudent, 'id'>),
           academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+          originSchool: data.originSchool || 'Sekolah Asal Belum Diisi',
+          originSchoolAddress: data.originSchoolAddress || '-',
+          parentOccupation: data.parentOccupation || 'Lainnya',
         };
       });
       onData(isAdmin ? rows : sortByUpdatedDesc(rows));

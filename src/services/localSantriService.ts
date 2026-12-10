@@ -8,27 +8,107 @@ import {
 import { sanitizeAcademicYear } from '../utils/validation';
 
 const SANTRI_KEY = 'santri_aktif_ummul_quro_v1';
-const SANTRI_SEEDED_KEY = 'santri_aktif_ummul_quro_seeded_v1';
+const SANTRI_SEEDED_KEY = 'santri_aktif_ummul_quro_seeded_v2';
 
 type StoredStudent = Omit<ActiveStudent, 'createdAt' | 'updatedAt'> & {
   createdAtMs: number;
   updatedAtMs: number;
 };
 
+const SAMPLE_ENRICHMENT_BY_NIS: Record<
+  string,
+  Pick<
+    ActiveStudentFormInput,
+    'originSchool' | 'originSchoolAddress' | 'parentOccupation'
+  >
+> = {
+  'UQ-SMP-2601': {
+    originSchool: 'SDIT Ummul Quro Tasikmalaya',
+    originSchoolAddress: 'Jl. Paseh No. 45, Kec. Cihideung, Kota Tasikmalaya',
+    parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
+  },
+  'UQ-SMP-2602': {
+    originSchool: 'SDN 1 Nagarawangi Tasikmalaya',
+    originSchoolAddress: 'Jl. Nagarawangi No. 18, Kec. Cihideung, Kota Tasikmalaya',
+    parentOccupation: 'Wirausaha / Pedagang',
+  },
+  'UQ-SMP-2508': {
+    originSchool: 'SDIT Al-Mukhlis Ciamis',
+    originSchoolAddress: 'Jl. Jenderal Sudirman No. 102, Kec. Ciamis, Kab. Ciamis',
+    parentOccupation: 'PNS / ASN / TNI / Polri',
+  },
+  'UQ-SMP-2514': {
+    originSchool: 'MIN 1 Garut',
+    originSchoolAddress: 'Jl. Pembangunan No. 64, Kec. Tarogong Kidul, Kab. Garut',
+    parentOccupation: 'Karyawan Swasta',
+  },
+  'UQ-SMP-2403': {
+    originSchool: 'SDIT Ibadurrohman Tasikmalaya',
+    originSchoolAddress: 'Jl. Cisalak No. 22, Kec. Cipedes, Kota Tasikmalaya',
+    parentOccupation: 'Wirausaha / Pedagang',
+  },
+  'UQ-SMP-2411': {
+    originSchool: 'SDN 2 Banjar',
+    originSchoolAddress: 'Jl. Letjen Suwarto No. 31, Kec. Banjar, Kota Banjar',
+    parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
+  },
+  'UQ-SMA-2601': {
+    originSchool: 'SMP IT Ummul Quro Tasikmalaya',
+    originSchoolAddress: 'Jl. Cieunteung Gede No. 12, Kota Tasikmalaya',
+    parentOccupation: 'Dokter / Tenaga Kesehatan',
+  },
+  'UQ-SMA-2609': {
+    originSchool: 'SMP IT Ummul Quro Tasikmalaya',
+    originSchoolAddress: 'Jl. Cieunteung Gede No. 12, Kota Tasikmalaya',
+    parentOccupation: 'PNS / ASN / TNI / Polri',
+  },
+  'UQ-SMA-2505': {
+    originSchool: 'SMPN 1 Pangandaran',
+    originSchoolAddress: 'Jl. Merdeka No. 88, Kec. Pangandaran, Kab. Pangandaran',
+    parentOccupation: 'Petani / Pekebun / Peternak',
+  },
+  'UQ-SMA-2402': {
+    originSchool: 'MTsN 1 Kota Tasikmalaya',
+    originSchoolAddress: 'Jl. R.E. Martadinata No. 77, Kec. Cipedes, Kota Tasikmalaya',
+    parentOccupation: 'Wirausaha / Pedagang',
+  },
+};
+
 function makeId(): string {
   return `st_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function toStudent(raw: StoredStudent): ActiveStudent {
+function toStudent(raw: Partial<StoredStudent>): ActiveStudent {
+  const enrichment = raw.nis ? SAMPLE_ENRICHMENT_BY_NIS[raw.nis] : undefined;
   return {
-    ...raw,
+    id: raw.id || makeId(),
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
-    createdAt: Timestamp.fromMillis(raw.createdAtMs),
-    updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
+    nis: raw.nis || 'UQ-0000',
+    fullName: raw.fullName || '-',
+    gender: raw.gender === 'Putri' ? 'Putri' : 'Putra',
+    unitLevel: raw.unitLevel === 'SMA IT' ? 'SMA IT' : 'SMP IT',
+    gradeLevel: raw.gradeLevel || 'Kelas 7',
+    className: raw.className || '7A',
+    dormitoryRoom: raw.dormitoryRoom || '',
+    originRegion: raw.originRegion || 'Kota Tasikmalaya',
+    originSchool:
+      raw.originSchool || enrichment?.originSchool || 'Sekolah Asal Belum Diisi',
+    originSchoolAddress:
+      raw.originSchoolAddress || enrichment?.originSchoolAddress || '-',
+    guardianName: raw.guardianName || '-',
+    guardianPhone: raw.guardianPhone || '0812000000',
+    parentOccupation:
+      raw.parentOccupation ||
+      enrichment?.parentOccupation ||
+      'Wirausaha / Pedagang',
+    createdBy: raw.createdBy || 'local_tu',
+    createdByEmail: raw.createdByEmail || 'Tim Tata Usaha Santri',
+    createdAt: Timestamp.fromMillis(raw.createdAtMs || Date.now()),
+    updatedAt: Timestamp.fromMillis(raw.updatedAtMs || Date.now()),
   };
 }
 
-function readStored(): StoredStudent[] {
+function readStored(): Partial<StoredStudent>[] {
   try {
     const raw = localStorage.getItem(SANTRI_KEY);
     if (!raw) return [];
@@ -39,7 +119,7 @@ function readStored(): StoredStudent[] {
   }
 }
 
-function writeStored(items: StoredStudent[]) {
+function writeStored(items: Partial<StoredStudent>[]) {
   localStorage.setItem(SANTRI_KEY, JSON.stringify(items));
 }
 
@@ -51,13 +131,32 @@ export function ensureInitialSantriSeed(): void {
   if (existing.length === 0) {
     seedLocalSantriSample(DEFAULT_ACADEMIC_YEAR);
   } else {
+    // Migrate earlier local records seamlessly to include originSchool, originSchoolAddress, and parentOccupation
+    const migrated = existing.map((item) => {
+      const enrichment = item.nis ? SAMPLE_ENRICHMENT_BY_NIS[item.nis] : undefined;
+      return {
+        ...item,
+        originSchool:
+          item.originSchool || enrichment?.originSchool || 'SD/SMP Asal Terdata',
+        originSchoolAddress:
+          item.originSchoolAddress ||
+          enrichment?.originSchoolAddress ||
+          item.originRegion ||
+          'Tasikmalaya',
+        parentOccupation:
+          item.parentOccupation ||
+          enrichment?.parentOccupation ||
+          'Wirausaha / Pedagang',
+      };
+    });
+    writeStored(migrated);
     localStorage.setItem(SANTRI_SEEDED_KEY, 'true');
   }
 }
 
 export function loadLocalActiveStudents(): ActiveStudent[] {
   return readStored()
-    .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+    .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0))
     .map(toStudent);
 }
 
@@ -120,11 +219,11 @@ export function seedLocalSantriSample(
       className: '7A Ikhwan',
       dormitoryRoom: 'Asrama Abu Bakar · Kmr 02',
       originRegion: 'Kota Tasikmalaya',
+      originSchool: 'SDIT Ummul Quro Tasikmalaya',
+      originSchoolAddress: 'Jl. Paseh No. 45, Kec. Cihideung, Kota Tasikmalaya',
       guardianName: 'Ust. Dadan Ramdani',
       guardianPhone: '0813-2244-5501',
-      programTrack: 'Tahfidz Takhasus',
-      studentStatus: 'aktif',
-      notes: 'Hafalan berjalan 4 juz, aktif di ekstrakurikuler panahan.',
+      parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
     },
     {
       academicYear: yr,
@@ -136,11 +235,11 @@ export function seedLocalSantriSample(
       className: '7B Akhwat',
       dormitoryRoom: 'Asrama Khadijah · Kmr 04',
       originRegion: 'Kab. Tasikmalaya',
+      originSchool: 'SDN 1 Nagarawangi Tasikmalaya',
+      originSchoolAddress: 'Jl. Nagarawangi No. 18, Kec. Cihideung, Kota Tasikmalaya',
       guardianName: 'Ibu Hj. Elis Nurjanah',
       guardianPhone: '0852-9090-1120',
-      programTrack: 'Reguler Boarding',
-      studentStatus: 'aktif',
-      notes: 'Adaptasi asrama sangat baik, prestasi akademik peringkat 3.',
+      parentOccupation: 'Wirausaha / Pedagang',
     },
     {
       academicYear: yr,
@@ -152,11 +251,11 @@ export function seedLocalSantriSample(
       className: '8A Ikhwan',
       dormitoryRoom: 'Asrama Umar · Kmr 05',
       originRegion: 'Kab. Ciamis',
+      originSchool: 'SDIT Al-Mukhlis Ciamis',
+      originSchoolAddress: 'Jl. Jenderal Sudirman No. 102, Kec. Ciamis, Kab. Ciamis',
       guardianName: 'Bapak Agus Hidayat',
       guardianPhone: '0812-7788-3321',
-      programTrack: 'Sains & Riset',
-      studentStatus: 'aktif',
-      notes: 'Peserta Olimpiade Sains Nasional tingkat kabupaten.',
+      parentOccupation: 'PNS / ASN / TNI / Polri',
     },
     {
       academicYear: yr,
@@ -168,11 +267,11 @@ export function seedLocalSantriSample(
       className: '8B Akhwat',
       dormitoryRoom: 'Asrama Aisyah · Kmr 01',
       originRegion: 'Kab. Garut',
+      originSchool: 'MIN 1 Garut',
+      originSchoolAddress: 'Jl. Pembangunan No. 64, Kec. Tarogong Kidul, Kab. Garut',
       guardianName: 'Bapak Hendra Kusuma',
       guardianPhone: '0856-4411-8890',
-      programTrack: 'Tahfidz Takhasus',
-      studentStatus: 'aktif',
-      notes: 'Target setoran 10 juz di semester genap.',
+      parentOccupation: 'Karyawan Swasta',
     },
     {
       academicYear: yr,
@@ -184,11 +283,11 @@ export function seedLocalSantriSample(
       className: '9A Ikhwan',
       dormitoryRoom: 'Asrama Utsman · Kmr 03',
       originRegion: 'Kota Tasikmalaya',
+      originSchool: 'SDIT Ibadurrohman Tasikmalaya',
+      originSchoolAddress: 'Jl. Cisalak No. 22, Kec. Cipedes, Kota Tasikmalaya',
       guardianName: 'H. Asep Saepudin',
       guardianPhone: '0811-2200-4455',
-      programTrack: 'Reguler Boarding',
-      studentStatus: 'aktif',
-      notes: 'Calon pendaftar internal lanjut SMA IT Ummul Quro.',
+      parentOccupation: 'Wirausaha / Pedagang',
     },
     {
       academicYear: yr,
@@ -200,11 +299,11 @@ export function seedLocalSantriSample(
       className: '9B Akhwat',
       dormitoryRoom: 'Asrama Hafshah · Kmr 06',
       originRegion: 'Kota Banjar',
+      originSchool: 'SDN 2 Banjar',
+      originSchoolAddress: 'Jl. Letjen Suwarto No. 31, Kec. Banjar, Kota Banjar',
       guardianName: 'Ibu Nina Marlina',
       guardianPhone: '0813-8877-6655',
-      programTrack: 'Bahasa Arab & Inggris',
-      studentStatus: 'aktif',
-      notes: 'Ketua organisasi santri putri periode aktif.',
+      parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
     },
     {
       academicYear: yr,
@@ -216,11 +315,11 @@ export function seedLocalSantriSample(
       className: '10 IPA Ikhwan',
       dormitoryRoom: 'Asrama Ali bin Abi Thalib · Kmr 01',
       originRegion: 'Kota Bandung',
+      originSchool: 'SMP IT Ummul Quro Tasikmalaya',
+      originSchoolAddress: 'Jl. Cieunteung Gede No. 12, Kota Tasikmalaya',
       guardianName: 'Drs. Wahyu Pratama',
       guardianPhone: '0812-9911-2233',
-      programTrack: 'Sains & Riset',
-      studentStatus: 'aktif',
-      notes: 'Alumni SMP IT internal, penerima beasiswa tahfidz.',
+      parentOccupation: 'Dokter / Tenaga Kesehatan',
     },
     {
       academicYear: yr,
@@ -232,11 +331,11 @@ export function seedLocalSantriSample(
       className: '10 IPS Akhwat',
       dormitoryRoom: 'Asrama Fatimah · Kmr 03',
       originRegion: 'Kota Tasikmalaya',
+      originSchool: 'SMP IT Ummul Quro Tasikmalaya',
+      originSchoolAddress: 'Jl. Cieunteung Gede No. 12, Kota Tasikmalaya',
       guardianName: 'Bapak Ridwan Kamiluddin',
       guardianPhone: '0857-2345-6789',
-      programTrack: 'Bahasa Arab & Inggris',
-      studentStatus: 'aktif',
-      notes: 'Juara 1 pidato Bahasa Arab tingkat Priangan Timur.',
+      parentOccupation: 'PNS / ASN / TNI / Polri',
     },
     {
       academicYear: yr,
@@ -248,11 +347,11 @@ export function seedLocalSantriSample(
       className: '11 IPA Ikhwan',
       dormitoryRoom: 'Asrama Ali bin Abi Thalib · Kmr 04',
       originRegion: 'Kab. Pangandaran',
+      originSchool: 'SMPN 1 Pangandaran',
+      originSchoolAddress: 'Jl. Merdeka No. 88, Kec. Pangandaran, Kab. Pangandaran',
       guardianName: 'Bapak Suryana',
       guardianPhone: '0813-5566-7788',
-      programTrack: 'Tahfidz Takhasus',
-      studentStatus: 'cuti_izin',
-      notes: 'Izin pemulihan kesehatan 1 minggu dengan pengawasan wali.',
+      parentOccupation: 'Petani / Pekebun / Peternak',
     },
     {
       academicYear: yr,
@@ -264,11 +363,11 @@ export function seedLocalSantriSample(
       className: '12 IPA Akhwat',
       dormitoryRoom: 'Asrama Fatimah · Kmr 07',
       originRegion: 'Kota Tasikmalaya',
+      originSchool: 'MTsN 1 Kota Tasikmalaya',
+      originSchoolAddress: 'Jl. R.E. Martadinata No. 77, Kec. Cipedes, Kota Tasikmalaya',
       guardianName: 'H. Yusuf Mansurudin',
       guardianPhone: '0812-6677-8899',
-      programTrack: 'Sains & Riset',
-      studentStatus: 'aktif',
-      notes: 'Persiapan UTBK-SNBT & seleksi Timur Tengah.',
+      parentOccupation: 'Wirausaha / Pedagang',
     },
   ];
 

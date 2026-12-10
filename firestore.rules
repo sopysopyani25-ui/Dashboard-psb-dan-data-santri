@@ -168,14 +168,14 @@ service cloud.firestore {
     function isValidActiveStudent(data) {
       return data.keys().hasAll([
         'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
-        'className', 'dormitoryRoom', 'originRegion', 'guardianName',
-        'guardianPhone', 'programTrack', 'studentStatus', 'notes',
+        'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
+        'guardianName', 'guardianPhone', 'parentOccupation',
         'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
-        'className', 'dormitoryRoom', 'originRegion', 'guardianName',
-        'guardianPhone', 'programTrack', 'studentStatus', 'notes',
+        'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
+        'guardianName', 'guardianPhone', 'parentOccupation',
         'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       isValidAcademicYear(data.academicYear) &&
@@ -191,11 +191,11 @@ service cloud.firestore {
       data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
       data.dormitoryRoom is string && data.dormitoryRoom.size() <= 80 &&
       data.originRegion is string && data.originRegion.size() >= 2 && data.originRegion.size() <= 80 &&
+      data.originSchool is string && data.originSchool.size() >= 2 && data.originSchool.size() <= 120 &&
+      data.originSchoolAddress is string && data.originSchoolAddress.size() <= 250 &&
       data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 120 &&
       data.guardianPhone is string && data.guardianPhone.size() >= 6 && data.guardianPhone.size() <= 25 && data.guardianPhone.matches('^[0-9+\\-\\s()]+$') &&
-      data.programTrack is string && data.programTrack.size() <= 80 &&
-      data.studentStatus is string && data.studentStatus in ['aktif', 'cuti_izin', 'mutasi_keluar', 'lulus'] &&
-      data.notes is string && data.notes.size() <= 500 &&
+      data.parentOccupation is string && data.parentOccupation.size() >= 2 && data.parentOccupation.size() <= 80 &&
       data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
       data.createdByEmail is string && data.createdByEmail.size() <= 150 &&
       data.createdAt is timestamp &&
@@ -317,8 +317,8 @@ service cloud.firestore {
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
-            'className', 'dormitoryRoom', 'originRegion', 'guardianName',
-            'guardianPhone', 'programTrack', 'studentStatus', 'notes', 'updatedAt'
+            'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
+            'guardianName', 'guardianPhone', 'parentOccupation', 'updatedAt'
           ])
         );
 

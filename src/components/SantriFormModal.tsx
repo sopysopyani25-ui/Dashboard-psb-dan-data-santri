@@ -5,11 +5,9 @@ import {
   ActiveStudent,
   ActiveStudentFormInput,
   GradeLevel,
-  PROGRAM_TRACK_OPTIONS,
+  PARENT_OCCUPATION_OPTIONS,
   SMA_GRADES,
   SMP_GRADES,
-  STUDENT_STATUS_LABELS,
-  StudentStatus,
 } from '../types/santri';
 import {
   normalizeGradeForUnit,
@@ -42,11 +40,11 @@ function buildInitial(
       className: editing.className,
       dormitoryRoom: editing.dormitoryRoom,
       originRegion: editing.originRegion,
+      originSchool: editing.originSchool,
+      originSchoolAddress: editing.originSchoolAddress,
       guardianName: editing.guardianName,
       guardianPhone: editing.guardianPhone,
-      programTrack: editing.programTrack,
-      studentStatus: editing.studentStatus,
-      notes: editing.notes,
+      parentOccupation: editing.parentOccupation,
     };
   }
 
@@ -60,11 +58,11 @@ function buildInitial(
     className: defaultUnit === 'SMP IT' ? '7A Ikhwan' : '10 IPA Ikhwan',
     dormitoryRoom: '',
     originRegion: 'Kota Tasikmalaya',
+    originSchool: '',
+    originSchoolAddress: '',
     guardianName: '',
     guardianPhone: '',
-    programTrack: 'Reguler Boarding',
-    studentStatus: 'aktif',
-    notes: '',
+    parentOccupation: PARENT_OCCUPATION_OPTIONS[2],
   };
 }
 
@@ -80,12 +78,20 @@ export function SantriFormModal({
   const [form, setForm] = useState<ActiveStudentFormInput>(() =>
     buildInitial(editingStudent, defaultUnit, defaultAcademicYear)
   );
+  const [customOccupationMode, setCustomOccupationMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setForm(buildInitial(editingStudent, defaultUnit, defaultAcademicYear));
+      const init = buildInitial(editingStudent, defaultUnit, defaultAcademicYear);
+      setForm(init);
+      setCustomOccupationMode(
+        Boolean(
+          init.parentOccupation &&
+            !PARENT_OCCUPATION_OPTIONS.includes(init.parentOccupation)
+        )
+      );
       setError(null);
     }
   }, [open, editingStudent, defaultUnit, defaultAcademicYear]);
@@ -96,10 +102,7 @@ export function SantriFormModal({
     form.unitLevel === 'SMP IT' ? SMP_GRADES : SMA_GRADES;
 
   const yearChoices = Array.from(
-    new Set([
-      ...availableYears,
-      form.academicYear || DEFAULT_ACADEMIC_YEAR,
-    ])
+    new Set([...availableYears, form.academicYear || DEFAULT_ACADEMIC_YEAR])
   ).sort((a, b) => a.localeCompare(b));
 
   const handleUnitChange = (nextUnit: TargetLevel) => {
@@ -156,7 +159,10 @@ export function SantriFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+        <form
+          onSubmit={handleSubmit}
+          className="p-6 space-y-4 max-h-[80vh] overflow-y-auto"
+        >
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs font-medium text-red-700">
               {error}
@@ -235,7 +241,9 @@ export function SantriFormModal({
               </label>
               <select
                 value={form.unitLevel}
-                onChange={(e) => handleUnitChange(e.target.value as TargetLevel)}
+                onChange={(e) =>
+                  handleUnitChange(e.target.value as TargetLevel)
+                }
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 <option value="SMP IT">SMP IT</option>
@@ -297,27 +305,6 @@ export function SantriFormModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Program Pembinaan
-              </label>
-              <select
-                value={form.programTrack}
-                onChange={(e) =>
-                  setForm({ ...form, programTrack: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {PROGRAM_TRACK_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Daerah Asal / Domisili
               </label>
               <input
@@ -331,7 +318,44 @@ export function SantriFormModal({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
+          </div>
 
+          {/* Sekolah Asal & Alamat Sekolah */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Sekolah Asal
+              </label>
+              <input
+                type="text"
+                required
+                value={form.originSchool}
+                onChange={(e) =>
+                  setForm({ ...form, originSchool: e.target.value })
+                }
+                placeholder="Contoh: SDIT Ummul Quro / SMPN 2 Tasikmalaya"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Alamat Sekolah Asal
+              </label>
+              <input
+                type="text"
+                value={form.originSchoolAddress}
+                onChange={(e) =>
+                  setForm({ ...form, originSchoolAddress: e.target.value })
+                }
+                placeholder="Contoh: Jl. Paseh No. 45, Kec. Cihideung, Kota Tasikmalaya"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+
+          {/* Wali & Profesi Pekerjaan Orang Tua */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Nama Wali Santri
@@ -350,6 +374,63 @@ export function SantriFormModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Profesi / Pekerjaan Orang Tua
+              </label>
+              {customOccupationMode ? (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    value={form.parentOccupation}
+                    onChange={(e) =>
+                      setForm({ ...form, parentOccupation: e.target.value })
+                    }
+                    placeholder="Ketik profesi orang tua"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomOccupationMode(false);
+                      setForm({
+                        ...form,
+                        parentOccupation: PARENT_OCCUPATION_OPTIONS[2],
+                      });
+                    }}
+                    className="px-2 py-1 text-xs text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer shrink-0"
+                  >
+                    Pilih
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={
+                    PARENT_OCCUPATION_OPTIONS.includes(form.parentOccupation)
+                      ? form.parentOccupation
+                      : '__custom__'
+                  }
+                  onChange={(e) => {
+                    if (e.target.value === '__custom__') {
+                      setCustomOccupationMode(true);
+                      setForm({ ...form, parentOccupation: '' });
+                    } else {
+                      setForm({ ...form, parentOccupation: e.target.value });
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {PARENT_OCCUPATION_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                  <option value="__custom__">Ketik Profesi Lainnya...</option>
+                </select>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
                 No. WhatsApp Wali
               </label>
               <input
@@ -361,43 +442,6 @@ export function SantriFormModal({
                 }
                 placeholder="0812-3456-7890"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Status Santri
-              </label>
-              <select
-                value={form.studentStatus}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    studentStatus: e.target.value as StudentStatus,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {Object.entries(STUDENT_STATUS_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Catatan Akademik / Asrama / Mutasi
-              </label>
-              <input
-                type="text"
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                placeholder="Opsional: capaian tahfidz, izin pulang, dll."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
           </div>
