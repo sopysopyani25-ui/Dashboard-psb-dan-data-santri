@@ -323,42 +323,42 @@ export function SantriOverviewView({
           </div>
 
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
-            <table className="w-full text-center border-collapse">
+            <table className="w-full text-center border-separate border-spacing-0">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                  <th className="py-2.5 px-3 text-left border-r border-slate-200">
+                <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                  <th className="sticky left-0 z-20 bg-slate-50 py-2.5 px-3 text-left border-b border-r border-slate-200 min-w-[140px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
                     TINGKAT / UNIT
                   </th>
-                  <th className="py-2.5 px-3 border-r border-slate-200">
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
                     IKHWAN (PUTRA)
                   </th>
-                  <th className="py-2.5 px-3 border-r border-slate-200">
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
                     AKHWAT (PUTRI)
                   </th>
-                  <th className="py-2.5 px-3 border-r border-slate-200">
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
                     TOTAL
                   </th>
-                  <th className="py-2.5 px-3">PERSENTASE</th>
+                  <th className="py-2.5 px-3 border-b border-slate-200">PERSENTASE</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 text-sm">
+              <tbody className="text-sm">
                 {SMP_GRADES.map((grade) => {
                   const row = gradeRow(grade);
                   return (
                     <tr key={grade} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-3 text-left font-semibold text-slate-800 bg-emerald-50/70 border-r border-slate-200">
+                      <td className="sticky left-0 z-10 py-2.5 px-3 text-left font-semibold text-slate-800 bg-emerald-50 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
                         {grade} · SMP IT
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-r border-slate-200">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-b border-r border-slate-200">
                         {row.putra}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-r border-slate-200">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-b border-r border-slate-200">
                         {row.putri}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-emerald-800 tabular-nums border-r border-slate-200">
+                      <td className="py-2.5 px-3 font-mono font-bold text-emerald-800 tabular-nums border-b border-r border-slate-200">
                         {row.total}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-700 tabular-nums">
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-700 tabular-nums border-b border-slate-200">
                         {formatPercent(row.total, activeAll.total)}
                       </td>
                     </tr>
@@ -366,19 +366,19 @@ export function SantriOverviewView({
                 })}
 
                 <tr className="bg-emerald-100/70 font-bold text-emerald-950">
-                  <td className="py-2.5 px-3 text-left text-xs uppercase tracking-wide border-r border-slate-200">
+                  <td className="sticky left-0 z-10 bg-emerald-100 py-2.5 px-3 text-left text-xs uppercase tracking-wide border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
                     SUBTOTAL SMP IT (7–9)
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums border-r border-slate-200">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-r border-slate-200">
                     {activeSmp.putra}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums border-r border-slate-200">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-r border-slate-200">
                     {activeSmp.putri}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums border-r border-slate-200">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-r border-slate-200">
                     {activeSmp.total}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-slate-200">
                     {formatPercent(activeSmp.total, activeAll.total)}
                   </td>
                 </tr>
@@ -387,19 +387,19 @@ export function SantriOverviewView({
                   const row = gradeRow(grade);
                   return (
                     <tr key={grade} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-3 text-left font-semibold text-slate-800 bg-indigo-50/70 border-r border-slate-200">
+                      <td className="sticky left-0 z-10 py-2.5 px-3 text-left font-semibold text-slate-800 bg-indigo-50 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
                         {grade} · SMA IT
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-r border-slate-200">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-b border-r border-slate-200">
                         {row.putra}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-r border-slate-200">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-b border-r border-slate-200">
                         {row.putri}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-indigo-800 tabular-nums border-r border-slate-200">
+                      <td className="py-2.5 px-3 font-mono font-bold text-indigo-800 tabular-nums border-b border-r border-slate-200">
                         {row.total}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-700 tabular-nums">
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-700 tabular-nums border-b border-slate-200">
                         {formatPercent(row.total, activeAll.total)}
                       </td>
                     </tr>
@@ -407,25 +407,25 @@ export function SantriOverviewView({
                 })}
 
                 <tr className="bg-indigo-100/70 font-bold text-indigo-950">
-                  <td className="py-2.5 px-3 text-left text-xs uppercase tracking-wide border-r border-slate-200">
+                  <td className="sticky left-0 z-10 bg-indigo-100 py-2.5 px-3 text-left text-xs uppercase tracking-wide border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
                     SUBTOTAL SMA IT (10–12)
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums border-r border-slate-200">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-r border-slate-200">
                     {activeSma.putra}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums border-r border-slate-200">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-r border-slate-200">
                     {activeSma.putri}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums border-r border-slate-200">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-r border-slate-200">
                     {activeSma.total}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums">
+                  <td className="py-2.5 px-3 font-mono tabular-nums border-b border-slate-200">
                     {formatPercent(activeSma.total, activeAll.total)}
                   </td>
                 </tr>
 
                 <tr className="bg-slate-900 text-white font-bold">
-                  <td className="py-3 px-3 text-left text-xs uppercase tracking-wide border-r border-slate-700">
+                  <td className="sticky left-0 z-10 bg-slate-900 py-3 px-3 text-left text-xs uppercase tracking-wide border-r border-slate-700 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
                     TOTAL SANTRI AKTIF
                   </td>
                   <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-700">
@@ -471,44 +471,58 @@ export function SantriOverviewView({
           ) : (
             <div className="space-y-3">
               <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                <table className="w-full text-center border-collapse">
+                <table className="w-full text-center border-separate border-spacing-0">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-700">
-                      <th className="py-2 px-3 text-left border-r border-slate-200">
+                    <tr className="bg-slate-50 text-[11px] font-bold uppercase text-slate-700">
+                      <th className="sticky left-0 z-20 bg-slate-50 py-2 px-3 text-left border-b border-r border-slate-200 min-w-[140px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
                         PROFESI ORANG TUA
                       </th>
-                      <th className="py-2 px-2.5 border-r border-slate-200">
+                      <th className="py-2 px-2.5 border-b border-r border-slate-200">
                         SMP
                       </th>
-                      <th className="py-2 px-2.5 border-r border-slate-200">
+                      <th className="py-2 px-2.5 border-b border-r border-slate-200">
                         SMA
                       </th>
-                      <th className="py-2 px-2.5 border-r border-slate-200">
+                      <th className="py-2 px-2.5 border-b border-r border-slate-200">
                         TOTAL
                       </th>
-                      <th className="py-2 px-2.5">%</th>
+                      <th className="py-2 px-2.5 border-b border-slate-200">%</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
-                    {occupationStats.map((row) => (
-                      <tr key={row.occupation} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-3 text-left font-semibold text-slate-800 bg-sky-50/40 border-r border-slate-200">
-                          {row.occupation}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800 tabular-nums border-r border-slate-200">
-                          {row.smp}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800 tabular-nums border-r border-slate-200">
-                          {row.sma}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-sky-800 tabular-nums border-r border-slate-200">
-                          {row.total}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono text-slate-600 tabular-nums">
-                          {formatPercent(row.total, activeAll.total)}
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="text-xs sm:text-sm">
+                    {occupationStats.map((row, idx) => {
+                      const isLast = idx === occupationStats.length - 1;
+                      const rowBorder = isLast ? '' : 'border-b ';
+                      return (
+                        <tr key={row.occupation} className="hover:bg-slate-50/70">
+                          <td
+                            className={`sticky left-0 z-10 py-2.5 px-3 text-left font-semibold text-slate-800 bg-sky-50 ${rowBorder}border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]`}
+                          >
+                            {row.occupation}
+                          </td>
+                          <td
+                            className={`py-2.5 px-2.5 font-mono font-bold text-slate-800 tabular-nums ${rowBorder}border-r border-slate-200`}
+                          >
+                            {row.smp}
+                          </td>
+                          <td
+                            className={`py-2.5 px-2.5 font-mono font-bold text-slate-800 tabular-nums ${rowBorder}border-r border-slate-200`}
+                          >
+                            {row.sma}
+                          </td>
+                          <td
+                            className={`py-2.5 px-2.5 font-mono font-bold text-sky-800 tabular-nums ${rowBorder}border-r border-slate-200`}
+                          >
+                            {row.total}
+                          </td>
+                          <td
+                            className={`py-2.5 px-2.5 font-mono text-slate-600 tabular-nums ${isLast ? '' : 'border-b border-slate-200'}`}
+                          >
+                            {formatPercent(row.total, activeAll.total)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
