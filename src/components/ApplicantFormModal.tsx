@@ -26,6 +26,12 @@ interface ApplicantFormModalProps {
   onSubmit: (data: ApplicantFormInput) => Promise<void>;
 }
 
+function getTrackCodePrefix(track: RegistrationTrack): string {
+  if (track === 'internal_sma') return 'PSB-INT';
+  if (track === 'eksternal_smp') return 'PSB-SMP';
+  return 'PSB-SMA';
+}
+
 function buildDefaultForm(
   editing: Applicant | null,
   defaultAcademicYear: string,
@@ -62,7 +68,7 @@ function buildDefaultForm(
   const track: RegistrationTrack = initial?.track || 'internal_sma';
   const targetLevel = deriveTargetLevel(track);
   const randomDigits = Math.floor(100 + Math.random() * 900);
-  const prefix = track === 'internal_sma' ? 'PSB-INT' : 'PSB-EKS';
+  const prefix = getTrackCodePrefix(track);
 
   return {
     academicYear: initial?.academicYear || defaultAcademicYear,
@@ -147,32 +153,44 @@ export function ApplicantFormModal({
           ? 'SD / MI'
           : 'SMP / MTs (Eksternal)';
 
-    setForm((prev) => ({
-      ...prev,
-      track,
-      targetLevel,
-      originSchoolLevel: defaultOriginLevel,
-      originClass:
-        track === 'internal_sma'
-          ? prev.originClass && prev.originClass !== '-'
-            ? prev.originClass
-            : prev.gender === 'Putra'
-              ? '9A Putra'
-              : '9B Putri'
-          : '-',
-      originSchoolName:
-        track === 'internal_sma'
-          ? 'SMP IT Pesantren (Internal)'
-          : prev.originSchoolName.includes('(Internal)')
-            ? ''
-            : prev.originSchoolName,
-      promoName:
-        track === 'internal_sma'
-          ? 'Promo Internal Alumni SMP IT'
-          : prev.promoName === 'Promo Internal Alumni SMP IT'
-            ? 'Early Bird Gelombang 1'
-            : prev.promoName,
-    }));
+    setForm((prev) => {
+      const nextPrefix = getTrackCodePrefix(track);
+      const autoCodeMatch = prev.registrationCode.match(
+        /^PSB-(INT|EKS|SMP|SMA)-([A-Z0-9-]+)$/
+      );
+      const nextRegistrationCode =
+        !editingApplicant && autoCodeMatch
+          ? `${nextPrefix}-${autoCodeMatch[2]}`
+          : prev.registrationCode;
+
+      return {
+        ...prev,
+        registrationCode: nextRegistrationCode,
+        track,
+        targetLevel,
+        originSchoolLevel: defaultOriginLevel,
+        originClass:
+          track === 'internal_sma'
+            ? prev.originClass && prev.originClass !== '-'
+              ? prev.originClass
+              : prev.gender === 'Putra'
+                ? '9A Putra'
+                : '9B Putri'
+            : '-',
+        originSchoolName:
+          track === 'internal_sma'
+            ? 'SMP IT Pesantren (Internal)'
+            : prev.originSchoolName.includes('(Internal)')
+              ? ''
+              : prev.originSchoolName,
+        promoName:
+          track === 'internal_sma'
+            ? 'Promo Internal Alumni SMP IT'
+            : prev.promoName === 'Promo Internal Alumni SMP IT'
+              ? 'Early Bird Gelombang 1'
+              : prev.promoName,
+      };
+    });
   };
 
   const handlePromoSelect = (promoName: string) => {
@@ -325,6 +343,9 @@ export function ApplicantFormModal({
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />
+              <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                ID unik pendaftar (otomatis ikut jalur atau isi nomor formulir sendiri)
+              </p>
             </div>
 
             <div className="sm:col-span-4">
