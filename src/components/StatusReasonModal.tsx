@@ -38,10 +38,16 @@ export function StatusReasonModal({
 
   useEffect(() => {
     if (applicant) {
-      setStatus(applicant.status);
+      const initialStatus =
+        applicant.track === 'internal_sma' && applicant.status === 'tes_seleksi'
+          ? 'mendaftar'
+          : applicant.status;
+      setStatus(initialStatus);
       setStatusCategoryReason(applicant.statusCategoryReason || '');
       setStatusReason(applicant.statusReason || '');
-      setSelectionSchedule(applicant.selectionSchedule || '');
+      setSelectionSchedule(
+        applicant.track === 'internal_sma' ? '' : applicant.selectionSchedule || ''
+      );
       setFollowUpNotes(applicant.followUpNotes || '');
       setError(null);
     }
@@ -49,6 +55,7 @@ export function StatusReasonModal({
 
   if (!applicant) return null;
 
+  const isInternalTrack = applicant.track === 'internal_sma';
   const needsReason = status === 'ragu' || status === 'mengundurkan_diri';
   const categories =
     status === 'ragu' ? DOUBT_REASON_CATEGORIES : WITHDRAWAL_REASON_CATEGORIES;
@@ -124,7 +131,9 @@ export function StatusReasonModal({
                   'diterima',
                   'mengundurkan_diri',
                 ] as RegistrationStatus[]
-              ).map((st) => (
+              )
+                .filter((st) => !(isInternalTrack && st === 'tes_seleksi'))
+                .map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -182,7 +191,7 @@ export function StatusReasonModal({
             </div>
           )}
 
-          {status === 'tes_seleksi' && (
+          {!isInternalTrack && status === 'tes_seleksi' && (
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Jadwal / Sesi Tes Seleksi

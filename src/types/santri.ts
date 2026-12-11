@@ -5,6 +5,12 @@ export type SmpGrade = 'Kelas 7' | 'Kelas 8' | 'Kelas 9';
 export type SmaGrade = 'Kelas 10' | 'Kelas 11' | 'Kelas 12';
 export type GradeLevel = SmpGrade | SmaGrade;
 
+export type SiblingFollowUpStatus =
+  | 'tidak_ada'
+  | 'potensial_psb'
+  | 'sudah_difollow_up'
+  | 'sudah_daftar';
+
 export interface ActiveStudent {
   id: string;
   academicYear: string;
@@ -21,6 +27,11 @@ export interface ActiveStudent {
   guardianName: string;
   guardianPhone: string;
   parentOccupation: string;
+  siblingFollowUpStatus: SiblingFollowUpStatus;
+  siblingName: string;
+  siblingEducationLevel: string;
+  siblingTargetYear: string;
+  siblingNotes: string;
   createdBy: string;
   createdByEmail: string;
   createdAt: Timestamp | null;
@@ -42,6 +53,11 @@ export interface ActiveStudentFormInput {
   guardianName: string;
   guardianPhone: string;
   parentOccupation: string;
+  siblingFollowUpStatus: SiblingFollowUpStatus;
+  siblingName: string;
+  siblingEducationLevel: string;
+  siblingTargetYear: string;
+  siblingNotes: string;
 }
 
 export const SMP_GRADES: SmpGrade[] = ['Kelas 7', 'Kelas 8', 'Kelas 9'];
@@ -56,6 +72,22 @@ export const PARENT_OCCUPATION_OPTIONS: string[] = [
   'Dokter / Tenaga Kesehatan',
   'Petani / Pekebun / Peternak',
   'Profesional / Lainnya',
+];
+
+export const SIBLING_FOLLOWUP_LABELS: Record<SiblingFollowUpStatus, string> = {
+  tidak_ada: 'Tidak Ada / Belum Terdata',
+  potensial_psb: 'Perlu Follow Up PSB',
+  sudah_difollow_up: 'Sudah Difollow Up',
+  sudah_daftar: 'Sudah Daftar PSB',
+};
+
+export const SIBLING_EDUCATION_OPTIONS: string[] = [
+  'TK / PAUD',
+  'SD / MI Kelas 1–4',
+  'SD / MI Kelas 5',
+  'SD / MI Kelas 6',
+  'SMP / MTs Kelas 7–8',
+  'SMP / MTs Kelas 9',
 ];
 
 export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all';

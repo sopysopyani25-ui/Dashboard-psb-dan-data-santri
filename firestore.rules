@@ -187,12 +187,14 @@ service cloud.firestore {
         'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
         'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
         'guardianName', 'guardianPhone', 'parentOccupation',
+        'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
         'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
         'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
         'guardianName', 'guardianPhone', 'parentOccupation',
+        'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
         'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       isValidAcademicYear(data.academicYear) &&
@@ -213,6 +215,11 @@ service cloud.firestore {
       data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 120 &&
       data.guardianPhone is string && data.guardianPhone.size() >= 6 && data.guardianPhone.size() <= 25 && data.guardianPhone.matches('^[0-9+\\-\\s()]+$') &&
       data.parentOccupation is string && data.parentOccupation.size() >= 2 && data.parentOccupation.size() <= 80 &&
+      data.siblingFollowUpStatus is string && data.siblingFollowUpStatus in ['tidak_ada', 'potensial_psb', 'sudah_difollow_up', 'sudah_daftar'] &&
+      data.siblingName is string && data.siblingName.size() <= 120 &&
+      data.siblingEducationLevel is string && data.siblingEducationLevel.size() <= 80 &&
+      data.siblingTargetYear is string && data.siblingTargetYear.size() <= 20 &&
+      data.siblingNotes is string && data.siblingNotes.size() <= 300 &&
       data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
       data.createdByEmail is string && data.createdByEmail.size() <= 150 &&
       data.createdAt is timestamp &&
@@ -382,7 +389,9 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
             'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
-            'guardianName', 'guardianPhone', 'parentOccupation', 'updatedAt'
+            'guardianName', 'guardianPhone', 'parentOccupation',
+            'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
+            'updatedAt'
           ])
         );
 

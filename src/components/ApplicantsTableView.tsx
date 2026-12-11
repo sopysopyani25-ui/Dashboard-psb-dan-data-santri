@@ -208,7 +208,9 @@ export function ApplicantsTableView({
               'diterima',
               'mengundurkan_diri',
             ] as RegistrationStatus[]
-          ).map((st) => (
+          )
+            .filter((st) => !(mode === 'internal' && st === 'tes_seleksi'))
+            .map((st) => (
             <button
               key={st}
               type="button"

@@ -51,6 +51,11 @@ export function subscribeActiveStudents(
           originSchool: data.originSchool || 'Sekolah Asal Belum Diisi',
           originSchoolAddress: data.originSchoolAddress || '-',
           parentOccupation: data.parentOccupation || 'Lainnya',
+          siblingFollowUpStatus: data.siblingFollowUpStatus || 'tidak_ada',
+          siblingName: data.siblingName || '',
+          siblingEducationLevel: data.siblingEducationLevel || '',
+          siblingTargetYear: data.siblingTargetYear || '',
+          siblingNotes: data.siblingNotes || '',
         };
       });
       onData(isAdmin ? rows : sortByUpdatedDesc(rows));

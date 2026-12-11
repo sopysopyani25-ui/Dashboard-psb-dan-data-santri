@@ -815,9 +815,11 @@ export function OverviewView({
               </tr>
             </thead>
             <tbody>
-              {rekapRows.map((row) => {
-                const list = internalList.filter((a) => a.status === row.status);
-                const split = countByGender(list);
+              {rekapRows
+                .filter((row) => row.status !== 'tes_seleksi')
+                .map((row) => {
+                  const list = internalList.filter((a) => a.status === row.status);
+                  const split = countByGender(list);
                 return (
                   <tr key={row.status} className="hover:bg-slate-50/60">
                     <td

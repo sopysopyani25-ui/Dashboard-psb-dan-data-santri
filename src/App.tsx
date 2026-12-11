@@ -116,7 +116,7 @@ const PSB_VIEW_TITLES: Record<ActiveView, string> = {
   overview: 'Ringkasan Penerimaan Santri Baru (PSB)',
   internal: 'Pendaftar Internal SMP IT (Kelas 9 Putra & Putri) → SMA IT',
   external: 'Pendaftar Eksternal SMP IT & SMA IT',
-  pipeline: 'Pipeline Status & Alasan Pendaftaran',
+  pipeline: 'Tahap Status Pendaftaran',
   leads: 'Manajemen Kontak Leads PSB',
   analytics: 'Laporan & Analitik PSB',
 };
@@ -645,6 +645,12 @@ function DashboardShell() {
             guardianName: 'Ust. Dadan Ramdani',
             guardianPhone: '0813-2244-5501',
             parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
+            siblingFollowUpStatus: 'potensial_psb',
+            siblingName: 'Zaydan Al-Fatih',
+            siblingEducationLevel: 'SD / MI Kelas 6',
+            siblingTargetYear: '2027/2028',
+            siblingNotes:
+              'Adik kelas 6 SDIT, wali berencana mendaftarkan ke SMP IT tahun depan.',
           },
           {
             academicYear: defaultFormYear,
@@ -661,6 +667,11 @@ function DashboardShell() {
             guardianName: 'Drs. Wahyu Pratama',
             guardianPhone: '0812-9911-2233',
             parentOccupation: 'Dokter / Tenaga Kesehatan',
+            siblingFollowUpStatus: 'sudah_daftar',
+            siblingName: 'Safira Azzahra Putri',
+            siblingEducationLevel: 'SD / MI Kelas 6',
+            siblingTargetYear: '2026/2027',
+            siblingNotes: 'Sudah mengisi formulir PSB SMP IT.',
           },
         ];
         for (const item of samples) {

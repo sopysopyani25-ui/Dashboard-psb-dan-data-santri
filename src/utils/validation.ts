@@ -92,7 +92,10 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     infoSource: clamp(input.infoSource || 'Lainnya', 80),
     parentName: clamp(input.parentName, 120),
     parentPhone: sanitizePhone(input.parentPhone),
-    status: input.status,
+    status:
+      input.track === 'internal_sma' && input.status === 'tes_seleksi'
+        ? 'mendaftar'
+        : input.status,
     statusCategoryReason:
       input.status === 'ragu' || input.status === 'mengundurkan_diri'
         ? clamp(input.statusCategoryReason, 100)
@@ -101,7 +104,8 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
       input.status === 'ragu' || input.status === 'mengundurkan_diri'
         ? clamp(input.statusReason, 500)
         : '',
-    selectionSchedule: clamp(input.selectionSchedule, 80),
+    selectionSchedule:
+      input.track === 'internal_sma' ? '' : clamp(input.selectionSchedule, 80),
     followUpNotes: clamp(input.followUpNotes, 500),
     linkedLeadId: clamp(input.linkedLeadId, 128),
   };

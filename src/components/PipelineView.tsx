@@ -30,6 +30,11 @@ export function PipelineView({
     'mengundurkan_diri',
   ];
 
+  const visibleStages =
+    trackFilter === 'internal_sma'
+      ? stages.filter((st) => st !== 'tes_seleksi')
+      : stages;
+
   const countsByStatus = useMemo(() => {
     const map: Record<RegistrationStatus, number> = {
       mendaftar: 0,
@@ -39,10 +44,12 @@ export function PipelineView({
       mengundurkan_diri: 0,
     };
     applicants.forEach((a) => {
+      if (trackFilter === 'internal_sma' && a.track !== 'internal_sma') return;
+      if (trackFilter === 'eksternal' && a.track === 'internal_sma') return;
       map[a.status] += 1;
     });
     return map;
-  }, [applicants]);
+  }, [applicants, trackFilter]);
 
   const filtered = useMemo(() => {
     return applicants.filter((a) => {
@@ -56,8 +63,12 @@ export function PipelineView({
   return (
     <div className="space-y-6">
       {/* Stage Selector Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {stages.map((stage) => {
+      <div
+        className={`grid grid-cols-2 sm:grid-cols-3 ${
+          visibleStages.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-5'
+        } gap-3`}
+      >
+        {visibleStages.map((stage) => {
           const active = selectedStatus === stage;
           return (
             <button
@@ -96,9 +107,9 @@ export function PipelineView({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Semua Status ({applicants.length})
+            Semua Status ({filtered.length})
           </button>
-          {stages.map((st) => (
+          {visibleStages.map((st) => (
             <button
               key={st}
               type="button"
@@ -125,7 +136,12 @@ export function PipelineView({
             <button
               key={t.id}
               type="button"
-              onClick={() => setTrackFilter(t.id)}
+              onClick={() => {
+                setTrackFilter(t.id);
+                if (t.id === 'internal_sma' && selectedStatus === 'tes_seleksi') {
+                  setSelectedStatus('ALL');
+                }
+              }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 trackFilter === t.id
                   ? 'bg-white text-slate-900 shadow-sm'

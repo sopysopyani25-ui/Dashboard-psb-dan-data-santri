@@ -5,6 +5,8 @@ import {
   ActiveStudent,
   ALL_GRADES,
   GradeLevel,
+  SIBLING_FOLLOWUP_LABELS,
+  SiblingFollowUpStatus,
   SMA_GRADES,
   SMP_GRADES,
 } from '../types/santri';
@@ -31,6 +33,9 @@ export function SantriTableView({
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
   const [gradeFilter, setGradeFilter] = useState<'ALL' | GradeLevel>('ALL');
   const [occupationFilter, setOccupationFilter] = useState<string>('ALL');
+  const [siblingFilter, setSiblingFilter] = useState<
+    'ALL' | 'HAS_SIBLING' | SiblingFollowUpStatus
+  >('ALL');
   const [unitFilter, setUnitFilter] = useState<'ALL' | 'SMP IT' | 'SMA IT'>('ALL');
 
   const baseList = useMemo(() => {
@@ -64,6 +69,14 @@ export function SantriTableView({
       ) {
         return false;
       }
+      if (siblingFilter === 'HAS_SIBLING') {
+        if (s.siblingFollowUpStatus === 'tidak_ada') return false;
+      } else if (
+        siblingFilter !== 'ALL' &&
+        s.siblingFollowUpStatus !== siblingFilter
+      ) {
+        return false;
+      }
 
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -78,6 +91,10 @@ export function SantriTableView({
           s.guardianName,
           s.parentOccupation,
           s.guardianPhone,
+          s.siblingName,
+          s.siblingEducationLevel,
+          s.siblingTargetYear,
+          s.siblingNotes,
         ]
           .join(' ')
           .toLowerCase();
@@ -92,6 +109,7 @@ export function SantriTableView({
     genderFilter,
     gradeFilter,
     occupationFilter,
+    siblingFilter,
     search,
   ]);
 
@@ -213,6 +231,24 @@ export function SantriTableView({
             </option>
           ))}
         </select>
+
+        <select
+          aria-label="Filter Saudara Kandung Follow Up PSB"
+          value={siblingFilter}
+          onChange={(e) =>
+            setSiblingFilter(
+              e.target.value as 'ALL' | 'HAS_SIBLING' | SiblingFollowUpStatus
+            )
+          }
+          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-sky-700"
+        >
+          <option value="ALL">Semua Status Saudara</option>
+          <option value="HAS_SIBLING">Ada Saudara (Prospek PSB)</option>
+          <option value="potensial_psb">Perlu Follow Up PSB</option>
+          <option value="sudah_difollow_up">Sudah Difollow Up</option>
+          <option value="sudah_daftar">Sudah Daftar PSB</option>
+          <option value="tidak_ada">Belum Ada Saudara Terdata</option>
+        </select>
       </div>
 
       {/* Data Table */}
@@ -226,6 +262,7 @@ export function SantriTableView({
                 <th className="py-3 px-4">Unit, Kelas & Asrama</th>
                 <th className="py-3 px-4">Sekolah Asal & Alamat Sekolah</th>
                 <th className="py-3 px-4">Wali & Profesi Orang Tua</th>
+                <th className="py-3 px-4">Saudara Kandung (Follow Up PSB)</th>
                 <th className="py-3 px-4">Daerah Asal</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -233,7 +270,7 @@ export function SantriTableView({
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
                     Tidak ada data santri yang cocok dengan filter saat ini.
                   </td>
                 </tr>
@@ -269,7 +306,7 @@ export function SantriTableView({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 max-w-[260px]">
+                    <td className="py-3.5 px-4 max-w-[240px]">
                       <div className="font-medium text-slate-800">
                         {item.originSchool}
                       </div>
@@ -288,6 +325,42 @@ export function SantriTableView({
                       <div className="font-mono text-xs text-slate-500 mt-0.5 tabular-nums">
                         {item.guardianPhone}
                       </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 max-w-[250px]">
+                      {item.siblingFollowUpStatus === 'tidak_ada' ? (
+                        <span className="text-xs text-slate-400">
+                          Belum ada data saudara
+                        </span>
+                      ) : (
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
+                              item.siblingFollowUpStatus === 'potensial_psb'
+                                ? 'bg-amber-100 text-amber-900'
+                                : item.siblingFollowUpStatus === 'sudah_difollow_up'
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : 'bg-emerald-100 text-emerald-900'
+                            }`}
+                          >
+                            {SIBLING_FOLLOWUP_LABELS[item.siblingFollowUpStatus]}
+                          </span>
+                          <div className="text-xs font-semibold text-slate-900">
+                            {item.siblingName}
+                          </div>
+                          <div className="text-xs text-slate-600">
+                            {item.siblingEducationLevel || '-'}
+                            {item.siblingTargetYear
+                              ? ` · Target TA ${item.siblingTargetYear}`
+                              : ''}
+                          </div>
+                          {item.siblingNotes && (
+                            <div className="text-[11px] text-slate-500 leading-snug line-clamp-2">
+                              {item.siblingNotes}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">

@@ -89,7 +89,7 @@ export function Sidebar({
     },
     {
       id: 'pipeline',
-      label: 'Pipeline & Alasan',
+      label: 'Tahap Status Pendaftaran',
       count: psbCounts.doubtOrWithdrawn,
       Icon: GitBranch,
     },

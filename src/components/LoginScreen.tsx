@@ -34,7 +34,7 @@ export function LoginScreen() {
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                 <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
-                <span>Pipeline & Leads CRM</span>
+                <span>Tahap Status & Leads CRM</span>
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
                 Pelacakan status mendaftar, ragu + alasan, tes seleksi, mengundurkan diri + alasan, dan 3 kategori kontak leads wali santri.

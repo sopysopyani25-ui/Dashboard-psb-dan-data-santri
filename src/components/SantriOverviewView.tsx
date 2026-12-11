@@ -3,6 +3,7 @@ import {
   ActiveStudent,
   GradeLevel,
   SantriActiveTab,
+  SIBLING_FOLLOWUP_LABELS,
   SMA_GRADES,
   SMP_GRADES,
 } from '../types/santri';
@@ -49,6 +50,11 @@ export function exportSantriCsv(students: ActiveStudent[], yearLabel: string) {
     'Nama Wali',
     'Profesi / Pekerjaan Orang Tua',
     'No HP Wali',
+    'Status Saudara Kandung PSB',
+    'Nama Saudara Kandung',
+    'Jenjang / Kelas Saudara',
+    'Target TA PSB Saudara',
+    'Catatan Follow Up Saudara',
   ];
   const esc = (val: string) => `"${(val || '').replace(/"/g, '""')}"`;
   const rows = students.map((s) => [
@@ -66,6 +72,11 @@ export function exportSantriCsv(students: ActiveStudent[], yearLabel: string) {
     esc(s.guardianName),
     esc(s.parentOccupation),
     esc(s.guardianPhone),
+    esc(SIBLING_FOLLOWUP_LABELS[s.siblingFollowUpStatus || 'tidak_ada']),
+    esc(s.siblingName),
+    esc(s.siblingEducationLevel),
+    esc(s.siblingTargetYear),
+    esc(s.siblingNotes),
   ]);
   const csvContent =
     '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -174,6 +185,19 @@ export function SantriOverviewView({
     .slice(0, 8);
 
   const topOccupation = occupationStats[0];
+
+  const siblingProspects = students.filter(
+    (s) => s.siblingFollowUpStatus && s.siblingFollowUpStatus !== 'tidak_ada'
+  );
+  const siblingNeedFollowUp = siblingProspects.filter(
+    (s) => s.siblingFollowUpStatus === 'potensial_psb'
+  ).length;
+  const siblingFollowedUp = siblingProspects.filter(
+    (s) => s.siblingFollowUpStatus === 'sudah_difollow_up'
+  ).length;
+  const siblingRegistered = siblingProspects.filter(
+    (s) => s.siblingFollowUpStatus === 'sudah_daftar'
+  ).length;
 
   return (
     <div className="space-y-5">
@@ -629,6 +653,155 @@ export function SantriOverviewView({
           )}
         </div>
       </div>
+
+      {/* Data Saudara Kandung Santri (Prospek Follow Up PSB Tahun Ke Depan) */}
+      <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              DATA SAUDARA KANDUNG SANTRI (PROSPEK FOLLOW UP PSB TAHUN KE DEPAN)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Daftar adik / saudara kandung santri aktif untuk ditindaklanjuti panitia PSB periode berikutnya
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-2 text-xs font-mono tabular-nums bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5">
+              <span className="text-amber-800 font-bold">
+                Perlu Follow Up: {siblingNeedFollowUp}
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="text-sky-800 font-bold">
+                Sudah Follow Up: {siblingFollowedUp}
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="text-emerald-800 font-bold">
+                Sudah Daftar: {siblingRegistered}
+              </span>
+            </div>
+            {siblingProspects.length > 0 && (
+              <button
+                type="button"
+                onClick={() => exportSantriCsv(siblingProspects, activeYear)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Prospek</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigateTab('all')}
+              className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer"
+            >
+              Kelola di Data Santri →
+            </button>
+          </div>
+        </div>
+
+        {siblingProspects.length === 0 ? (
+          <div className="p-6 bg-slate-50 border border-slate-200 rounded-lg text-center space-y-1">
+            <div className="text-xs font-semibold text-slate-700">
+              Belum ada data saudara kandung yang dicatat untuk follow up PSB.
+            </div>
+            <p className="text-xs text-slate-500">
+              Isi bagian <span className="font-semibold">Data Saudara Kandung</span> saat menambah atau mengedit data santri agar otomatis masuk daftar prospek PSB di sini.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+            <table className="w-full text-left border-separate border-spacing-0 text-xs sm:text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-[11px] font-bold uppercase text-slate-700">
+                  <th className="sticky left-0 z-20 bg-slate-50 py-2.5 px-3 border-b border-r border-slate-200 min-w-[155px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
+                    SANTRI AKTIF
+                  </th>
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
+                    NAMA SAUDARA KANDUNG
+                  </th>
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
+                    KELAS / JENJANG SAAT INI
+                  </th>
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
+                    TARGET TA PSB
+                  </th>
+                  <th className="py-2.5 px-3 border-b border-r border-slate-200">
+                    WALI & NO. WA
+                  </th>
+                  <th className="py-2.5 px-3 border-b border-slate-200">
+                    STATUS & CATATAN FOLLOW UP
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {siblingProspects.map((s, idx) => {
+                  const isLast = idx === siblingProspects.length - 1;
+                  const b = isLast ? '' : 'border-b ';
+                  return (
+                    <tr key={s.id} className="hover:bg-slate-50/70 align-top">
+                      <td
+                        className={`sticky left-0 z-10 bg-white py-2.5 px-3 ${b}border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]`}
+                      >
+                        <div className="font-semibold text-slate-900">
+                          {s.fullName}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {s.unitLevel} · {s.className}
+                        </div>
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 font-semibold text-slate-900 ${b}border-r border-slate-200`}
+                      >
+                        {s.siblingName}
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 text-slate-700 ${b}border-r border-slate-200`}
+                      >
+                        {s.siblingEducationLevel || '-'}
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 font-mono font-semibold text-sky-800 ${b}border-r border-slate-200 whitespace-nowrap`}
+                      >
+                        {s.siblingTargetYear || '-'}
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 ${b}border-r border-slate-200`}
+                      >
+                        <div className="font-medium text-slate-800">
+                          {s.guardianName}
+                        </div>
+                        <div className="font-mono text-xs text-slate-500 mt-0.5 tabular-nums">
+                          {s.guardianPhone}
+                        </div>
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 ${isLast ? '' : 'border-b border-slate-200'} max-w-[260px]`}
+                      >
+                        <span
+                          className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
+                            s.siblingFollowUpStatus === 'potensial_psb'
+                              ? 'bg-amber-100 text-amber-900'
+                              : s.siblingFollowUpStatus === 'sudah_difollow_up'
+                                ? 'bg-sky-100 text-sky-900'
+                                : 'bg-emerald-100 text-emerald-900'
+                          }`}
+                        >
+                          {SIBLING_FOLLOWUP_LABELS[s.siblingFollowUpStatus]}
+                        </span>
+                        {s.siblingNotes && (
+                          <div className="text-xs text-slate-600 mt-1 leading-snug">
+                            {s.siblingNotes}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

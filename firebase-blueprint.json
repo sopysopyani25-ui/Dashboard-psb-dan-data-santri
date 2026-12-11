@@ -412,6 +412,15 @@
           "pattern": "^[0-9+\\-\\s()]+$"
         },
         "parentOccupation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "siblingFollowUpStatus": {
+          "type": "string",
+          "enum": ["tidak_ada", "potensial_psb", "sudah_difollow_up", "sudah_daftar"],
+          "description": "Status pendataan saudara kandung santri untuk prospek follow up PSB tahun berikutnya."
+        },
+        "siblingName": { "type": "string", "maxLength": 120 },
+        "siblingEducationLevel": { "type": "string", "maxLength": 80 },
+        "siblingTargetYear": { "type": "string", "maxLength": 20 },
+        "siblingNotes": { "type": "string", "maxLength": 300 },
         "createdBy": {
           "type": "string",
           "minLength": 1,
@@ -437,6 +446,11 @@
         "guardianName",
         "guardianPhone",
         "parentOccupation",
+        "siblingFollowUpStatus",
+        "siblingName",
+        "siblingEducationLevel",
+        "siblingTargetYear",
+        "siblingNotes",
         "createdBy",
         "createdByEmail",
         "createdAt",

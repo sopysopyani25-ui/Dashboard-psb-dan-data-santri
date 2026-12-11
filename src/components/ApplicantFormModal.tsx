@@ -189,6 +189,12 @@ export function ApplicantFormModal({
             : prev.promoName === 'Promo Internal Alumni SMP IT'
               ? 'Early Bird Gelombang 1'
               : prev.promoName,
+        status:
+          track === 'internal_sma' && prev.status === 'tes_seleksi'
+            ? 'mendaftar'
+            : prev.status,
+        selectionSchedule:
+          track === 'internal_sma' ? '' : prev.selectionSchedule,
       };
     });
   };
@@ -627,7 +633,11 @@ export function ApplicantFormModal({
                       'diterima',
                       'mengundurkan_diri',
                     ] as RegistrationStatus[]
-                  ).map((st) => (
+                  )
+                    .filter(
+                      (st) => !(form.track === 'internal_sma' && st === 'tes_seleksi')
+                    )
+                    .map((st) => (
                     <option key={st} value={st}>
                       {STATUS_LABELS[st]}
                     </option>
@@ -635,20 +645,22 @@ export function ApplicantFormModal({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Jadwal / Keterangan Tes Seleksi
-                </label>
-                <input
-                  type="text"
-                  value={form.selectionSchedule}
-                  onChange={(e) =>
-                    setForm({ ...form, selectionSchedule: e.target.value })
-                  }
-                  placeholder="Contoh: Sabtu, 19 Des 2026 · 08.00 WIB"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
-                />
-              </div>
+              {form.track !== 'internal_sma' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Jadwal / Keterangan Tes Seleksi
+                  </label>
+                  <input
+                    type="text"
+                    value={form.selectionSchedule}
+                    onChange={(e) =>
+                      setForm({ ...form, selectionSchedule: e.target.value })
+                    }
+                    placeholder="Contoh: Sabtu, 19 Des 2026 · 08.00 WIB"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                  />
+                </div>
+              )}
             </div>
 
             {needsReason && (

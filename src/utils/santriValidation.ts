@@ -52,12 +52,19 @@ export function validateActiveStudentInput(
   if (input.parentOccupation.trim().length < 2) {
     return 'Profesi / pekerjaan orang tua wajib diisi.';
   }
+  if (
+    input.siblingFollowUpStatus !== 'tidak_ada' &&
+    input.siblingName.trim().length < 2
+  ) {
+    return 'Nama saudara kandung minimal 2 karakter jika didata untuk follow up PSB.';
+  }
   return null;
 }
 
 export function sanitizeActiveStudentPayload(
   input: ActiveStudentFormInput
 ): ActiveStudentFormInput {
+  const hasSibling = input.siblingFollowUpStatus !== 'tidak_ada';
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     nis: sanitizeNis(input.nis),
@@ -73,5 +80,12 @@ export function sanitizeActiveStudentPayload(
     guardianName: clamp(input.guardianName, 120),
     guardianPhone: sanitizePhone(input.guardianPhone),
     parentOccupation: clamp(input.parentOccupation, 80),
+    siblingFollowUpStatus: input.siblingFollowUpStatus || 'tidak_ada',
+    siblingName: hasSibling ? clamp(input.siblingName, 120) : '',
+    siblingEducationLevel: hasSibling
+      ? clamp(input.siblingEducationLevel, 80)
+      : '',
+    siblingTargetYear: hasSibling ? clamp(input.siblingTargetYear, 20) : '',
+    siblingNotes: hasSibling ? clamp(input.siblingNotes, 300) : '',
   };
 }
