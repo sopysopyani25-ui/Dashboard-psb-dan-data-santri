@@ -1063,74 +1063,8 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* Leads Summary & Attention Table Split */}
+      {/* Attention Table (Ragu & Mengundurkan Diri) & Leads Summary Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-5">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Rekap Kategori Kontak Leads
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Prospek wali santri sebelum registrasi resmi
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('leads')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
-            >
-              <span>Buka Leads</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {leadCategories.map((cat) => {
-              const count = leadCounts[cat];
-              const pct =
-                leads.length > 0 ? Math.round((count / leads.length) * 100) : 0;
-              return (
-                <div
-                  key={cat}
-                  className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-800">
-                      {LEAD_CATEGORY_LABELS[cat]}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {cat === 'kontak_baru' &&
-                        'Calon wali pertama kali menghubungi panitia'}
-                      {cat === 'kontak_lama_bertanya' &&
-                        'Kontak periode lalu yang kembali menanyakan info'}
-                      {cat === 'wali_santri_mendaftar_kembali' &&
-                        'Wali santri/alumni existing mendaftarkan anak berikutnya'}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
-                      {count}
-                    </div>
-                    <div className="text-xs text-slate-500 font-mono tabular-nums">
-                      {pct}%
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenNewLead}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Input Kontak Lead Baru</span>
-          </button>
-        </div>
-
         {/* Attention Table: Ragu & Mengundurkan Diri */}
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
@@ -1199,6 +1133,73 @@ export function OverviewView({
               </table>
             </div>
           )}
+        </div>
+
+        {/* Rekap Kategori Kontak Leads */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Rekap Kategori Kontak Leads
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Prospek wali santri sebelum registrasi resmi
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('leads')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
+            >
+              <span>Buka Leads</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {leadCategories.map((cat) => {
+              const count = leadCounts[cat];
+              const pct =
+                leads.length > 0 ? Math.round((count / leads.length) * 100) : 0;
+              return (
+                <div
+                  key={cat}
+                  className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-800">
+                      {LEAD_CATEGORY_LABELS[cat]}
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {cat === 'kontak_baru' &&
+                        'Calon wali pertama kali menghubungi panitia'}
+                      {cat === 'kontak_lama_bertanya' &&
+                        'Kontak periode lalu yang kembali menanyakan info'}
+                      {cat === 'wali_santri_mendaftar_kembali' &&
+                        'Wali santri/alumni existing mendaftarkan anak berikutnya'}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+                      {count}
+                    </div>
+                    <div className="text-xs text-slate-500 font-mono tabular-nums">
+                      {pct}%
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenNewLead}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Input Kontak Lead Baru</span>
+          </button>
         </div>
       </div>
 
