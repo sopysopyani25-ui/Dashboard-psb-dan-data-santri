@@ -8,6 +8,7 @@ import {
   RegistrationStatus,
 } from '../types/psb';
 import {
+  normalizeLeadFollowUpStatus,
   sanitizeAcademicYear,
   sanitizeApplicantPayload,
   sanitizeLeadPayload,
@@ -25,8 +26,12 @@ type StoredApplicant = Omit<Applicant, 'createdAt' | 'updatedAt' | 'academicYear
   updatedAtMs: number;
 };
 
-type StoredLead = Omit<Lead, 'createdAt' | 'updatedAt' | 'academicYear'> & {
+type StoredLead = Omit<
+  Lead,
+  'createdAt' | 'updatedAt' | 'academicYear' | 'nextFollowUpDate'
+> & {
   academicYear?: string;
+  nextFollowUpDate?: string;
   createdAtMs: number;
   updatedAtMs: number;
 };
@@ -48,6 +53,8 @@ function toLead(raw: StoredLead): Lead {
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    followUpStatus: normalizeLeadFollowUpStatus(raw.followUpStatus),
+    nextFollowUpDate: raw.nextFollowUpDate || '',
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
   };
@@ -252,6 +259,7 @@ export function markLocalLeadConverted(
         ? {
             ...item,
             followUpStatus: 'dikonversi',
+            nextFollowUpDate: '',
             convertedApplicantId: applicantId.slice(0, 128),
             updatedAtMs: now,
           }
@@ -366,9 +374,9 @@ export function seedLocalSampleData(
       domicileAddress: 'Jl. Margonda Raya No. 42, Beji',
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
-      promoName: 'Promo Internal Alumni SMP IT',
-      promoBenefit: 'Bebas Biaya Formulir & Potongan Gedung 30%',
-      infoSource: 'Santri / Alumni SMP IT Internal',
+      promoName: 'Promo Mahrom Alumni',
+      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      infoSource: 'Santri Internal Kelas IX',
       parentName: 'H. Ahmad Fauzi',
       parentPhone: '0812-8890-1122',
       status: 'mendaftar',
@@ -396,9 +404,9 @@ export function seedLocalSampleData(
       domicileAddress: 'Perum Yasmin Sektor VI Blok C2',
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
-      promoName: 'Promo Internal Alumni SMP IT',
-      promoBenefit: 'Bebas Biaya Formulir & Potongan Gedung 30%',
-      infoSource: 'Santri / Alumni SMP IT Internal',
+      promoName: 'Promo Adik Kandung Santri',
+      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      infoSource: 'Santri Internal Kelas IX',
       parentName: 'Hj. Siti Rahmawati',
       parentPhone: '0813-4455-7788',
       status: 'ragu',
@@ -428,9 +436,9 @@ export function seedLocalSampleData(
       domicileAddress: 'Jl. Kebagusan Dalam No. 18, Pasar Minggu',
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
-      promoName: "Beasiswa Tahfidz Qur'an",
-      promoBenefit: 'Potongan SPP / Uang Pangkal s.d. 50%',
-      infoSource: 'Rekomendasi Guru / Ustadz',
+      promoName: 'Promo Hafalan 1 Juz atau Juara 123',
+      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      infoSource: 'Santri Internal Kelas IX',
       parentName: 'Budi Santoso, S.T.',
       parentPhone: '0811-2233-9900',
       status: 'diterima',
@@ -458,9 +466,9 @@ export function seedLocalSampleData(
       domicileAddress: 'Komplek Antapani Mas Blok D-11',
       originSchoolLevel: 'SD / MI',
       originSchoolName: 'SDIT Al-Falah Bandung',
-      promoName: 'Early Bird Gelombang 1',
-      promoBenefit: 'Potongan Uang Pangkal 25%',
-      infoSource: 'Instagram / TikTok Pesantren',
+      promoName: 'Promo September',
+      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      infoSource: 'Media Sosial (IG / TikTok / YouTube)',
       parentName: 'Rizky Ramadhan',
       parentPhone: '0856-7711-2200',
       status: 'mendaftar',
@@ -468,7 +476,7 @@ export function seedLocalSampleData(
       statusReason: '',
       selectionSchedule: 'Menunggu Verifikasi Berkas',
       followUpNotes:
-        'Baru melunasi biaya formulir Early Bird, perlu kirim panduan tes masuk.',
+        'Baru melunasi biaya formulir pendaftaran awal tahun, perlu kirim panduan tes masuk.',
       linkedLeadId: '',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
@@ -489,9 +497,9 @@ export function seedLocalSampleData(
       domicileAddress: 'Jl. Kemang Pratama 2 No. 9',
       originSchoolLevel: 'SMP / MTs (Eksternal)',
       originSchoolName: 'SMPN 2 Kota Bekasi',
-      promoName: 'Jalur Prestasi Akademik & Lomba',
-      promoBenefit: 'Potongan Biaya Masuk 20%',
-      infoSource: 'Website Resmi Pesantren',
+      promoName: 'Promo Putra Daerah dan Priangan Timur',
+      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      infoSource: 'Website Pesantren',
       parentName: 'Dr. Hendra Wijaya',
       parentPhone: '0817-9900-3344',
       status: 'mengundurkan_diri',
@@ -521,9 +529,9 @@ export function seedLocalSampleData(
       domicileAddress: 'BSD City Cluster The Zora Blok B5',
       originSchoolLevel: 'SD / MI',
       originSchoolName: 'MI Pembangunan UIN Jakarta',
-      promoName: 'Diskon Saudara Kandung',
-      promoBenefit: 'Potongan Uang Pangkal 15% (Anak ke-2+)',
-      infoSource: 'Wali Santri Terdata / Saudara',
+      promoName: 'Promo Adik Kandung Santri',
+      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      infoSource: 'Saudara / Kerabat',
       parentName: 'Ibu Ratna Dewi',
       parentPhone: '0812-3400-5678',
       status: 'tes_seleksi',
@@ -553,12 +561,13 @@ export function seedLocalSampleData(
       track: 'eksternal_smp',
       domicileCity: 'Kota Tangerang Selatan',
       originSchoolName: 'SDN Pondok Aren 03',
-      infoSource: 'Instagram / TikTok Pesantren',
-      promoInterest: 'Early Bird Gelombang 1',
+      infoSource: 'Media Sosial (IG / TikTok / YouTube)',
+      promoInterest: '',
       existingSantriRef: '',
       inquirySummary:
         'Menanyakan rincian uang pangkal, SPP bulanan asrama, dan kuota kamar putra SMP IT.',
-      followUpStatus: 'sedang_follow_up',
+      followUpStatus: 'sudah_diinfo',
+      nextFollowUpDate: new Date().toISOString().slice(0, 10),
       convertedApplicantId: '',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
@@ -577,12 +586,13 @@ export function seedLocalSampleData(
       track: 'eksternal_sma',
       domicileCity: 'Kota Cirebon',
       originSchoolName: 'MTsN 1 Kota Cirebon',
-      infoSource: 'WhatsApp Broadcast / Status',
-      promoInterest: "Beasiswa Tahfidz Qur'an",
+      infoSource: 'Roadshow / Kunjungan Sekolah',
+      promoInterest: '',
       existingSantriRef: '',
       inquirySummary:
-        'Pernah bertanya saat open house tahun lalu, kini menghubungi kembali untuk menanyakan syarat beasiswa tahfidz SMA.',
+        'Pernah bertanya saat kunjungan sekolah tahun lalu, kini menghubungi kembali untuk menanyakan syarat pendaftaran SMA.',
       followUpStatus: 'berminat',
+      nextFollowUpDate: '2026-12-20',
       convertedApplicantId: '',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
@@ -601,12 +611,13 @@ export function seedLocalSampleData(
       track: 'eksternal_smp',
       domicileCity: 'Kota Depok',
       originSchoolName: 'SDIT Nurul Fikri Depok',
-      infoSource: 'Wali Santri Terdata / Saudara',
-      promoInterest: 'Diskon Saudara Kandung',
+      infoSource: 'Saudara / Kerabat',
+      promoInterest: '',
       existingSantriRef: 'Wali dari M. Farhan Al-Faruq (Kelas 9A Putra)',
       inquirySummary:
-        'Wali santri existing mendaftarkan adik perempuannya masuk SMP IT dan meminta aktivasi diskon saudara kandung.',
-      followUpStatus: 'baru_masuk',
+        'Wali santri existing mendaftarkan adik perempuannya masuk SMP IT dan meminta info jadwal kunjungan.',
+      followUpStatus: 'sudah_diinfo',
+      nextFollowUpDate: '',
       convertedApplicantId: '',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',

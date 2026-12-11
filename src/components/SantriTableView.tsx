@@ -33,6 +33,7 @@ export function SantriTableView({
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
   const [gradeFilter, setGradeFilter] = useState<'ALL' | GradeLevel>('ALL');
   const [occupationFilter, setOccupationFilter] = useState<string>('ALL');
+  const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [siblingFilter, setSiblingFilter] = useState<
     'ALL' | 'HAS_SIBLING' | SiblingFollowUpStatus
   >('ALL');
@@ -56,6 +57,16 @@ export function SantriTableView({
     ).sort((a, b) => a.localeCompare(b));
   }, [baseList]);
 
+  const regionOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        baseList
+          .map((s) => s.originRegion.trim())
+          .filter((val) => val.length > 0)
+      )
+    ).sort((a, b) => a.localeCompare(b));
+  }, [baseList]);
+
   const filtered = useMemo(() => {
     return baseList.filter((s) => {
       if (mode === 'all' && unitFilter !== 'ALL' && s.unitLevel !== unitFilter) {
@@ -66,6 +77,12 @@ export function SantriTableView({
       if (
         occupationFilter !== 'ALL' &&
         s.parentOccupation !== occupationFilter
+      ) {
+        return false;
+      }
+      if (
+        regionFilter !== 'ALL' &&
+        s.originRegion.trim() !== regionFilter
       ) {
         return false;
       }
@@ -109,6 +126,7 @@ export function SantriTableView({
     genderFilter,
     gradeFilter,
     occupationFilter,
+    regionFilter,
     siblingFilter,
     search,
   ]);
@@ -233,6 +251,20 @@ export function SantriTableView({
         </select>
 
         <select
+          aria-label="Filter Asal Daerah"
+          value={regionFilter}
+          onChange={(e) => setRegionFilter(e.target.value)}
+          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-sky-700"
+        >
+          <option value="ALL">Semua Asal Daerah</option>
+          {regionOptions.map((reg) => (
+            <option key={reg} value={reg}>
+              {reg}
+            </option>
+          ))}
+        </select>
+
+        <select
           aria-label="Filter Saudara Kandung Follow Up PSB"
           value={siblingFilter}
           onChange={(e) =>
@@ -329,9 +361,19 @@ export function SantriTableView({
 
                     <td className="py-3.5 px-4 max-w-[250px]">
                       {item.siblingFollowUpStatus === 'tidak_ada' ? (
-                        <span className="text-xs text-slate-400">
-                          Belum ada data saudara
-                        </span>
+                        <div className="space-y-1">
+                          <div className="text-xs text-slate-400">
+                            Belum ada data saudara
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 hover:underline cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Tambah Saudara</span>
+                          </button>
+                        </div>
                       ) : (
                         <div className="space-y-1">
                           <span

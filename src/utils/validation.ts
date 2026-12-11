@@ -111,8 +111,24 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
   };
 }
 
+export function normalizeLeadFollowUpStatus(
+  status: string | undefined | null
+): LeadFormInput['followUpStatus'] {
+  if (
+    status === 'berminat' ||
+    status === 'dikonversi' ||
+    status === 'tidak_lanjut'
+  ) {
+    return status;
+  }
+  return 'sudah_diinfo';
+}
+
 export function validateLeadInput(input: LeadFormInput): string | null {
-  if (!/^\d{4}\/\d{4}$/.test((input.academicYear || '').trim())) {
+  if (
+    input.academicYear.trim() &&
+    !/^\d{4}\/\d{4}$/.test(input.academicYear.trim())
+  ) {
     return 'Format Tahun Ajaran harus YYYY/YYYY (contoh: 2026/2027).';
   }
   if (input.contactName.trim().length < 2) {
@@ -121,14 +137,26 @@ export function validateLeadInput(input: LeadFormInput): string | null {
   if (sanitizePhone(input.phone).length < 6) {
     return 'Nomor WhatsApp / telepon kontak minimal 6 digit.';
   }
-  if (input.childName.trim().length < 2) {
-    return 'Nama calon santri minimal 2 karakter.';
+  const normalizedStatus = normalizeLeadFollowUpStatus(input.followUpStatus);
+  const nextDate = (input.nextFollowUpDate || '').trim();
+  if (
+    normalizedStatus !== 'dikonversi' &&
+    normalizedStatus !== 'tidak_lanjut' &&
+    nextDate !== '' &&
+    !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)
+  ) {
+    return 'Format Jadwal Follow-up Berikutnya tidak valid.';
   }
   return null;
 }
 
 export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
   const targetLevel = deriveTargetLevel(input.track);
+  const normalizedStatus = normalizeLeadFollowUpStatus(input.followUpStatus);
+  const rawDate = (input.nextFollowUpDate || '').trim();
+  const isTerminal =
+    normalizedStatus === 'dikonversi' || normalizedStatus === 'tidak_lanjut';
+
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     contactName: clamp(input.contactName, 120),
@@ -147,7 +175,9 @@ export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
         ? clamp(input.existingSantriRef, 120)
         : '',
     inquirySummary: clamp(input.inquirySummary, 500),
-    followUpStatus: input.followUpStatus,
+    followUpStatus: normalizedStatus,
+    nextFollowUpDate:
+      !isTerminal && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '',
     convertedApplicantId: clamp(input.convertedApplicantId, 128),
   };
 }

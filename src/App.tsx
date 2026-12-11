@@ -551,8 +551,12 @@ function DashboardShell() {
       track: lead.track,
       domicileCity: lead.domicileCity,
       originSchoolName: lead.originSchoolName,
-      promoName: lead.promoInterest || 'Early Bird Gelombang 1',
-      infoSource: lead.infoSource || 'Instagram / TikTok Pesantren',
+      promoName: lead.promoInterest || 'Reguler / Tanpa Promo',
+      promoBenefit:
+        lead.promoInterest && lead.promoInterest !== 'Reguler / Tanpa Promo'
+          ? 'Potongan sesuai ketentuan Program Promo Awal Tahun'
+          : 'Biaya Pendidikan Standar',
+      infoSource: lead.infoSource || 'Media Sosial (IG / TikTok / YouTube)',
       parentName: lead.contactName,
       parentPhone: lead.phone,
       followUpNotes: lead.inquirySummary

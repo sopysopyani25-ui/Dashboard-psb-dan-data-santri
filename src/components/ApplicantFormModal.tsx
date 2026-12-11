@@ -92,21 +92,14 @@ function buildDefaultForm(
     originSchoolName:
       initial?.originSchoolName ||
       (track === 'internal_sma' ? 'SMP IT Pesantren (Internal)' : ''),
-    promoName:
-      initial?.promoName ||
-      (track === 'internal_sma'
-        ? 'Promo Internal Alumni SMP IT'
-        : 'Early Bird Gelombang 1'),
+    promoName: initial?.promoName || 'Reguler / Tanpa Promo',
     promoBenefit:
-      initial?.promoBenefit ||
-      (track === 'internal_sma'
-        ? 'Bebas Biaya Formulir & Potongan Gedung 30%'
-        : 'Potongan Uang Pangkal 25%'),
+      initial?.promoBenefit || 'Biaya Pendidikan Standar',
     infoSource:
       initial?.infoSource ||
       (track === 'internal_sma'
-        ? 'Santri / Alumni SMP IT Internal'
-        : 'Instagram / TikTok Pesantren'),
+        ? 'Santri Internal Kelas IX'
+        : 'Media Sosial (IG / TikTok / YouTube)'),
     parentName: initial?.parentName || '',
     parentPhone: initial?.parentPhone || '',
     status: initial?.status || 'mendaftar',
@@ -183,12 +176,12 @@ export function ApplicantFormModal({
             : prev.originSchoolName.includes('(Internal)')
               ? ''
               : prev.originSchoolName,
-        promoName:
+        infoSource:
           track === 'internal_sma'
-            ? 'Promo Internal Alumni SMP IT'
-            : prev.promoName === 'Promo Internal Alumni SMP IT'
-              ? 'Early Bird Gelombang 1'
-              : prev.promoName,
+            ? 'Santri Internal Kelas IX'
+            : prev.infoSource === 'Santri Internal Kelas IX'
+              ? 'Media Sosial (IG / TikTok / YouTube)'
+              : prev.infoSource,
         status:
           track === 'internal_sma' && prev.status === 'tes_seleksi'
             ? 'mendaftar'
@@ -514,11 +507,11 @@ export function ApplicantFormModal({
             </div>
           </div>
 
-          {/* Section 4: Promo & Sumber Informasi Pesantren */}
+          {/* Section 4: Program Promo Awal Tahun & Sumber Informasi Pesantren */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-2 border-t border-slate-100">
             <div className="sm:col-span-4">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Kode / Program Promo Mendaftar *
+                Program Promo Awal Tahun *
               </label>
               <select
                 value={
@@ -540,7 +533,7 @@ export function ApplicantFormModal({
                     {p.name}
                   </option>
                 ))}
-                <option value="CUSTOM">Kode Promo Khusus Lainnya...</option>
+                <option value="CUSTOM">Tulis Promo Khusus Lain...</option>
               </select>
               {!PROMO_OPTIONS.some((p) => p.name === form.promoName) && (
                 <input
@@ -563,7 +556,7 @@ export function ApplicantFormModal({
                 onChange={(e) =>
                   setForm({ ...form, promoBenefit: e.target.value })
                 }
-                placeholder="Contoh: Potongan 25% uang pangkal"
+                placeholder="Contoh: Potongan sesuai Program Promo Awal Tahun"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
               />
             </div>
@@ -592,7 +585,7 @@ export function ApplicantFormModal({
                     {src}
                   </option>
                 ))}
-                <option value="LAINNYA">Sumber Lainnya...</option>
+                <option value="LAINNYA">Tulis Sumber Informasi Lain...</option>
               </select>
               {!INFO_SOURCE_OPTIONS.includes(form.infoSource) && (
                 <input

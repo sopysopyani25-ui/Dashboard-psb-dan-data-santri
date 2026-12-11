@@ -10,10 +10,13 @@ import {
   LeadCategory,
   LeadFollowUpStatus,
   LeadFormInput,
-  PROMO_OPTIONS,
   RegistrationTrack,
 } from '../types/psb';
-import { deriveTargetLevel, validateLeadInput } from '../utils/validation';
+import {
+  deriveTargetLevel,
+  normalizeLeadFollowUpStatus,
+  validateLeadInput,
+} from '../utils/validation';
 
 interface LeadFormModalProps {
   open: boolean;
@@ -43,10 +46,15 @@ function buildDefaultLead(
       domicileCity: editing.domicileCity,
       originSchoolName: editing.originSchoolName,
       infoSource: editing.infoSource,
-      promoInterest: editing.promoInterest,
+      promoInterest: editing.promoInterest || '',
       existingSantriRef: editing.existingSantriRef,
       inquirySummary: editing.inquirySummary,
-      followUpStatus: editing.followUpStatus,
+      followUpStatus: normalizeLeadFollowUpStatus(editing.followUpStatus),
+      nextFollowUpDate:
+        editing.followUpStatus !== 'dikonversi' &&
+        editing.followUpStatus !== 'tidak_lanjut'
+          ? editing.nextFollowUpDate || ''
+          : '',
       convertedApplicantId: editing.convertedApplicantId,
     };
   }
@@ -61,11 +69,12 @@ function buildDefaultLead(
     track: 'eksternal_smp',
     domicileCity: '',
     originSchoolName: '',
-    infoSource: 'Instagram / TikTok Pesantren',
-    promoInterest: 'Early Bird Gelombang 1',
+    infoSource: 'Media Sosial (IG / TikTok / YouTube)',
+    promoInterest: '',
     existingSantriRef: '',
     inquirySummary: '',
-    followUpStatus: 'baru_masuk',
+    followUpStatus: 'sudah_diinfo',
+    nextFollowUpDate: '',
     convertedApplicantId: '',
   };
 }
@@ -120,6 +129,10 @@ export function LeadFormModal({
       setSaving(false);
     }
   };
+
+  const isTerminalFollowUpStatus =
+    form.followUpStatus === 'dikonversi' ||
+    form.followUpStatus === 'tidak_lanjut';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
@@ -201,7 +214,7 @@ export function LeadFormModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Tahun Ajaran (TA) *
+                Tahun Ajaran (TA)
               </label>
               <select
                 value={form.academicYear}
@@ -250,7 +263,7 @@ export function LeadFormModal({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nama Calon Santri / Anak *
+                Nama Calon Santri / Anak
               </label>
               <input
                 type="text"
@@ -258,9 +271,8 @@ export function LeadFormModal({
                 onChange={(e) =>
                   setForm({ ...form, childName: e.target.value })
                 }
-                placeholder="Nama calon santri"
+                placeholder="Nama calon santri (opsional jika baru bertanya)"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
-                required
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -326,33 +338,23 @@ export function LeadFormModal({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Promo yang Diminati
-              </label>
-              <select
-                value={form.promoInterest}
-                onChange={(e) =>
-                  setForm({ ...form, promoInterest: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
-              >
-                {PROMO_OPTIONS.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Sumber Informasi Pesantren
               </label>
               <select
-                value={form.infoSource}
-                onChange={(e) =>
-                  setForm({ ...form, infoSource: e.target.value })
+                value={
+                  INFO_SOURCE_OPTIONS.includes(form.infoSource)
+                    ? form.infoSource
+                    : 'LAINNYA'
                 }
+                onChange={(e) => {
+                  if (e.target.value === 'LAINNYA') {
+                    setForm({ ...form, infoSource: '' });
+                  } else {
+                    setForm({ ...form, infoSource: e.target.value });
+                  }
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
               >
                 {INFO_SOURCE_OPTIONS.map((s) => (
@@ -360,46 +362,87 @@ export function LeadFormModal({
                     {s}
                   </option>
                 ))}
+                <option value="LAINNYA">Tulis Sumber Informasi Lain...</option>
               </select>
+              {!INFO_SOURCE_OPTIONS.includes(form.infoSource) && (
+                <input
+                  type="text"
+                  value={form.infoSource}
+                  onChange={(e) =>
+                    setForm({ ...form, infoSource: e.target.value })
+                  }
+                  placeholder="Tulis sumber informasi"
+                  className="mt-2 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                />
+              )}
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-            <div className="sm:col-span-4">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Status Tindak Lanjut
-              </label>
-              <select
-                value={form.followUpStatus}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    followUpStatus: e.target.value as LeadFollowUpStatus,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
-              >
-                {(
-                  [
-                    'baru_masuk',
-                    'sedang_follow_up',
-                    'berminat',
-                    'dikonversi',
-                    'tidak_lanjut',
-                  ] as LeadFollowUpStatus[]
-                ).map((st) => (
-                  <option key={st} value={st}>
-                    {LEAD_FOLLOWUP_LABELS[st]}
-                  </option>
-                ))}
-              </select>
+            <div className="sm:col-span-5 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Status Tindak Lanjut
+                </label>
+                <select
+                  value={form.followUpStatus}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as LeadFollowUpStatus;
+                    const nextIsTerminal =
+                      nextStatus === 'dikonversi' ||
+                      nextStatus === 'tidak_lanjut';
+                    setForm({
+                      ...form,
+                      followUpStatus: nextStatus,
+                      nextFollowUpDate: nextIsTerminal
+                        ? ''
+                        : form.nextFollowUpDate,
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                >
+                  {(
+                    [
+                      'sudah_diinfo',
+                      'berminat',
+                      'dikonversi',
+                      'tidak_lanjut',
+                    ] as LeadFollowUpStatus[]
+                  ).map((st) => (
+                    <option key={st} value={st}>
+                      {LEAD_FOLLOWUP_LABELS[st]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Jadwal Follow-up Berikutnya (Opsional)
+                </label>
+                <input
+                  type="date"
+                  disabled={isTerminalFollowUpStatus}
+                  value={isTerminalFollowUpStatus ? '' : form.nextFollowUpDate}
+                  onChange={(e) =>
+                    setForm({ ...form, nextFollowUpDate: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                />
+                {isTerminalFollowUpStatus && (
+                  <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                    Otomatis nonaktif untuk status Sudah Jadi Pendaftar / Tidak Lanjut.
+                  </p>
+                )}
+              </div>
             </div>
-            <div className="sm:col-span-8">
+
+            <div className="sm:col-span-7">
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Ringkasan Pertanyaan / Kebutuhan Wali
               </label>
               <textarea
-                rows={2}
+                rows={4}
                 value={form.inquirySummary}
                 onChange={(e) =>
                   setForm({ ...form, inquirySummary: e.target.value })

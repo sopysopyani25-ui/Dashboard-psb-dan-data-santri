@@ -53,7 +53,7 @@ export function AnalyticsView({ applicants, leads }: AnalyticsViewProps) {
       'Provinsi Domisili',
       'Jenjang Asal Sekolah',
       'Nama Sekolah Asal',
-      'Promo Mendaftar',
+      'Program Promo Awal Tahun',
       'Sumber Info Pesantren',
       'Nama Wali',
       'No WA Wali',
@@ -175,8 +175,8 @@ export function AnalyticsView({ applicants, leads }: AnalyticsViewProps) {
           applicants.length
         )}
         {renderRankingCard(
-          'Efektivitas Promo Mendaftar',
-          'Program promo / beasiswa yang paling banyak digunakan',
+          'Efektivitas Program Promo Awal Tahun',
+          'Program promo awal tahun yang paling banyak digunakan',
           promoBreakdown,
           applicants.length
         )}

@@ -51,16 +51,15 @@ export function LeadCategoryText({ category }: { category: LeadCategory }) {
 
 export function LeadFollowUpText({ status }: { status: LeadFollowUpStatus }) {
   const colorMap: Record<LeadFollowUpStatus, string> = {
-    baru_masuk: 'text-slate-700',
-    sedang_follow_up: 'text-blue-700',
+    sudah_diinfo: 'text-blue-700',
     berminat: 'text-teal-700',
     dikonversi: 'text-emerald-700',
     tidak_lanjut: 'text-red-700',
   };
 
   return (
-    <span className={`text-xs font-medium whitespace-nowrap ${colorMap[status]}`}>
-      {LEAD_FOLLOWUP_LABELS[status]}
+    <span className={`text-xs font-medium whitespace-nowrap ${colorMap[status] || 'text-slate-700'}`}>
+      {LEAD_FOLLOWUP_LABELS[status] || status}
     </span>
   );
 }

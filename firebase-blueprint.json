@@ -218,9 +218,8 @@
         },
         "childName": {
           "type": "string",
-          "minLength": 2,
           "maxLength": 120,
-          "description": "Nama anak atau calon santri."
+          "description": "Nama anak atau calon santri (opsional jika wali baru bertanya)."
         },
         "childGender": {
           "type": "string",
@@ -269,8 +268,13 @@
         },
         "followUpStatus": {
           "type": "string",
-          "enum": ["baru_masuk", "sedang_follow_up", "berminat", "dikonversi", "tidak_lanjut"],
+          "enum": ["baru_masuk", "sedang_follow_up", "sudah_diinfo", "berminat", "dikonversi", "tidak_lanjut"],
           "description": "Status tindak lanjut kontak lead."
+        },
+        "nextFollowUpDate": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Jadwal follow-up berikutnya (YYYY-MM-DD) opsional."
         },
         "convertedApplicantId": {
           "type": "string",

@@ -25,8 +25,7 @@ export type LeadCategory =
   | 'wali_santri_mendaftar_kembali';
 
 export type LeadFollowUpStatus =
-  | 'baru_masuk'
-  | 'sedang_follow_up'
+  | 'sudah_diinfo'
   | 'berminat'
   | 'dikonversi'
   | 'tidak_lanjut';
@@ -105,6 +104,7 @@ export interface Lead {
   existingSantriRef: string;
   inquirySummary: string;
   followUpStatus: LeadFollowUpStatus;
+  nextFollowUpDate: string;
   convertedApplicantId: string;
   createdBy: string;
   createdByEmail: string;
@@ -128,6 +128,7 @@ export interface LeadFormInput {
   existingSantriRef: string;
   inquirySummary: string;
   followUpStatus: LeadFollowUpStatus;
+  nextFollowUpDate: string;
   convertedApplicantId: string;
 }
 
@@ -164,31 +165,72 @@ export const LEAD_CATEGORY_LABELS: Record<LeadCategory, string> = {
 };
 
 export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
-  baru_masuk: 'Baru Masuk',
-  sedang_follow_up: 'Sedang Follow-up',
-  berminat: 'Berminat Daftar',
+  sudah_diinfo: 'Sudah Di-info / Tanya-tanya',
+  berminat: 'Berminat Mendaftar',
   dikonversi: 'Sudah Jadi Pendaftar',
   tidak_lanjut: 'Tidak Lanjut',
 };
 
 export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
-  { name: 'Early Bird Gelombang 1', benefit: 'Potongan Uang Pangkal 25%' },
-  { name: 'Promo Internal Alumni SMP IT', benefit: 'Bebas Biaya Formulir & Potongan Gedung 30%' },
-  { name: 'Beasiswa Tahfidz Qur\'an', benefit: 'Potongan SPP / Uang Pangkal s.d. 50%' },
-  { name: 'Diskon Saudara Kandung', benefit: 'Potongan Uang Pangkal 15% (Anak ke-2+)' },
-  { name: 'Jalur Prestasi Akademik & Lomba', benefit: 'Potongan Biaya Masuk 20%' },
-  { name: 'Reguler / Tanpa Promo', benefit: 'Biaya Pendidikan Standar' },
+  {
+    name: 'Promo Keluarga Dekat Karyawan',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Keluarga Jauh Karyawan',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Anak Karyawan',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Adik Kandung Santri',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Mahrom Alumni',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo September',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Oktober',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo November',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Putra Daerah dan Priangan Timur',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Anak Guru',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Promo Hafalan 1 Juz atau Juara 123',
+    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  },
+  {
+    name: 'Reguler / Tanpa Promo',
+    benefit: 'Biaya Pendidikan Standar',
+  },
 ];
 
 export const INFO_SOURCE_OPTIONS: string[] = [
-  'Santri / Alumni SMP IT Internal',
-  'Wali Santri Terdata / Saudara',
-  'Instagram / TikTok Pesantren',
-  'WhatsApp Broadcast / Status',
-  'Website Resmi Pesantren',
-  'Kunjungan Sekolah / Edufair',
-  'Rekomendasi Guru / Ustadz',
-  'Brosur / Spanduk Wilayah',
+  'Santri Internal Kelas IX',
+  'Website Pesantren',
+  'Media Sosial (IG / TikTok / YouTube)',
+  'Saudara / Kerabat',
+  'Roadshow / Kunjungan Sekolah',
+  'Survey Langsung',
+  'Rekan Kerja / Teman',
+  'Brosur / Spanduk',
 ];
 
 export const DOUBT_REASON_CATEGORIES: string[] = [
