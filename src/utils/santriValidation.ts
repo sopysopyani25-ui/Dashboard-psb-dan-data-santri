@@ -1,4 +1,9 @@
-import { ActiveStudentFormInput, GradeLevel, SMP_GRADES } from '../types/santri';
+import {
+  ActiveStudentFormInput,
+  AlumniFormInput,
+  GradeLevel,
+  SMP_GRADES,
+} from '../types/santri';
 import { TargetLevel } from '../types/psb';
 import { sanitizeAcademicYear, sanitizePhone } from './validation';
 
@@ -87,5 +92,52 @@ export function sanitizeActiveStudentPayload(
       : '',
     siblingTargetYear: hasSibling ? clamp(input.siblingTargetYear, 20) : '',
     siblingNotes: hasSibling ? clamp(input.siblingNotes, 300) : '',
+    sourceApplicantId: clamp(input.sourceApplicantId || '', 128),
+  };
+}
+
+export function validateAlumniInput(input: AlumniFormInput): string | null {
+  if (input.graduationYear.trim().length < 4) {
+    return 'Tahun kelulusan wajib diisi (contoh: 2027).';
+  }
+  if (!/^\d{4}\/\d{4}$/.test((input.lastAcademicYear || '').trim())) {
+    return 'Format Tahun Ajaran terakhir harus YYYY/YYYY (contoh: 2026/2027).';
+  }
+  if (sanitizeNis(input.nis).length < 3) {
+    return 'NIS alumni minimal 3 karakter.';
+  }
+  if (input.fullName.trim().length < 2) {
+    return 'Nama lengkap alumni minimal 2 karakter.';
+  }
+  if (input.lastClassName.trim().length < 1) {
+    return 'Kelas terakhir wajib diisi (contoh: 12 IPA Akhwat).';
+  }
+  if (input.originRegion.trim().length < 2) {
+    return 'Daerah asal wajib diisi.';
+  }
+  if (input.guardianName.trim().length < 2) {
+    return 'Nama wali wajib diisi.';
+  }
+  if (sanitizePhone(input.guardianPhone).length < 6) {
+    return 'Nomor WhatsApp wali minimal 6 digit.';
+  }
+  return null;
+}
+
+export function sanitizeAlumniPayload(input: AlumniFormInput): AlumniFormInput {
+  return {
+    graduationYear: clamp(input.graduationYear, 9) || '2027',
+    lastAcademicYear: sanitizeAcademicYear(input.lastAcademicYear),
+    nis: sanitizeNis(input.nis),
+    fullName: clamp(input.fullName, 120),
+    gender: input.gender,
+    unitLevel: input.unitLevel,
+    lastClassName: clamp(input.lastClassName, 40),
+    originRegion: clamp(input.originRegion, 80),
+    guardianName: clamp(input.guardianName, 120),
+    guardianPhone: sanitizePhone(input.guardianPhone),
+    nextDestination: clamp(input.nextDestination || '', 150),
+    notes: clamp(input.notes || '', 300),
+    sourceStudentId: clamp(input.sourceStudentId || '', 128),
   };
 }

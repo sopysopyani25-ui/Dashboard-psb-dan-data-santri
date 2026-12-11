@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarRange, Menu, Plus, UserPlus } from 'lucide-react';
+import { CalendarRange, Menu, Plus, RefreshCw, UserPlus } from 'lucide-react';
 import { AcademicYearModal } from './components/AcademicYearModal';
+import { AlumniFormModal } from './components/AlumniFormModal';
+import { AlumniView } from './components/AlumniView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ApplicantFormModal } from './components/ApplicantFormModal';
 import { ApplicantsTableView } from './components/ApplicantsTableView';
 import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GradePromotionModal } from './components/GradePromotionModal';
 import { LeadFormModal } from './components/LeadFormModal';
 import { LeadsView } from './components/LeadsView';
 import { OverviewView } from './components/OverviewView';
@@ -19,8 +22,10 @@ import { StatusReasonModal } from './components/StatusReasonModal';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
   AcademicYearConfig,
+  getPairedSantriYear,
   loadAcademicYearConfig,
   saveAcademicYearConfig,
+  shiftAcademicYear,
   sortAcademicYears,
 } from './services/academicYearService';
 import {
@@ -59,27 +64,28 @@ import {
   importLocalBackupJson,
   loadLocalData,
   markLocalLeadConverted,
-  seedLocalSampleData,
   updateLocalApplicant,
   updateLocalApplicantStatus,
   updateLocalLead,
 } from './services/localPsbService';
 import {
   createLocalActiveStudent,
+  createLocalAlumni,
   deleteLocalActiveStudent,
+  deleteLocalAlumni,
   ensureInitialSantriSeed,
+  executeLocalPromotionAndImport,
   loadLocalActiveStudents,
-  seedLocalSantriSample,
+  loadLocalAlumni,
   updateLocalActiveStudent,
+  updateLocalAlumni,
 } from './services/localSantriService';
 import {
-  checkWorkspaceSeeded,
   createApplicant,
   createLead,
   deleteApplicant,
   deleteLead,
   markLeadConverted,
-  seedSamplePsbData,
   subscribeApplicants,
   subscribeLeads,
   updateApplicant,
@@ -88,9 +94,14 @@ import {
 } from './services/psbService';
 import {
   createActiveStudent,
+  createAlumni,
   deleteActiveStudent,
+  deleteAlumni,
+  executeCloudPromotionAndImport,
   subscribeActiveStudents,
+  subscribeAlumni,
   updateActiveStudent,
+  updateAlumni,
 } from './services/santriService';
 import {
   ActiveView,
@@ -107,8 +118,11 @@ import {
 import {
   ActiveStudent,
   ActiveStudentFormInput,
+  Alumni,
+  AlumniFormInput,
   SantriActiveTab,
 } from './types/santri';
+import { PromotionPlan } from './utils/promotionPlanner';
 
 type PortalMode = 'hub' | 'psb' | 'santri';
 
@@ -126,6 +140,7 @@ const SANTRI_VIEW_TITLES: Record<SantriActiveTab, string> = {
   smp: 'Data Santri Aktif SMP IT (Kelas 7–9)',
   sma: 'Data Santri Aktif SMA IT (Kelas 10–12)',
   all: 'Seluruh Data Santri SMP IT & SMA IT',
+  alumni: 'Data Alumni SMP IT & SMA IT Ummul Quro',
 };
 
 function readPortalFromUrl(): PortalMode {
@@ -168,11 +183,10 @@ function DashboardShell() {
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [students, setStudents] = useState<ActiveStudent[]>([]);
+  const [alumni, setAlumni] = useState<Alumni[]>([]);
+  const [santriYearOverride, setSantriYearOverride] = useState<string>('AUTO');
   const [loadingData, setLoadingData] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
-
-  const [canSeedCloud, setCanSeedCloud] = useState(false);
-  const [seeding, setSeeding] = useState(false);
 
   // Applicant Modal State
   const [applicantModalOpen, setApplicantModalOpen] = useState(false);
@@ -197,11 +211,17 @@ function DashboardShell() {
   const [editingStudent, setEditingStudent] = useState<ActiveStudent | null>(null);
   const [defaultStudentUnit, setDefaultStudentUnit] = useState<TargetLevel>('SMP IT');
 
+  // Alumni & Grade Promotion Modal State
+  const [alumniModalOpen, setAlumniModalOpen] = useState(false);
+  const [editingAlumni, setEditingAlumni] = useState<Alumni | null>(null);
+  const [promotionModalOpen, setPromotionModalOpen] = useState(false);
+
   // Delete Modal State
   const [deleteTarget, setDeleteTarget] = useState<
     | { type: 'applicant'; item: Applicant }
     | { type: 'lead'; item: Lead }
     | { type: 'student'; item: ActiveStudent }
+    | { type: 'alumni'; item: Alumni }
     | null
   >(null);
 
@@ -237,6 +257,7 @@ function DashboardShell() {
     setApplicants(local.applicants);
     setLeads(local.leads);
     setStudents(loadLocalActiveStudents());
+    setAlumni(loadLocalAlumni());
   };
 
   useEffect(() => {
@@ -316,6 +337,17 @@ function DashboardShell() {
       handleSubscriptionError
     );
 
+    const unsubAlumni = subscribeAlumni(
+      uid,
+      hasTeamAccess,
+      (rows) => {
+        setAlumni(rows);
+      },
+      () => {
+        // Non-fatal if alumni rules or initial index are still syncing
+      }
+    );
+
     const unsubSettings = subscribeCloudWorkspaceSettings((remoteTa) => {
       setTaConfig(remoteTa);
       setQuotaVersion((v) => v + 1);
@@ -351,14 +383,11 @@ function DashboardShell() {
           setOwnRequestPending(pending);
         });
 
-    checkWorkspaceSeeded(uid).then((alreadySeeded) => {
-      setCanSeedCloud(!alreadySeeded);
-    });
-
     return () => {
       unsubApplicants();
       unsubLeads();
       unsubStudents();
+      unsubAlumni();
       unsubSettings();
       unsubAdmins();
       unsubAdminEmails();
@@ -368,17 +397,29 @@ function DashboardShell() {
     };
   }, [authReady, isCloudMode, uid, isAdmin, hasTeamAccess]);
 
-  // Combine configured years with any years found in records
+  // Combine configured years with any years found in records & paired Santri TA (-1)
   const availableYears = useMemo(() => {
     const dataYears = [
       ...applicants.map((a) => a.academicYear),
       ...leads.map((l) => l.academicYear),
       ...students.map((s) => s.academicYear),
+      ...(taConfig.activeYear !== 'ALL'
+        ? [shiftAcademicYear(taConfig.activeYear, -1)]
+        : []),
     ];
     return sortAcademicYears([...taConfig.years, ...dataYears]);
-  }, [taConfig.years, applicants, leads, students]);
+  }, [taConfig.years, taConfig.activeYear, applicants, leads, students]);
 
-  // Filter PSB and Active Students by selected TA
+  // PSB runs +1 year ahead of Santri Aktif (e.g. PSB 2027/2028 ↔ Santri Aktif 2026/2027)
+  const pairedSantriYear = useMemo(
+    () => getPairedSantriYear(taConfig.activeYear, students),
+    [taConfig.activeYear, students]
+  );
+
+  const santriEffectiveYear =
+    santriYearOverride === 'AUTO' ? pairedSantriYear : santriYearOverride;
+
+  // Filter PSB and Active Students by selected TA (PSB) and paired TA (Santri Aktif)
   const scopedApplicants = useMemo(() => {
     if (taConfig.activeYear === 'ALL') return applicants;
     return applicants.filter((a) => a.academicYear === taConfig.activeYear);
@@ -390,18 +431,26 @@ function DashboardShell() {
   }, [leads, taConfig.activeYear]);
 
   const scopedStudents = useMemo(() => {
-    if (taConfig.activeYear === 'ALL') return students;
-    return students.filter((s) => s.academicYear === taConfig.activeYear);
-  }, [students, taConfig.activeYear]);
+    if (santriEffectiveYear === 'ALL') return students;
+    return students.filter((s) => s.academicYear === santriEffectiveYear);
+  }, [students, santriEffectiveYear]);
 
   const defaultFormYear =
     taConfig.activeYear === 'ALL'
       ? availableYears[availableYears.length - 1] || DEFAULT_ACADEMIC_YEAR
       : taConfig.activeYear;
 
+  const defaultSantriFormYear =
+    santriEffectiveYear === 'ALL'
+      ? pairedSantriYear === 'ALL'
+        ? DEFAULT_ACADEMIC_YEAR
+        : pairedSantriYear
+      : santriEffectiveYear;
+
   const handleUpdateTaConfig = (next: AcademicYearConfig) => {
     const saved = saveAcademicYearConfig(next);
     setTaConfig(saved);
+    setSantriYearOverride('AUTO');
     if (isCloudMode && hasTeamAccess) {
       saveCloudWorkspaceSettings(saved).catch(() => {});
     }
@@ -602,100 +651,81 @@ function DashboardShell() {
     refreshLocalState();
   };
 
-  // Seed Sample Data
-  const handleSeedPsbSample = async () => {
-    setSeeding(true);
-    try {
-      if (isCloudMode && user) {
-        const seeded = await seedSamplePsbData(
-          user.uid,
-          user.email || 'panitia@pesantren.id',
-          defaultFormYear
-        );
-        if (seeded) {
-          setCanSeedCloud(false);
-        }
-      } else {
-        seedLocalSampleData(defaultFormYear);
-        refreshLocalState();
-      }
-    } catch (err) {
-      setDataError(
-        err instanceof Error ? err.message : 'Gagal memuat data contoh.'
-      );
-    } finally {
-      setSeeding(false);
-    }
+  // Alumni & Promotion Handlers
+  const handleOpenNewAlumni = () => {
+    setEditingAlumni(null);
+    setAlumniModalOpen(true);
   };
 
-  const handleSeedSantriSample = async () => {
-    setSeeding(true);
-    try {
-      if (isCloudMode && user) {
-        const samples: ActiveStudentFormInput[] = [
-          {
-            academicYear: defaultFormYear,
-            nis: 'UQ-SMP-2601',
-            fullName: 'Muhammad Rayyan Al-Fatih',
-            gender: 'Putra',
-            unitLevel: 'SMP IT',
-            gradeLevel: 'Kelas 7',
-            className: '7A Ikhwan',
-            dormitoryRoom: 'Asrama Abu Bakar · Kmr 02',
-            originRegion: 'Kota Tasikmalaya',
-            originSchool: 'SDIT Ummul Quro Tasikmalaya',
-            originSchoolAddress:
-              'Jl. Paseh No. 45, Kec. Cihideung, Kota Tasikmalaya',
-            guardianName: 'Ust. Dadan Ramdani',
-            guardianPhone: '0813-2244-5501',
-            parentOccupation: 'Guru / Dosen / Tenaga Pendidik',
-            siblingFollowUpStatus: 'potensial_psb',
-            siblingName: 'Zaydan Al-Fatih',
-            siblingEducationLevel: 'SD / MI Kelas 6',
-            siblingTargetYear: '2027/2028',
-            siblingNotes:
-              'Adik kelas 6 SDIT, wali berencana mendaftarkan ke SMP IT tahun depan.',
-          },
-          {
-            academicYear: defaultFormYear,
-            nis: 'UQ-SMA-2601',
-            fullName: 'Hasan Al-Banna Putra',
-            gender: 'Putra',
-            unitLevel: 'SMA IT',
-            gradeLevel: 'Kelas 10',
-            className: '10 IPA Ikhwan',
-            dormitoryRoom: 'Asrama Ali bin Abi Thalib · Kmr 01',
-            originRegion: 'Kota Bandung',
-            originSchool: 'SMP IT Ummul Quro Tasikmalaya',
-            originSchoolAddress: 'Jl. Cieunteung Gede No. 12, Kota Tasikmalaya',
-            guardianName: 'Drs. Wahyu Pratama',
-            guardianPhone: '0812-9911-2233',
-            parentOccupation: 'Dokter / Tenaga Kesehatan',
-            siblingFollowUpStatus: 'sudah_daftar',
-            siblingName: 'Safira Azzahra Putri',
-            siblingEducationLevel: 'SD / MI Kelas 6',
-            siblingTargetYear: '2026/2027',
-            siblingNotes: 'Sudah mengisi formulir PSB SMP IT.',
-          },
-        ];
-        for (const item of samples) {
-          await createActiveStudent(
-            item,
+  const handleOpenEditAlumni = (item: Alumni) => {
+    setEditingAlumni(item);
+    setAlumniModalOpen(true);
+  };
+
+  const handleSaveAlumni = async (data: AlumniFormInput) => {
+    if (isCloudMode && user) {
+      if (editingAlumni) {
+        await updateAlumni(editingAlumni.id, data);
+      } else {
+        await createAlumni(
+          data,
+          user.uid,
+          user.email || 'tu@ummulquro.sch.id'
+        );
+      }
+      return;
+    }
+
+    if (editingAlumni) {
+      updateLocalAlumni(editingAlumni.id, data);
+    } else {
+      createLocalAlumni(data, taConfig.teamName);
+    }
+    refreshLocalState();
+  };
+
+  const handleExecutePromotion = async (
+    plan: PromotionPlan,
+    meta: {
+      targetSantriYear: string;
+      advancePsbYearTo: string | null;
+    }
+  ) => {
+    const res =
+      isCloudMode && user
+        ? await executeCloudPromotionAndImport(
+            plan,
             user.uid,
             user.email || 'tu@ummulquro.sch.id'
-          );
-        }
-      } else {
-        seedLocalSantriSample(defaultFormYear);
-        refreshLocalState();
-      }
-    } catch (err) {
-      setDataError(
-        err instanceof Error ? err.message : 'Gagal memuat data contoh santri.'
-      );
-    } finally {
-      setSeeding(false);
+          )
+        : executeLocalPromotionAndImport(plan, taConfig.teamName);
+
+    if (!isCloudMode) {
+      refreshLocalState();
     }
+
+    const extraYears = [meta.targetSantriYear];
+    if (meta.advancePsbYearTo) {
+      extraYears.push(meta.advancePsbYearTo);
+    }
+
+    const updatedConfig = saveAcademicYearConfig({
+      ...taConfig,
+      years: sortAcademicYears([...taConfig.years, ...extraYears]),
+      activeYear: meta.advancePsbYearTo || taConfig.activeYear,
+    });
+    setTaConfig(updatedConfig);
+    if (isCloudMode && hasTeamAccess) {
+      saveCloudWorkspaceSettings(updatedConfig).catch(() => {});
+    }
+
+    if (meta.advancePsbYearTo) {
+      setSantriYearOverride('AUTO');
+    } else {
+      setSantriYearOverride(meta.targetSantriYear);
+    }
+
+    return res;
   };
 
   // Backup Export / Import
@@ -750,8 +780,10 @@ function DashboardShell() {
         await deleteApplicant(deleteTarget.item.id);
       } else if (deleteTarget.type === 'lead') {
         await deleteLead(deleteTarget.item.id);
-      } else {
+      } else if (deleteTarget.type === 'student') {
         await deleteActiveStudent(deleteTarget.item.id);
+      } else {
+        await deleteAlumni(deleteTarget.item.id);
       }
       return;
     }
@@ -760,8 +792,10 @@ function DashboardShell() {
       deleteLocalApplicant(deleteTarget.item.id);
     } else if (deleteTarget.type === 'lead') {
       deleteLocalLead(deleteTarget.item.id);
-    } else {
+    } else if (deleteTarget.type === 'student') {
       deleteLocalActiveStudent(deleteTarget.item.id);
+    } else {
+      deleteLocalAlumni(deleteTarget.item.id);
     }
     refreshLocalState();
   };
@@ -784,13 +818,6 @@ function DashboardShell() {
     (s) => s.unitLevel === 'SMA IT'
   ).length;
 
-  const canSeedPsbForScope =
-    scopedApplicants.length === 0 &&
-    scopedLeads.length === 0 &&
-    (!isCloudMode || canSeedCloud);
-
-  const canSeedSantriForScope = scopedStudents.length === 0;
-
   return (
     <>
       {activePortal === 'hub' ? (
@@ -798,8 +825,11 @@ function DashboardShell() {
           applicants={scopedApplicants}
           leads={scopedLeads}
           students={scopedStudents}
+          alumniCount={alumni.length}
+          santriYear={santriEffectiveYear}
           taConfig={taConfig}
           availableYears={availableYears}
+          quotaVersion={quotaVersion}
           loading={loadingData}
           requestPending={ownRequestPending}
           requestingAccess={requestingAccess}
@@ -836,6 +866,7 @@ function DashboardShell() {
               totalAll: scopedStudents.length,
               smp: santriSmpCount,
               sma: santriSmaCount,
+              alumniTotal: alumni.length,
             }}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
@@ -856,7 +887,9 @@ function DashboardShell() {
                 <div className="min-w-0">
                   <div className="text-xs text-slate-500 truncate">
                     SMP IT - SMA IT Ummul Quro Tasikmalaya ·{' '}
-                    {activePortal === 'psb' ? 'Data PSB' : 'Data Santri Aktif'} ·{' '}
+                    {activePortal === 'psb'
+                      ? `Data PSB (${taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`})`
+                      : `Data Santri Aktif (${santriEffectiveYear === 'ALL' ? 'Semua TA' : `TA ${santriEffectiveYear}`})`} ·{' '}
                     {isCloudMode ? 'Sinkronisasi Cloud' : taConfig.teamName}
                   </div>
                   <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
@@ -869,40 +902,73 @@ function DashboardShell() {
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {/* Tahun Ajaran Switcher */}
-                <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg p-1">
-                  <select
-                    aria-label="Pilih Tahun Ajaran"
-                    value={taConfig.activeYear}
-                    onChange={(e) =>
-                      handleUpdateTaConfig({
-                        ...taConfig,
-                        activeYear: e.target.value,
-                      })
-                    }
-                    className="bg-white text-xs font-mono font-bold text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 focus:outline-none focus:border-teal-700 cursor-pointer"
-                  >
-                    {availableYears.map((yr) => (
-                      <option key={yr} value={yr}>
-                        TA {yr}
+                {activePortal === 'psb' ? (
+                  <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg p-1">
+                    <select
+                      aria-label="Pilih Tahun Ajaran PSB"
+                      value={taConfig.activeYear}
+                      onChange={(e) =>
+                        handleUpdateTaConfig({
+                          ...taConfig,
+                          activeYear: e.target.value,
+                        })
+                      }
+                      className="bg-white text-xs font-mono font-bold text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 focus:outline-none focus:border-teal-700 cursor-pointer"
+                    >
+                      {availableYears.map((yr) => (
+                        <option key={yr} value={yr}>
+                          PSB TA {yr}
+                        </option>
+                      ))}
+                      <option value="ALL">Semua TA</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setTaModalOpen(true)}
+                      title="Kelola Tahun Ajaran & Tim"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CalendarRange className="w-3.5 h-3.5 text-teal-700" />
+                      <span className="hidden md:inline">Kelola TA</span>
+                      {isCloudMode && isAdmin && cloudRequests.length > 0 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-600 text-white rounded">
+                          {cloudRequests.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg p-1">
+                    <select
+                      aria-label="Pilih Tahun Ajaran Santri Aktif"
+                      value={santriYearOverride}
+                      onChange={(e) => setSantriYearOverride(e.target.value)}
+                      className="bg-white text-xs font-mono font-bold text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 focus:outline-none focus:border-sky-700 cursor-pointer"
+                    >
+                      <option value="AUTO">
+                        Beriringan:{' '}
+                        {pairedSantriYear === 'ALL'
+                          ? 'Semua TA'
+                          : `TA ${pairedSantriYear}`}
                       </option>
-                    ))}
-                    <option value="ALL">Semua TA</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setTaModalOpen(true)}
-                    title="Kelola Tahun Ajaran & Tim"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <CalendarRange className="w-3.5 h-3.5 text-teal-700" />
-                    <span className="hidden md:inline">Kelola TA</span>
-                    {isCloudMode && isAdmin && cloudRequests.length > 0 && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-600 text-white rounded">
-                        {cloudRequests.length}
-                      </span>
-                    )}
-                  </button>
-                </div>
+                      {availableYears.map((yr) => (
+                        <option key={yr} value={yr}>
+                          Santri TA {yr}
+                        </option>
+                      ))}
+                      <option value="ALL">Semua TA</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setTaModalOpen(true)}
+                      title="Kelola Tahun Ajaran & Tim"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CalendarRange className="w-3.5 h-3.5 text-sky-700" />
+                      <span className="hidden md:inline">Kelola TA</span>
+                    </button>
+                  </div>
+                )}
 
                 {activePortal === 'psb' ? (
                   <>
@@ -932,18 +998,34 @@ function DashboardShell() {
                     </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleOpenNewStudent(
-                        santriTab === 'sma' ? 'SMA IT' : 'SMP IT'
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Tambah Santri</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setPromotionModalOpen(true)}
+                      className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Naik Kelas & Impor PSB</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        santriTab === 'alumni'
+                          ? handleOpenNewAlumni()
+                          : handleOpenNewStudent(
+                              santriTab === 'sma' ? 'SMA IT' : 'SMP IT'
+                            )
+                      }
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>
+                        {santriTab === 'alumni'
+                          ? 'Tambah Alumni'
+                          : 'Tambah Santri'}
+                      </span>
+                    </button>
+                  </>
                 )}
               </div>
             </header>
@@ -965,9 +1047,6 @@ function DashboardShell() {
                       activeYear={taConfig.activeYear}
                       availableYears={availableYears}
                       loading={loadingData}
-                      canSeed={canSeedPsbForScope}
-                      seeding={seeding}
-                      onSeedSample={handleSeedPsbSample}
                       onNavigate={setActiveView}
                       onOpenNewApplicant={handleOpenNewApplicant}
                       onOpenNewLead={() => handleOpenNewLead()}
@@ -1024,6 +1103,8 @@ function DashboardShell() {
                     <AnalyticsView
                       applicants={scopedApplicants}
                       leads={scopedLeads}
+                      activeYear={taConfig.activeYear}
+                      availableYears={availableYears}
                     />
                   )}
                 </>
@@ -1032,24 +1113,34 @@ function DashboardShell() {
                   {santriTab === 'overview' ? (
                     <SantriOverviewView
                       students={scopedStudents}
-                      activeYear={taConfig.activeYear}
+                      alumniCount={alumni.length}
+                      activeYear={santriEffectiveYear}
+                      psbYear={taConfig.activeYear}
                       loading={loadingData}
-                      canSeed={canSeedSantriForScope}
-                      seeding={seeding}
-                      onSeedSample={handleSeedSantriSample}
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
+                      onOpenPromotion={() => setPromotionModalOpen(true)}
+                    />
+                  ) : santriTab === 'alumni' ? (
+                    <AlumniView
+                      alumni={alumni}
+                      onAddNew={handleOpenNewAlumni}
+                      onEdit={handleOpenEditAlumni}
+                      onDelete={(item) =>
+                        setDeleteTarget({ type: 'alumni', item })
+                      }
                     />
                   ) : (
                     <SantriTableView
                       mode={santriTab}
                       students={scopedStudents}
-                      activeYear={taConfig.activeYear}
+                      activeYear={santriEffectiveYear}
                       onAddNew={handleOpenNewStudent}
                       onEdit={handleOpenEditStudent}
                       onDelete={(item) =>
                         setDeleteTarget({ type: 'student', item })
                       }
+                      onOpenPromotion={() => setPromotionModalOpen(true)}
                     />
                   )}
                 </>
@@ -1091,9 +1182,30 @@ function DashboardShell() {
         editingStudent={editingStudent}
         defaultUnit={defaultStudentUnit}
         availableYears={availableYears}
-        defaultAcademicYear={defaultFormYear}
+        defaultAcademicYear={defaultSantriFormYear}
         onClose={() => setSantriModalOpen(false)}
         onSubmit={handleSaveStudent}
+      />
+
+      <AlumniFormModal
+        open={alumniModalOpen}
+        editingAlumni={editingAlumni}
+        availableYears={availableYears}
+        defaultAcademicYear={defaultSantriFormYear}
+        onClose={() => setAlumniModalOpen(false)}
+        onSubmit={handleSaveAlumni}
+      />
+
+      <GradePromotionModal
+        open={promotionModalOpen}
+        availableYears={availableYears}
+        defaultSantriYear={santriEffectiveYear}
+        defaultPsbYear={taConfig.activeYear}
+        allStudents={students}
+        allApplicants={applicants}
+        allAlumni={alumni}
+        onClose={() => setPromotionModalOpen(false)}
+        onExecute={handleExecutePromotion}
       />
 
       <AcademicYearModal
@@ -1137,7 +1249,9 @@ function DashboardShell() {
             ? 'Hapus Data Pendaftar'
             : deleteTarget?.type === 'lead'
               ? 'Hapus Kontak Lead'
-              : 'Hapus Data Santri Aktif'
+              : deleteTarget?.type === 'alumni'
+                ? 'Hapus Data Alumni'
+                : 'Hapus Data Santri Aktif'
         }
         description={
           deleteTarget?.type === 'applicant'
@@ -1146,7 +1260,9 @@ function DashboardShell() {
               ? `Apakah Anda yakin ingin menghapus kontak lead "${deleteTarget.item.contactName}"? Tindakan ini tidak dapat dibatalkan.`
               : deleteTarget?.type === 'student'
                 ? `Apakah Anda yakin ingin menghapus data santri "${deleteTarget.item.fullName}" (${deleteTarget.item.nis})? Tindakan ini tidak dapat dibatalkan.`
-                : ''
+                : deleteTarget?.type === 'alumni'
+                  ? `Apakah Anda yakin ingin menghapus data alumni "${deleteTarget.item.fullName}" (Angkatan ${deleteTarget.item.graduationYear})? Tindakan ini tidak dapat dibatalkan.`
+                  : ''
         }
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}

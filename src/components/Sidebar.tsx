@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Award,
   BarChart3,
   BookOpenCheck,
   GitBranch,
@@ -40,6 +41,7 @@ interface SidebarProps {
     totalAll: number;
     smp: number;
     sma: number;
+    alumniTotal: number;
   };
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -126,6 +128,12 @@ export function Sidebar({
       label: 'Semua Data Santri',
       count: santriCounts.totalAll,
       Icon: Users,
+    },
+    {
+      id: 'alumni',
+      label: 'Data Alumni',
+      count: santriCounts.alumniTotal,
+      Icon: Award,
     },
   ];
 

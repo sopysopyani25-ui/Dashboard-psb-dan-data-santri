@@ -1,16 +1,30 @@
 import { Timestamp } from 'firebase/firestore';
 import { DEFAULT_ACADEMIC_YEAR } from '../types/psb';
-import { ActiveStudent, ActiveStudentFormInput } from '../types/santri';
+import {
+  ActiveStudent,
+  ActiveStudentFormInput,
+  Alumni,
+  AlumniFormInput,
+} from '../types/santri';
+import { PromotionPlan } from '../utils/promotionPlanner';
 import {
   sanitizeActiveStudentPayload,
+  sanitizeAlumniPayload,
   validateActiveStudentInput,
+  validateAlumniInput,
 } from '../utils/santriValidation';
 import { sanitizeAcademicYear } from '../utils/validation';
 
 const SANTRI_KEY = 'santri_aktif_ummul_quro_v1';
 const SANTRI_SEEDED_KEY = 'santri_aktif_ummul_quro_seeded_v2';
+const ALUMNI_KEY = 'santri_alumni_ummul_quro_v1';
 
 type StoredStudent = Omit<ActiveStudent, 'createdAt' | 'updatedAt'> & {
+  createdAtMs: number;
+  updatedAtMs: number;
+};
+
+type StoredAlumni = Omit<Alumni, 'createdAt' | 'updatedAt'> & {
   createdAtMs: number;
   updatedAtMs: number;
 };
@@ -437,4 +451,141 @@ export function seedLocalSantriSample(
 
   writeStored([...mapped, ...readStored()]);
   localStorage.setItem(SANTRI_SEEDED_KEY, 'true');
+}
+
+function readStoredAlumni(): Partial<StoredAlumni>[] {
+  try {
+    const raw = localStorage.getItem(ALUMNI_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredAlumni(items: Partial<StoredAlumni>[]) {
+  localStorage.setItem(ALUMNI_KEY, JSON.stringify(items));
+}
+
+function toAlumni(raw: Partial<StoredAlumni>): Alumni {
+  return {
+    id: raw.id || `al_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    graduationYear: raw.graduationYear || '2027',
+    lastAcademicYear: raw.lastAcademicYear || DEFAULT_ACADEMIC_YEAR,
+    nis: raw.nis || 'UQ-AL-000',
+    fullName: raw.fullName || '-',
+    gender: raw.gender === 'Putri' ? 'Putri' : 'Putra',
+    unitLevel: raw.unitLevel === 'SMP IT' ? 'SMP IT' : 'SMA IT',
+    lastClassName: raw.lastClassName || '12',
+    originRegion: raw.originRegion || 'Kota Tasikmalaya',
+    guardianName: raw.guardianName || '-',
+    guardianPhone: raw.guardianPhone || '0812000000',
+    nextDestination: raw.nextDestination || '',
+    notes: raw.notes || '',
+    sourceStudentId: raw.sourceStudentId || '',
+    createdBy: raw.createdBy || 'local_tu',
+    createdByEmail: raw.createdByEmail || 'Tim Tata Usaha Santri',
+    createdAt: Timestamp.fromMillis(raw.createdAtMs || Date.now()),
+    updatedAt: Timestamp.fromMillis(raw.updatedAtMs || Date.now()),
+  };
+}
+
+export function loadLocalAlumni(): Alumni[] {
+  return readStoredAlumni()
+    .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0))
+    .map(toAlumni);
+}
+
+export function createLocalAlumni(
+  rawInput: AlumniFormInput,
+  teamName = 'Tim Tata Usaha Santri'
+): string {
+  const err = validateAlumniInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeAlumniPayload(rawInput);
+  const now = Date.now();
+  const id = `al_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  const next: StoredAlumni = {
+    id,
+    ...clean,
+    createdBy: 'local_tu',
+    createdByEmail: teamName.slice(0, 80),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  writeStoredAlumni([next, ...readStoredAlumni()]);
+  return id;
+}
+
+export function updateLocalAlumni(
+  alumniId: string,
+  rawInput: AlumniFormInput
+): void {
+  const err = validateAlumniInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeAlumniPayload(rawInput);
+  const now = Date.now();
+  writeStoredAlumni(
+    readStoredAlumni().map((item) =>
+      item.id === alumniId ? { ...item, ...clean, updatedAtMs: now } : item
+    )
+  );
+}
+
+export function deleteLocalAlumni(alumniId: string): void {
+  writeStoredAlumni(readStoredAlumni().filter((item) => item.id !== alumniId));
+}
+
+export function executeLocalPromotionAndImport(
+  plan: PromotionPlan,
+  teamName = 'Tim Tata Usaha Santri'
+): {
+  promotedCount: number;
+  graduatedCount: number;
+  importedPsbCount: number;
+} {
+  const now = Date.now();
+  const newStudents: StoredStudent[] = [
+    ...plan.promotedStudents.map((item, idx) => ({
+      id: `st_${now}_p_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      ...item.payload,
+      createdBy: 'local_tu',
+      createdByEmail: teamName.slice(0, 80),
+      createdAtMs: now - idx,
+      updatedAtMs: now - idx,
+    })),
+    ...plan.importedFromPsb.map((item, idx) => ({
+      id: `st_${now}_i_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      ...item.payload,
+      createdBy: 'local_tu',
+      createdByEmail: teamName.slice(0, 80),
+      createdAtMs: now - 1000 - idx,
+      updatedAtMs: now - 1000 - idx,
+    })),
+  ];
+
+  const newAlumni: StoredAlumni[] = plan.graduatedAlumni.map((item, idx) => ({
+    id: `al_${now}_g_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+    ...item.payload,
+    createdBy: 'local_tu',
+    createdByEmail: teamName.slice(0, 80),
+    createdAtMs: now - idx,
+    updatedAtMs: now - idx,
+  }));
+
+  if (newStudents.length > 0) {
+    writeStored([...newStudents, ...readStored()]);
+  }
+  if (newAlumni.length > 0) {
+    writeStoredAlumni([...newAlumni, ...readStoredAlumni()]);
+  }
+
+  return {
+    promotedCount: plan.promotedStudents.length,
+    graduatedCount: plan.graduatedAlumni.length,
+    importedPsbCount: plan.importedFromPsb.length,
+  };
 }

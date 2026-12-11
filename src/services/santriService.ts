@@ -11,16 +11,27 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { DEFAULT_ACADEMIC_YEAR } from '../types/psb';
-import { ActiveStudent, ActiveStudentFormInput } from '../types/santri';
+import {
+  ActiveStudent,
+  ActiveStudentFormInput,
+  Alumni,
+  AlumniFormInput,
+} from '../types/santri';
+import { PromotionPlan } from '../utils/promotionPlanner';
 import {
   sanitizeActiveStudentPayload,
+  sanitizeAlumniPayload,
   validateActiveStudentInput,
+  validateAlumniInput,
 } from '../utils/santriValidation';
 
-function sortByUpdatedDesc(items: ActiveStudent[]): ActiveStudent[] {
+function sortByUpdatedDesc<T extends { updatedAt: Timestamp | null }>(
+  items: T[]
+): T[] {
   return [...items].sort((a, b) => {
     const tA = a.updatedAt ? (a.updatedAt as Timestamp).toMillis() : 0;
     const tB = b.updatedAt ? (b.updatedAt as Timestamp).toMillis() : 0;
@@ -36,8 +47,8 @@ export function subscribeActiveStudents(
 ) {
   const path = 'activeStudents';
   const q = isAdmin
-    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(200))
-    : query(collection(db, path), where('createdBy', '==', uid), limit(200));
+    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(500))
+    : query(collection(db, path), where('createdBy', '==', uid), limit(500));
 
   return onSnapshot(
     q,
@@ -56,6 +67,7 @@ export function subscribeActiveStudents(
           siblingEducationLevel: data.siblingEducationLevel || '',
           siblingTargetYear: data.siblingTargetYear || '',
           siblingNotes: data.siblingNotes || '',
+          sourceApplicantId: data.sourceApplicantId || '',
         };
       });
       onData(isAdmin ? rows : sortByUpdatedDesc(rows));
@@ -122,5 +134,152 @@ export async function deleteActiveStudent(studentId: string): Promise<void> {
     await deleteDoc(doc(db, 'activeStudents', studentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeAlumni(
+  uid: string,
+  isAdmin: boolean,
+  onData: (items: Alumni[]) => void,
+  onError: (err: Error) => void
+) {
+  const path = 'alumni';
+  const q = isAdmin
+    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(500))
+    : query(collection(db, path), where('createdBy', '==', uid), limit(500));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const rows: Alumni[] = snapshot.docs.map((d) => {
+        const data = d.data() as Partial<Alumni>;
+        return {
+          id: d.id,
+          ...(data as Omit<Alumni, 'id'>),
+          graduationYear: data.graduationYear || '2027',
+          lastAcademicYear: data.lastAcademicYear || DEFAULT_ACADEMIC_YEAR,
+          nextDestination: data.nextDestination || '',
+          notes: data.notes || '',
+          sourceStudentId: data.sourceStudentId || '',
+        };
+      });
+      onData(isAdmin ? rows : sortByUpdatedDesc(rows));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (e) {
+        onError(e instanceof Error ? e : new Error(String(e)));
+      }
+    }
+  );
+}
+
+export async function createAlumni(
+  rawInput: AlumniFormInput,
+  uid: string,
+  email: string
+): Promise<string> {
+  const err = validateAlumniInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeAlumniPayload(rawInput);
+  const ref = doc(collection(db, 'alumni'));
+  const path = `alumni/${ref.id}`;
+
+  try {
+    await setDoc(ref, {
+      ...clean,
+      createdBy: uid,
+      createdByEmail: email.slice(0, 150),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAlumni(
+  alumniId: string,
+  rawInput: AlumniFormInput
+): Promise<void> {
+  const err = validateAlumniInput(rawInput);
+  if (err) throw new Error(err);
+
+  const clean = sanitizeAlumniPayload(rawInput);
+  const path = `alumni/${alumniId}`;
+
+  try {
+    await updateDoc(doc(db, 'alumni', alumniId), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAlumni(alumniId: string): Promise<void> {
+  const path = `alumni/${alumniId}`;
+  try {
+    await deleteDoc(doc(db, 'alumni', alumniId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function executeCloudPromotionAndImport(
+  plan: PromotionPlan,
+  uid: string,
+  email: string
+): Promise<{
+  promotedCount: number;
+  graduatedCount: number;
+  importedPsbCount: number;
+}> {
+  const ops: Array<{
+    collectionName: 'activeStudents' | 'alumni';
+    payload: ActiveStudentFormInput | AlumniFormInput;
+  }> = [
+    ...plan.promotedStudents.map((item) => ({
+      collectionName: 'activeStudents' as const,
+      payload: item.payload,
+    })),
+    ...plan.importedFromPsb.map((item) => ({
+      collectionName: 'activeStudents' as const,
+      payload: item.payload,
+    })),
+    ...plan.graduatedAlumni.map((item) => ({
+      collectionName: 'alumni' as const,
+      payload: item.payload,
+    })),
+  ];
+
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const chunk = ops.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const ref = doc(collection(db, op.collectionName));
+        batch.set(ref, {
+          ...op.payload,
+          createdBy: uid,
+          createdByEmail: email.slice(0, 150),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+    return {
+      promotedCount: plan.promotedStudents.length,
+      graduatedCount: plan.graduatedAlumni.length,
+      importedPsbCount: plan.importedFromPsb.length,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'activeStudents|alumni');
   }
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
-  Database,
   Plus,
   SlidersHorizontal,
   UserPlus,
@@ -20,6 +19,7 @@ import {
   LeadCategory,
   RegistrationStatus,
 } from '../types/psb';
+import { MonthlyRegistrationRecap } from './MonthlyRegistrationRecap';
 import { QuotaTargetModal } from './QuotaTargetModal';
 import { StatusLabel } from './StatusLabel';
 
@@ -29,9 +29,6 @@ interface OverviewViewProps {
   activeYear: string;
   availableYears: string[];
   loading: boolean;
-  canSeed: boolean;
-  seeding: boolean;
-  onSeedSample: () => void;
   onNavigate: (view: ActiveView) => void;
   onOpenNewApplicant: (
     track?: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma'
@@ -88,9 +85,6 @@ export function OverviewView({
   activeYear,
   availableYears,
   loading,
-  canSeed,
-  seeding,
-  onSeedSample,
   onNavigate,
   onOpenNewApplicant,
   onOpenNewLead,
@@ -283,14 +277,14 @@ export function OverviewView({
 
   return (
     <div className="space-y-5">
-      {isEmpty ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      {isEmpty && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
               Belum Ada Data Pendaftar untuk{' '}
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
+            <p className="text-xs text-slate-600 max-w-2xl">
               Target kuota per jenjang & gender sudah tampil di bawah. Mulai tambahkan pendaftar internal kelas 9, pendaftar eksternal SMP/SMA, atau kontak leads wali santri baru.
             </p>
           </div>
@@ -311,74 +305,46 @@ export function OverviewView({
               <UserPlus className="w-3.5 h-3.5" />
               <span>Input Lead</span>
             </button>
-            {canSeed && (
-              <button
-                type="button"
-                onClick={onSeedSample}
-                disabled={seeding}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
-              >
-                <Database className="w-3.5 h-3.5" />
-                <span>{seeding ? 'Memuat...' : 'Muat Data Contoh'}</span>
-              </button>
-            )}
           </div>
         </div>
-      ) : (
-        canSeed && (
-          <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-600">
-              Ingin mengisi contoh data internal kelas 9, eksternal SMP/SMA, dan leads secara otomatis?
-            </p>
-            <button
-              type="button"
-              onClick={onSeedSample}
-              disabled={seeding}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span>{seeding ? 'Memuat...' : 'Muat Data Contoh PSB'}</span>
-            </button>
-          </div>
-        )
       )}
 
-      {/* COMPACT COLOR-CODED KPI GRID (4 CARDS — DENSE, INFORMATIVE, EYE-CATCHING) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+      {/* COMPACT DISPLAY-ONLY TARGET SUMMARY STRIP */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
         {/* Card 1: Target & Masuk Seluruh */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-4 py-2.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold tracking-wide text-teal-800 uppercase">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+          <div className="px-3 py-1.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wide text-teal-800 uppercase">
               Target Seluruh PSB
             </span>
-            <span className="text-xs font-mono tabular-nums font-bold text-teal-800">
+            <span className="text-[11px] font-mono tabular-nums font-bold text-teal-800">
               {formatPercent(activeAll.total, targetAllTotal)}
             </span>
           </div>
-          <div className="p-3.5 space-y-2.5">
-            <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden text-center">
-              <div className="p-2 bg-slate-50 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-500 uppercase">
+          <div className="p-2.5 space-y-1.5">
+            <div className="grid grid-cols-3 border border-slate-200 rounded-md overflow-hidden text-center">
+              <div className="py-1 px-1.5 bg-slate-50 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase">
                   Target
                 </div>
-                <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-slate-900 font-mono tabular-nums leading-tight">
                   {targetAllTotal}
                 </div>
               </div>
-              <div className="p-2 bg-emerald-50/70 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-emerald-700 uppercase">
+              <div className="py-1 px-1.5 bg-emerald-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-emerald-700 uppercase">
                   Masuk
                 </div>
-                <div className="text-lg font-bold text-emerald-700 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-emerald-700 font-mono tabular-nums leading-tight">
                   {activeAll.total}
                 </div>
               </div>
-              <div className="p-2 bg-amber-50/70">
-                <div className="text-[11px] font-semibold text-amber-800 uppercase">
+              <div className="py-1 px-1.5 bg-amber-50/70">
+                <div className="text-[10px] font-semibold text-amber-800 uppercase">
                   Kurang
                 </div>
                 <div
-                  className={`text-lg font-bold font-mono tabular-nums ${
+                  className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight ${
                     allShortageTotal.fulfilled
                       ? 'text-emerald-700'
                       : 'text-red-700'
@@ -388,51 +354,51 @@ export function OverviewView({
                 </div>
               </div>
             </div>
-            <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between">
+            <div className="text-[11px] text-slate-600 font-mono tabular-nums flex items-center justify-between">
               <span>
-                Ikhwan: {activeAll.putra}/{targetAllPutra} ({allShortagePutra.label})
+                P: {activeAll.putra}/{targetAllPutra} ({allShortagePutra.label})
               </span>
               <span>
-                Akhwat: {activeAll.putri}/{targetAllPutri} ({allShortagePutri.label})
+                Pi: {activeAll.putri}/{targetAllPutri} ({allShortagePutri.label})
               </span>
             </div>
           </div>
         </div>
 
         {/* Card 2: SMP IT Eksternal per Gender */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-4 py-2.5 bg-sky-50 border-b border-sky-100 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold tracking-wide text-sky-800 uppercase">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+          <div className="px-3 py-1.5 bg-sky-50 border-b border-sky-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wide text-sky-800 uppercase">
               SMP IT (Eksternal)
             </span>
-            <span className="text-xs font-mono tabular-nums font-bold text-sky-800">
+            <span className="text-[11px] font-mono tabular-nums font-bold text-sky-800">
               {formatPercent(activeEksSmp.total, targetSmpTotal)}
             </span>
           </div>
-          <div className="p-3.5 space-y-2.5">
-            <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden text-center">
-              <div className="p-2 bg-slate-50 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-500 uppercase">
+          <div className="p-2.5 space-y-1.5">
+            <div className="grid grid-cols-3 border border-slate-200 rounded-md overflow-hidden text-center">
+              <div className="py-1 px-1.5 bg-slate-50 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase">
                   Target
                 </div>
-                <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-slate-900 font-mono tabular-nums leading-tight">
                   {targetSmpTotal}
                 </div>
               </div>
-              <div className="p-2 bg-sky-50/70 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-sky-700 uppercase">
+              <div className="py-1 px-1.5 bg-sky-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-sky-700 uppercase">
                   Masuk
                 </div>
-                <div className="text-lg font-bold text-sky-700 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-sky-700 font-mono tabular-nums leading-tight">
                   {activeEksSmp.total}
                 </div>
               </div>
-              <div className="p-2 bg-amber-50/70">
-                <div className="text-[11px] font-semibold text-amber-800 uppercase">
+              <div className="py-1 px-1.5 bg-amber-50/70">
+                <div className="text-[10px] font-semibold text-amber-800 uppercase">
                   Kurang
                 </div>
                 <div
-                  className={`text-lg font-bold font-mono tabular-nums ${
+                  className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight ${
                     smpShortageTotal.fulfilled
                       ? 'text-emerald-700'
                       : 'text-red-700'
@@ -442,13 +408,13 @@ export function OverviewView({
                 </div>
               </div>
             </div>
-            <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between">
+            <div className="text-[11px] text-slate-600 font-mono tabular-nums flex items-center justify-between">
               <span>
-                Ikhwan: {activeEksSmp.putra}/{targets.eksternalSmp.putra} (
+                P: {activeEksSmp.putra}/{targets.eksternalSmp.putra} (
                 {calcShortage(targets.eksternalSmp.putra, activeEksSmp.putra).label})
               </span>
               <span>
-                Akhwat: {activeEksSmp.putri}/{targets.eksternalSmp.putri} (
+                Pi: {activeEksSmp.putri}/{targets.eksternalSmp.putri} (
                 {calcShortage(targets.eksternalSmp.putri, activeEksSmp.putri).label})
               </span>
             </div>
@@ -456,39 +422,39 @@ export function OverviewView({
         </div>
 
         {/* Card 3: SMA IT (Internal + Eksternal) per Gender */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold tracking-wide text-indigo-800 uppercase">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+          <div className="px-3 py-1.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wide text-indigo-800 uppercase">
               SMA IT (Int + Eks)
             </span>
-            <span className="text-xs font-mono tabular-nums font-bold text-indigo-800">
+            <span className="text-[11px] font-mono tabular-nums font-bold text-indigo-800">
               {formatPercent(activeTotalSma.total, targetSmaTotal)}
             </span>
           </div>
-          <div className="p-3.5 space-y-2.5">
-            <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden text-center">
-              <div className="p-2 bg-slate-50 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-500 uppercase">
+          <div className="p-2.5 space-y-1.5">
+            <div className="grid grid-cols-3 border border-slate-200 rounded-md overflow-hidden text-center">
+              <div className="py-1 px-1.5 bg-slate-50 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase">
                   Target
                 </div>
-                <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-slate-900 font-mono tabular-nums leading-tight">
                   {targetSmaTotal}
                 </div>
               </div>
-              <div className="p-2 bg-indigo-50/70 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-indigo-700 uppercase">
+              <div className="py-1 px-1.5 bg-indigo-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-indigo-700 uppercase">
                   Masuk
                 </div>
-                <div className="text-lg font-bold text-indigo-700 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-indigo-700 font-mono tabular-nums leading-tight">
                   {activeTotalSma.total}
                 </div>
               </div>
-              <div className="p-2 bg-amber-50/70">
-                <div className="text-[11px] font-semibold text-amber-800 uppercase">
+              <div className="py-1 px-1.5 bg-amber-50/70">
+                <div className="text-[10px] font-semibold text-amber-800 uppercase">
                   Kurang
                 </div>
                 <div
-                  className={`text-lg font-bold font-mono tabular-nums ${
+                  className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight ${
                     smaShortageTotal.fulfilled
                       ? 'text-emerald-700'
                       : 'text-red-700'
@@ -498,13 +464,13 @@ export function OverviewView({
                 </div>
               </div>
             </div>
-            <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between">
+            <div className="text-[11px] text-slate-600 font-mono tabular-nums flex items-center justify-between">
               <span>
-                Ikhwan: {activeTotalSma.putra}/{targetSmaPutra} (
+                P: {activeTotalSma.putra}/{targetSmaPutra} (
                 {calcShortage(targetSmaPutra, activeTotalSma.putra).label})
               </span>
               <span>
-                Akhwat: {activeTotalSma.putri}/{targetSmaPutri} (
+                Pi: {activeTotalSma.putri}/{targetSmaPutri} (
                 {calcShortage(targetSmaPutri, activeTotalSma.putri).label})
               </span>
             </div>
@@ -512,73 +478,74 @@ export function OverviewView({
         </div>
 
         {/* Card 4: Kontak Leads Masuk */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-4 py-2.5 bg-purple-50 border-b border-purple-100 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold tracking-wide text-purple-800 uppercase">
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+          <div className="px-3 py-1.5 bg-purple-50 border-b border-purple-100 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wide text-purple-800 uppercase">
               Kontak Leads Masuk
             </span>
             <button
               type="button"
               onClick={() => onNavigate('leads')}
-              className="text-xs font-bold text-purple-800 hover:text-purple-950 cursor-pointer"
+              className="text-[11px] font-bold text-purple-800 hover:text-purple-950 cursor-pointer"
             >
               Buka →
             </button>
           </div>
-          <div className="p-3.5 space-y-2.5">
-            <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden text-center">
-              <div className="p-2 bg-emerald-50/70 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-emerald-700 uppercase">
+          <div className="p-2.5 space-y-1.5">
+            <div className="grid grid-cols-3 border border-slate-200 rounded-md overflow-hidden text-center">
+              <div className="py-1 px-1.5 bg-emerald-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-emerald-700 uppercase">
                   Baru
                 </div>
-                <div className="text-lg font-bold text-emerald-700 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-emerald-700 font-mono tabular-nums leading-tight">
                   {leadCounts.kontak_baru}
                 </div>
               </div>
-              <div className="p-2 bg-amber-50/70 border-r border-slate-200">
-                <div className="text-[11px] font-semibold text-amber-800 uppercase">
+              <div className="py-1 px-1.5 bg-amber-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-amber-800 uppercase">
                   Lama
                 </div>
-                <div className="text-lg font-bold text-amber-800 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-amber-800 font-mono tabular-nums leading-tight">
                   {leadCounts.kontak_lama_bertanya}
                 </div>
               </div>
-              <div className="p-2 bg-sky-50/70">
-                <div className="text-[11px] font-semibold text-sky-800 uppercase">
+              <div className="py-1 px-1.5 bg-sky-50/70">
+                <div className="text-[10px] font-semibold text-sky-800 uppercase">
                   Wali Lagi
                 </div>
-                <div className="text-lg font-bold text-sky-800 font-mono tabular-nums">
+                <div className="text-sm sm:text-base font-bold text-sky-800 font-mono tabular-nums leading-tight">
                   {leadCounts.wali_santri_mendaftar_kembali}
                 </div>
               </div>
             </div>
-            <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between">
-              <span>Total Leads: {leads.length}</span>
+            <div className="text-[11px] text-slate-600 font-mono tabular-nums flex items-center justify-between">
+              <span>Total: {leads.length}</span>
               <span>
-                Konversi: {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
+                Jadi Pendaftar:{' '}
+                {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX (COLOR-CODED) */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 lg:p-6 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* COMPACT TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX */}
+      <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
-            <h2 className="text-sm font-bold tracking-wide text-slate-800 uppercase">
+            <h2 className="text-xs sm:text-sm font-bold tracking-wide text-slate-800 uppercase">
               Target Kuota, Jumlah Masuk & Sisa Kurang PSB ·{' '}
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Rincian target seluruh, per jenjang, dan per gender (Ikhwan & Akhwat) dikurangi pendaftar aktif masuk (tidak termasuk mengundurkan diri)
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Rincian target per jenjang & gender dikurangi pendaftar aktif masuk (tidak termasuk mengundurkan diri)
             </p>
           </div>
           {activeYear !== 'ALL' && (
             <button
               type="button"
               onClick={() => setQuotaModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Atur Target Kuota</span>
@@ -587,64 +554,64 @@ export function OverviewView({
         </div>
 
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
-          <table className="w-full border-separate border-spacing-0 text-xs sm:text-sm">
+          <table className="w-full border-separate border-spacing-0 text-xs">
             <thead>
-              <tr className="bg-slate-50 text-[11px] font-bold tracking-wide text-slate-700 uppercase">
+              <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-700 uppercase">
                 <th
                   rowSpan={2}
-                  className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 py-2.5 px-3 text-center min-w-[145px] sm:min-w-[175px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]"
+                  className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 py-1.5 px-2.5 text-center min-w-[125px] sm:min-w-[155px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]"
                 >
                   Jenjang / Jalur
                 </th>
                 <th
                   colSpan={3}
-                  className="border-b border-r border-slate-200 py-2 px-2 text-center bg-teal-50/70 text-teal-900"
+                  className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center bg-teal-50/70 text-teal-900"
                 >
                   Ikhwan (Putra)
                 </th>
                 <th
                   colSpan={3}
-                  className="border-b border-r border-slate-200 py-2 px-2 text-center bg-purple-50/70 text-purple-900"
+                  className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center bg-purple-50/70 text-purple-900"
                 >
                   Akhwat (Putri)
                 </th>
                 <th
                   colSpan={4}
-                  className="border-b border-slate-200 py-2 px-2 text-center bg-slate-100 text-slate-900"
+                  className="border-b border-slate-200 py-1.5 px-1.5 text-center bg-slate-100 text-slate-900"
                 >
                   Keseluruhan
                 </th>
               </tr>
-              <tr className="bg-slate-50 text-[11px] font-bold tracking-wide text-slate-600 uppercase">
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Target
+              <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-600 uppercase">
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Tgt
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Masuk
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Msk
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Kurang
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Krg
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Target
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Tgt
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Masuk
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Msk
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Kurang
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Krg
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Target
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Tgt
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Masuk
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Msk
                 </th>
-                <th className="border-b border-r border-slate-200 py-2 px-2 text-center">
-                  Kurang
+                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                  Krg
                 </th>
-                <th className="border-b border-slate-200 py-2 px-2 text-center">
-                  Capaian
+                <th className="border-b border-slate-200 py-1 px-1.5 text-center">
+                  %
                 </th>
               </tr>
             </thead>
@@ -662,19 +629,19 @@ export function OverviewView({
                     }
                   >
                     <td
-                      className={`sticky left-0 z-10 border-b border-r border-slate-200 py-2.5 px-3 text-center text-xs font-bold uppercase tracking-wide shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${row.cellStyle}`}
+                      className={`sticky left-0 z-10 border-b border-r border-slate-200 py-1.5 px-2.5 text-center text-[11px] font-bold uppercase tracking-wide shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${row.cellStyle}`}
                     >
                       {row.label}
                     </td>
                     {/* Ikhwan */}
-                    <td className="border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums text-slate-700">
+                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums text-slate-700">
                       {row.target.putra}
                     </td>
-                    <td className="border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold text-teal-700">
+                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
                       {row.masuk.putra}
                     </td>
                     <td
-                      className={`border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold ${
+                      className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
                         sPutra.fulfilled
                           ? 'bg-emerald-50/60 text-emerald-700'
                           : 'bg-amber-50/60 text-red-700'
@@ -683,14 +650,14 @@ export function OverviewView({
                       {sPutra.label}
                     </td>
                     {/* Akhwat */}
-                    <td className="border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums text-slate-700">
+                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums text-slate-700">
                       {row.target.putri}
                     </td>
-                    <td className="border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold text-teal-700">
+                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
                       {row.masuk.putri}
                     </td>
                     <td
-                      className={`border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold ${
+                      className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
                         sPutri.fulfilled
                           ? 'bg-emerald-50/60 text-emerald-700'
                           : 'bg-amber-50/60 text-red-700'
@@ -699,14 +666,14 @@ export function OverviewView({
                       {sPutri.label}
                     </td>
                     {/* Total */}
-                    <td className="border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-semibold text-slate-800">
+                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-semibold text-slate-800">
                       {row.target.total}
                     </td>
-                    <td className="border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold text-teal-800">
+                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-800">
                       {row.masuk.total}
                     </td>
                     <td
-                      className={`border-b border-r border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold ${
+                      className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
                         sTotal.fulfilled
                           ? 'bg-emerald-50 text-emerald-800'
                           : 'bg-red-50/70 text-red-700'
@@ -714,7 +681,7 @@ export function OverviewView({
                     >
                       {sTotal.label}
                     </td>
-                    <td className="border-b border-slate-200 py-2.5 px-2 text-center font-mono tabular-nums font-bold text-teal-700">
+                    <td className="border-b border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
                       {formatPercent(row.masuk.total, row.target.total)}
                     </td>
                   </tr>
@@ -722,38 +689,38 @@ export function OverviewView({
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-slate-900 text-white text-xs font-bold">
-                <td className="sticky left-0 z-10 bg-slate-900 border-r border-slate-700 py-3 px-3 text-center uppercase tracking-wide shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
-                  Total Seluruh (SMP + SMA)
+              <tr className="bg-slate-900 text-white text-[11px] font-bold">
+                <td className="sticky left-0 z-10 bg-slate-900 border-r border-slate-700 py-2 px-2.5 text-center uppercase tracking-wide shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
+                  Total Seluruh
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
                   {targetAllPutra}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums text-emerald-300">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
                   {activeAll.putra}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums text-amber-300">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
                   {allShortagePutra.label}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
                   {targetAllPutri}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums text-emerald-300">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
                   {activeAll.putri}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums text-amber-300">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
                   {allShortagePutri.label}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
                   {targetAllTotal}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums text-emerald-300">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
                   {activeAll.total}
                 </td>
-                <td className="border-r border-slate-700 py-3 px-2 text-center font-mono tabular-nums text-amber-300">
+                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
                   {allShortageTotal.label}
                 </td>
-                <td className="py-3 px-2 text-center font-mono tabular-nums text-teal-300">
+                <td className="py-2 px-1.5 text-center font-mono tabular-nums text-teal-300">
                   {formatPercent(activeAll.total, targetAllTotal)}
                 </td>
               </tr>
@@ -761,6 +728,13 @@ export function OverviewView({
           </table>
         </div>
       </section>
+
+      {/* REKAP & GRAFIK PENDAFTARAN PER BULAN */}
+      <MonthlyRegistrationRecap
+        applicants={applicants}
+        activeYear={activeYear}
+        availableYears={availableYears}
+      />
 
       {/* REKAP INTERNAL IX SMP — Structured Matrix */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 lg:p-6 space-y-4">

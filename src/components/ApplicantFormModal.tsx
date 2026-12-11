@@ -62,6 +62,11 @@ function buildDefaultForm(
       selectionSchedule: editing.selectionSchedule,
       followUpNotes: editing.followUpNotes,
       linkedLeadId: editing.linkedLeadId,
+      registrationDate:
+        editing.registrationDate ||
+        (editing.createdAt
+          ? editing.createdAt.toDate().toISOString().slice(0, 10)
+          : new Date().toISOString().slice(0, 10)),
     };
   }
 
@@ -108,6 +113,8 @@ function buildDefaultForm(
     selectionSchedule: initial?.selectionSchedule || '',
     followUpNotes: initial?.followUpNotes || '',
     linkedLeadId: initial?.linkedLeadId || '',
+    registrationDate:
+      initial?.registrationDate || new Date().toISOString().slice(0, 10),
   };
 }
 
@@ -375,6 +382,20 @@ export function ApplicantFormModal({
                 <option value="Putra">Putra</option>
                 <option value="Putri">Putri</option>
               </select>
+            </div>
+
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Tanggal Pendaftaran
+              </label>
+              <input
+                type="date"
+                value={form.registrationDate}
+                onChange={(e) =>
+                  setForm({ ...form, registrationDate: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+              />
             </div>
 
             {form.track === 'internal_sma' && (

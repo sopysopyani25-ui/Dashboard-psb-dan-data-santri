@@ -1,0 +1,354 @@
+import { Applicant } from '../types/psb';
+import {
+  ActiveStudent,
+  ActiveStudentFormInput,
+  Alumni,
+  AlumniFormInput,
+  GradeLevel,
+} from '../types/santri';
+import {
+  sanitizeActiveStudentPayload,
+  sanitizeAlumniPayload,
+} from './santriValidation';
+
+export interface PromotionOptions {
+  sourceAcademicYear: string;
+  targetAcademicYear: string;
+  psbSourceAcademicYear: string;
+  promoteContinuingGrades: boolean;
+  graduateGrade12: boolean;
+  graduateGrade9: boolean;
+  importAcceptedPsb: boolean;
+}
+
+export interface PromotionPlan {
+  promotedStudents: Array<{
+    fromGrade: GradeLevel;
+    toGrade: GradeLevel;
+    payload: ActiveStudentFormInput;
+  }>;
+  graduatedAlumni: Array<{
+    fromGrade: GradeLevel;
+    payload: AlumniFormInput;
+  }>;
+  importedFromPsb: Array<{
+    applicant: Applicant;
+    payload: ActiveStudentFormInput;
+  }>;
+  skippedStudentsCount: number;
+  skippedAlumniCount: number;
+  skippedPsbCount: number;
+}
+
+function normalizeKey(text: string): string {
+  return (text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function normalizePhoneDigits(phone: string): string {
+  return (phone || '').replace(/\D/g, '').slice(-9);
+}
+
+function bumpClassName(
+  className: string,
+  fromNum: number,
+  toNum: number
+): string {
+  const trimmed = (className || '').trim();
+  const re = new RegExp(`^${fromNum}(?=\\b|[A-Za-z\\s-])`);
+  if (re.test(trimmed)) {
+    return trimmed.replace(re, String(toNum)).slice(0, 40);
+  }
+  return trimmed.slice(0, 40) || String(toNum);
+}
+
+function getNextGradeInfo(grade: GradeLevel): {
+  nextGrade: GradeLevel;
+  fromNum: number;
+  toNum: number;
+} | null {
+  switch (grade) {
+    case 'Kelas 7':
+      return { nextGrade: 'Kelas 8', fromNum: 7, toNum: 8 };
+    case 'Kelas 8':
+      return { nextGrade: 'Kelas 9', fromNum: 8, toNum: 9 };
+    case 'Kelas 10':
+      return { nextGrade: 'Kelas 11', fromNum: 10, toNum: 11 };
+    case 'Kelas 11':
+      return { nextGrade: 'Kelas 12', fromNum: 11, toNum: 12 };
+    default:
+      return null;
+  }
+}
+
+export function deriveGraduationYear(academicYear: string): string {
+  const parts = (academicYear || '').split('/');
+  if (parts.length === 2 && /^\d{4}$/.test(parts[1])) {
+    return parts[1];
+  }
+  return String(new Date().getFullYear());
+}
+
+function buildStudentPayloadFromActive(
+  s: ActiveStudent,
+  targetAcademicYear: string,
+  nextGrade: GradeLevel,
+  fromNum: number,
+  toNum: number
+): ActiveStudentFormInput {
+  return sanitizeActiveStudentPayload({
+    academicYear: targetAcademicYear,
+    nis: s.nis,
+    fullName: s.fullName,
+    gender: s.gender,
+    unitLevel: s.unitLevel,
+    gradeLevel: nextGrade,
+    className: bumpClassName(s.className, fromNum, toNum),
+    dormitoryRoom: s.dormitoryRoom,
+    originRegion: s.originRegion,
+    originSchool: s.originSchool,
+    originSchoolAddress: s.originSchoolAddress,
+    guardianName: s.guardianName,
+    guardianPhone: s.guardianPhone,
+    parentOccupation: s.parentOccupation,
+    siblingFollowUpStatus: s.siblingFollowUpStatus || 'tidak_ada',
+    siblingName: s.siblingName || '',
+    siblingEducationLevel: s.siblingEducationLevel || '',
+    siblingTargetYear: s.siblingTargetYear || '',
+    siblingNotes: s.siblingNotes || '',
+    sourceApplicantId: s.sourceApplicantId || '',
+  });
+}
+
+function buildAlumniPayloadFromActive(
+  s: ActiveStudent,
+  graduationYear: string,
+  nextDestination: string
+): AlumniFormInput {
+  return sanitizeAlumniPayload({
+    graduationYear,
+    lastAcademicYear: s.academicYear,
+    nis: s.nis,
+    fullName: s.fullName,
+    gender: s.gender,
+    unitLevel: s.unitLevel,
+    lastClassName: s.className,
+    originRegion: s.originRegion,
+    guardianName: s.guardianName,
+    guardianPhone: s.guardianPhone,
+    nextDestination,
+    notes: '',
+    sourceStudentId: s.id,
+  });
+}
+
+function buildStudentPayloadFromPsb(
+  app: Applicant,
+  targetAcademicYear: string,
+  matchedSourceStudent: ActiveStudent | undefined,
+  usedNisSet: Set<string>
+): ActiveStudentFormInput {
+  const isSmp = app.track === 'eksternal_smp';
+  const unitLevel = isSmp ? 'SMP IT' : 'SMA IT';
+  const gradeLevel: GradeLevel = isSmp ? 'Kelas 7' : 'Kelas 10';
+  const className = isSmp
+    ? app.gender === 'Putra'
+      ? '7 Putra (Baru)'
+      : '7 Putri (Baru)'
+    : app.gender === 'Putra'
+      ? '10 Putra (Baru)'
+      : '10 Putri (Baru)';
+
+  const yearCode = targetAcademicYear.slice(2, 4);
+  const rawCode = app.registrationCode
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '');
+  let candidateNis = `UQ-${yearCode}-${rawCode}`.slice(0, 32);
+  let seq = 2;
+  while (usedNisSet.has(candidateNis)) {
+    candidateNis = `UQ-${yearCode}-${rawCode}-${seq}`.slice(0, 32);
+    seq += 1;
+  }
+  usedNisSet.add(candidateNis);
+
+  return sanitizeActiveStudentPayload({
+    academicYear: targetAcademicYear,
+    nis: candidateNis,
+    fullName: app.fullName,
+    gender: app.gender,
+    unitLevel,
+    gradeLevel,
+    className,
+    dormitoryRoom: matchedSourceStudent?.dormitoryRoom || '',
+    originRegion: app.domicileCity || 'Tasikmalaya',
+    originSchool:
+      app.originSchoolName ||
+      (app.track === 'internal_sma'
+        ? 'SMP IT Ummul Quro Tasikmalaya'
+        : 'Sekolah Asal PSB'),
+    originSchoolAddress: app.domicileAddress || app.domicileCity || '-',
+    guardianName: app.parentName || matchedSourceStudent?.guardianName || '-',
+    guardianPhone:
+      app.parentPhone || matchedSourceStudent?.guardianPhone || '0812000000',
+    parentOccupation:
+      matchedSourceStudent?.parentOccupation || 'Belum Diisi (Impor PSB)',
+    siblingFollowUpStatus:
+      matchedSourceStudent?.siblingFollowUpStatus || 'tidak_ada',
+    siblingName: matchedSourceStudent?.siblingName || '',
+    siblingEducationLevel: matchedSourceStudent?.siblingEducationLevel || '',
+    siblingTargetYear: matchedSourceStudent?.siblingTargetYear || '',
+    siblingNotes: matchedSourceStudent?.siblingNotes || '',
+    sourceApplicantId: app.id,
+  });
+}
+
+export function buildPromotionPlan(
+  options: PromotionOptions,
+  allStudents: ActiveStudent[],
+  allApplicants: Applicant[],
+  allAlumni: Alumni[]
+): PromotionPlan {
+  const sourceStudents = allStudents.filter(
+    (s) => s.academicYear === options.sourceAcademicYear
+  );
+  const existingTargetStudents = allStudents.filter(
+    (s) => s.academicYear === options.targetAcademicYear
+  );
+
+  const existingNisInTarget = new Set(
+    existingTargetStudents.map((s) => s.nis.toUpperCase())
+  );
+  const existingSourceAppIdInTarget = new Set(
+    existingTargetStudents
+      .map((s) => s.sourceApplicantId || '')
+      .filter((id) => id.length > 0)
+  );
+  const existingNamePhoneInTarget = new Set(
+    existingTargetStudents.map(
+      (s) => `${normalizeKey(s.fullName)}|${normalizePhoneDigits(s.guardianPhone)}`
+    )
+  );
+
+  const graduationYear = deriveGraduationYear(options.sourceAcademicYear);
+  const existingAlumniKeys = new Set(
+    allAlumni.map(
+      (a) =>
+        `${a.graduationYear}|${a.unitLevel}|${a.nis.toUpperCase()}`
+    )
+  );
+  const existingAlumniSourceIds = new Set(
+    allAlumni.map((a) => a.sourceStudentId).filter((id) => id.length > 0)
+  );
+
+  const promotedStudents: PromotionPlan['promotedStudents'] = [];
+  const graduatedAlumni: PromotionPlan['graduatedAlumni'] = [];
+  const importedFromPsb: PromotionPlan['importedFromPsb'] = [];
+
+  let skippedStudentsCount = 0;
+  let skippedAlumniCount = 0;
+  let skippedPsbCount = 0;
+
+  const psbAccepted = allApplicants.filter(
+    (a) =>
+      a.academicYear === options.psbSourceAcademicYear &&
+      a.status === 'diterima'
+  );
+  const internalAcceptedNames = new Set(
+    psbAccepted
+      .filter((a) => a.track === 'internal_sma')
+      .map((a) => normalizeKey(a.fullName))
+  );
+
+  for (const s of sourceStudents) {
+    const nextInfo = getNextGradeInfo(s.gradeLevel);
+    if (nextInfo) {
+      if (!options.promoteContinuingGrades) continue;
+      const npKey = `${normalizeKey(s.fullName)}|${normalizePhoneDigits(s.guardianPhone)}`;
+      if (
+        existingNisInTarget.has(s.nis.toUpperCase()) ||
+        existingNamePhoneInTarget.has(npKey)
+      ) {
+        skippedStudentsCount += 1;
+        continue;
+      }
+      existingNisInTarget.add(s.nis.toUpperCase());
+      existingNamePhoneInTarget.add(npKey);
+      promotedStudents.push({
+        fromGrade: s.gradeLevel,
+        toGrade: nextInfo.nextGrade,
+        payload: buildStudentPayloadFromActive(
+          s,
+          options.targetAcademicYear,
+          nextInfo.nextGrade,
+          nextInfo.fromNum,
+          nextInfo.toNum
+        ),
+      });
+    } else if (s.gradeLevel === 'Kelas 12' || s.gradeLevel === 'Kelas 9') {
+      const shouldGraduate =
+        (s.gradeLevel === 'Kelas 12' && options.graduateGrade12) ||
+        (s.gradeLevel === 'Kelas 9' && options.graduateGrade9);
+      if (!shouldGraduate) continue;
+
+      const alumKey = `${graduationYear}|${s.unitLevel}|${s.nis.toUpperCase()}`;
+      if (
+        existingAlumniKeys.has(alumKey) ||
+        existingAlumniSourceIds.has(s.id)
+      ) {
+        skippedAlumniCount += 1;
+        continue;
+      }
+      existingAlumniKeys.add(alumKey);
+      existingAlumniSourceIds.add(s.id);
+      const nextDest =
+        s.gradeLevel === 'Kelas 9' &&
+        internalAcceptedNames.has(normalizeKey(s.fullName))
+          ? 'Lanjut SMA IT Ummul Quro'
+          : '';
+      graduatedAlumni.push({
+        fromGrade: s.gradeLevel,
+        payload: buildAlumniPayloadFromActive(s, graduationYear, nextDest),
+      });
+    }
+  }
+
+  if (options.importAcceptedPsb) {
+    for (const app of psbAccepted) {
+      const npKey = `${normalizeKey(app.fullName)}|${normalizePhoneDigits(app.parentPhone)}`;
+      if (
+        existingSourceAppIdInTarget.has(app.id) ||
+        existingNamePhoneInTarget.has(npKey)
+      ) {
+        skippedPsbCount += 1;
+        continue;
+      }
+      const matchedPrev =
+        app.track === 'internal_sma'
+          ? sourceStudents.find(
+              (s) =>
+                s.gradeLevel === 'Kelas 9' &&
+                normalizeKey(s.fullName) === normalizeKey(app.fullName)
+            )
+          : undefined;
+      existingSourceAppIdInTarget.add(app.id);
+      existingNamePhoneInTarget.add(npKey);
+      importedFromPsb.push({
+        applicant: app,
+        payload: buildStudentPayloadFromPsb(
+          app,
+          options.targetAcademicYear,
+          matchedPrev,
+          existingNisInTarget
+        ),
+      });
+    }
+  }
+
+  return {
+    promotedStudents,
+    graduatedAlumni,
+    importedFromPsb,
+    skippedStudentsCount,
+    skippedAlumniCount,
+    skippedPsbCount,
+  };
+}

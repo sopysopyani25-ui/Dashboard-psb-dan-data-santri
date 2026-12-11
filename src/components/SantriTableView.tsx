@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { Download, Edit3, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { Gender } from '../types/psb';
 import {
   ActiveStudent,
@@ -19,6 +19,7 @@ interface SantriTableViewProps {
   onAddNew: (defaultUnit?: 'SMP IT' | 'SMA IT') => void;
   onEdit: (student: ActiveStudent) => void;
   onDelete: (student: ActiveStudent) => void;
+  onOpenPromotion?: () => void;
 }
 
 export function SantriTableView({
@@ -28,6 +29,7 @@ export function SantriTableView({
   onAddNew,
   onEdit,
   onDelete,
+  onOpenPromotion,
 }: SantriTableViewProps) {
   const [search, setSearch] = useState('');
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
@@ -163,6 +165,16 @@ export function SantriTableView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenPromotion && (
+            <button
+              type="button"
+              onClick={onOpenPromotion}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
+              <span>Naik Kelas & Impor PSB</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => exportSantriCsv(filtered, activeYear)}

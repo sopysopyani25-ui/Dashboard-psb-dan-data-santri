@@ -5,10 +5,16 @@ import {
   STATUS_LABELS,
   TRACK_LABELS,
 } from '../types/psb';
+import {
+  MonthlyRegistrationRecap,
+  resolveApplicantMonthKey,
+} from './MonthlyRegistrationRecap';
 
 interface AnalyticsViewProps {
   applicants: Applicant[];
   leads: Lead[];
+  activeYear: string;
+  availableYears: string[];
 }
 
 function groupAndCount(items: string[]): Array<{ label: string; count: number }> {
@@ -22,7 +28,12 @@ function groupAndCount(items: string[]): Array<{ label: string; count: number }>
     .sort((a, b) => b.count - a.count);
 }
 
-export function AnalyticsView({ applicants, leads }: AnalyticsViewProps) {
+export function AnalyticsView({
+  applicants,
+  leads,
+  activeYear,
+  availableYears,
+}: AnalyticsViewProps) {
   const domicileBreakdown = groupAndCount(
     applicants.map((a) => `${a.domicileCity}, ${a.domicileProvince}`)
   );
@@ -61,6 +72,7 @@ export function AnalyticsView({ applicants, leads }: AnalyticsViewProps) {
       'Kategori Alasan',
       'Rincian Alasan',
       'Jadwal Seleksi',
+      'Tanggal Pendaftaran',
     ];
 
     const escapeCsv = (val: string) =>
@@ -87,6 +99,7 @@ export function AnalyticsView({ applicants, leads }: AnalyticsViewProps) {
         a.statusCategoryReason,
         a.statusReason,
         a.selectionSchedule,
+        a.registrationDate || resolveApplicantMonthKey(a),
       ]
         .map(escapeCsv)
         .join(',')
@@ -193,6 +206,12 @@ export function AnalyticsView({ applicants, leads }: AnalyticsViewProps) {
           applicants.length
         )}
       </div>
+
+      <MonthlyRegistrationRecap
+        applicants={applicants}
+        activeYear={activeYear}
+        availableYears={availableYears}
+      />
 
       {renderRankingCard(
         'Rekap Kategori Alasan Ragu & Mengundurkan Diri',

@@ -32,6 +32,7 @@ export interface ActiveStudent {
   siblingEducationLevel: string;
   siblingTargetYear: string;
   siblingNotes: string;
+  sourceApplicantId?: string;
   createdBy: string;
   createdByEmail: string;
   createdAt: Timestamp | null;
@@ -58,6 +59,44 @@ export interface ActiveStudentFormInput {
   siblingEducationLevel: string;
   siblingTargetYear: string;
   siblingNotes: string;
+  sourceApplicantId?: string;
+}
+
+export interface Alumni {
+  id: string;
+  graduationYear: string;
+  lastAcademicYear: string;
+  nis: string;
+  fullName: string;
+  gender: Gender;
+  unitLevel: TargetLevel;
+  lastClassName: string;
+  originRegion: string;
+  guardianName: string;
+  guardianPhone: string;
+  nextDestination: string;
+  notes: string;
+  sourceStudentId: string;
+  createdBy: string;
+  createdByEmail: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface AlumniFormInput {
+  graduationYear: string;
+  lastAcademicYear: string;
+  nis: string;
+  fullName: string;
+  gender: Gender;
+  unitLevel: TargetLevel;
+  lastClassName: string;
+  originRegion: string;
+  guardianName: string;
+  guardianPhone: string;
+  nextDestination: string;
+  notes: string;
+  sourceStudentId: string;
 }
 
 export const SMP_GRADES: SmpGrade[] = ['Kelas 7', 'Kelas 8', 'Kelas 9'];
@@ -90,4 +129,4 @@ export const SIBLING_EDUCATION_OPTIONS: string[] = [
   'SMP / MTs Kelas 9',
 ];
 
-export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all';
+export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all' | 'alumni';

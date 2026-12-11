@@ -1,4 +1,4 @@
-import { ArrowRight, Database, Download, Plus } from 'lucide-react';
+import { ArrowRight, Award, Download, Plus, RefreshCw } from 'lucide-react';
 import {
   ActiveStudent,
   GradeLevel,
@@ -10,13 +10,13 @@ import {
 
 interface SantriOverviewViewProps {
   students: ActiveStudent[];
+  alumniCount?: number;
   activeYear: string;
+  psbYear?: string;
   loading: boolean;
-  canSeed: boolean;
-  seeding: boolean;
-  onSeedSample: () => void;
   onNavigateTab: (tab: SantriActiveTab) => void;
   onOpenNewStudent: (unitLevel?: 'SMP IT' | 'SMA IT') => void;
+  onOpenPromotion?: () => void;
 }
 
 function formatPercent(part: number, whole: number): string {
@@ -94,13 +94,13 @@ export function exportSantriCsv(students: ActiveStudent[], yearLabel: string) {
 
 export function SantriOverviewView({
   students,
+  alumniCount = 0,
   activeYear,
+  psbYear,
   loading,
-  canSeed,
-  seeding,
-  onSeedSample,
   onNavigateTab,
   onOpenNewStudent,
+  onOpenPromotion,
 }: SantriOverviewViewProps) {
   const activeAll = countGender(students);
   const activeSmp = countGender(
@@ -210,19 +210,18 @@ export function SantriOverviewView({
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
             <p className="text-sm text-slate-600 max-w-2xl">
-              Tambahkan data santri SMP IT (Kelas 7–9) dan SMA IT (Kelas 10–12) Ummul Quro Tasikmalaya atau muat data contoh siap pakai.
+              Tambahkan data santri SMP IT (Kelas 7–9) dan SMA IT (Kelas 10–12) Ummul Quro Tasikmalaya atau jalankan proses Naik Kelas & Impor PSB Diterima.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {canSeed && (
+            {onOpenPromotion && (
               <button
                 type="button"
-                onClick={onSeedSample}
-                disabled={seeding}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-sky-700 text-white text-sm font-semibold rounded-lg hover:bg-sky-800 disabled:opacity-60 transition-colors cursor-pointer"
+                onClick={onOpenPromotion}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-teal-700 text-white text-sm font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
               >
-                <Database className="w-4 h-4" />
-                <span>{seeding ? 'Memuat...' : 'Muat Data Contoh Santri'}</span>
+                <RefreshCw className="w-4 h-4" />
+                <span>Naik Kelas / Impor PSB Diterima</span>
               </button>
             )}
             <button
@@ -236,6 +235,46 @@ export function SantriOverviewView({
           </div>
         </div>
       )}
+
+      {/* Year Pairing & Promotion Quick Action Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs text-slate-600 leading-relaxed">
+          <span className="font-bold text-slate-900">
+            TA Santri Aktif:{' '}
+            {activeYear === 'ALL' ? 'Semua TA' : activeYear}
+          </span>
+          {psbYear && psbYear !== 'ALL' && (
+            <span>
+              {' '}
+              (otomatis beriringan 1 tahun di bawah PSB TA{' '}
+              <span className="font-mono font-semibold text-teal-800">
+                {psbYear}
+              </span>
+              ). Gunakan fitur kenaikan kelas untuk memindahkan Kelas 12/9 ke Alumni & mengimpor pendaftar PSB Diterima ke Kelas 7 & 10.
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('alumni')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
+          >
+            <Award className="w-3.5 h-3.5 text-amber-700" />
+            <span>Data Alumni ({alumniCount})</span>
+          </button>
+          {onOpenPromotion && (
+            <button
+              type="button"
+              onClick={onOpenPromotion}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Naik Kelas & Impor PSB</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Top 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">

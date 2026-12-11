@@ -66,6 +66,10 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
       ? 'Alasan ragu-ragu wajib diisi minimal 3 karakter.'
       : 'Alasan mengundurkan diri wajib diisi minimal 3 karakter.';
   }
+  const regDate = (input.registrationDate || '').trim();
+  if (regDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(regDate)) {
+    return 'Format Tanggal Pendaftaran harus YYYY-MM-DD.';
+  }
   return null;
 }
 
@@ -108,6 +112,11 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
       input.track === 'internal_sma' ? '' : clamp(input.selectionSchedule, 80),
     followUpNotes: clamp(input.followUpNotes, 500),
     linkedLeadId: clamp(input.linkedLeadId, 128),
+    registrationDate: /^\d{4}-\d{2}-\d{2}$/.test(
+      (input.registrationDate || '').trim()
+    )
+      ? (input.registrationDate || '').trim()
+      : new Date().toISOString().slice(0, 10),
   };
 }
 

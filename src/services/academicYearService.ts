@@ -10,10 +10,41 @@ export interface AcademicYearConfig {
 }
 
 const TA_CONFIG_KEY = 'psb_pesantren_ta_config_v1';
-export const MIN_ACADEMIC_YEAR_START = 2026;
+export const MIN_ACADEMIC_YEAR_START = 2025;
 
 export function isValidYearFormat(yr: string): boolean {
   return /^\d{4}\/\d{4}$/.test(yr.trim());
+}
+
+export function shiftAcademicYear(yr: string, delta: number): string {
+  if (!isValidYearFormat(yr)) return DEFAULT_ACADEMIC_YEAR;
+  const start = Number(yr.trim().slice(0, 4)) + delta;
+  return `${start}/${start + 1}`;
+}
+
+export function getPairedSantriYear(
+  psbYear: string,
+  existingStudents?: Array<{ academicYear: string }>
+): string {
+  if (psbYear === 'ALL') return 'ALL';
+  if (!isValidYearFormat(psbYear)) return DEFAULT_ACADEMIC_YEAR;
+  const minusOne = shiftAcademicYear(psbYear, -1);
+  if (
+    psbYear === DEFAULT_ACADEMIC_YEAR &&
+    existingStudents &&
+    existingStudents.length > 0
+  ) {
+    const hasMinusOne = existingStudents.some(
+      (s) => s.academicYear === minusOne
+    );
+    const hasSameYear = existingStudents.some(
+      (s) => s.academicYear === psbYear
+    );
+    if (!hasMinusOne && hasSameYear) {
+      return psbYear;
+    }
+  }
+  return minusOne;
 }
 
 export function isAllowedAcademicYear(yr: string): boolean {

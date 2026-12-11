@@ -41,9 +41,13 @@ function makeId(prefix: string): string {
 }
 
 function toApplicant(raw: StoredApplicant): Applicant {
+  const fallbackDate = new Date(raw.createdAtMs || Date.now())
+    .toISOString()
+    .slice(0, 10);
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
   };
@@ -385,6 +389,7 @@ export function seedLocalSampleData(
       selectionSchedule: '',
       followUpNotes: 'Berkas rapor kelas 7-8 sudah lengkap, siap lanjut ke SMA IT.',
       linkedLeadId: '',
+      registrationDate: '2026-09-12',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
       createdAtMs: now - 50000,
@@ -417,6 +422,7 @@ export function seedLocalSampleData(
       followUpNotes:
         'Dijadwalkan konsultasi kurikulum SMA IT dengan Wakil Kurikulum pekan ini.',
       linkedLeadId: '',
+      registrationDate: '2026-10-08',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
       createdAtMs: now - 40000,
@@ -447,6 +453,7 @@ export function seedLocalSampleData(
       selectionSchedule: 'Lulus Seleksi Gelombang 1',
       followUpNotes: 'Hafalan 8 juz terverifikasi, sudah konfirmasi daftar ulang.',
       linkedLeadId: '',
+      registrationDate: '2026-10-21',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
       createdAtMs: now - 30000,
@@ -478,6 +485,7 @@ export function seedLocalSampleData(
       followUpNotes:
         'Baru melunasi biaya formulir pendaftaran awal tahun, perlu kirim panduan tes masuk.',
       linkedLeadId: '',
+      registrationDate: '2026-09-24',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
       createdAtMs: now - 20000,
@@ -510,6 +518,7 @@ export function seedLocalSampleData(
       followUpNotes:
         'Wali santri sudah mengonfirmasi pengunduran diri dengan baik melalui telepon.',
       linkedLeadId: '',
+      registrationDate: '2026-11-05',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
       createdAtMs: now - 10000,
@@ -541,6 +550,7 @@ export function seedLocalSampleData(
       followUpNotes:
         'Adik dari santri kelas 10 SMA IT; orang tua meminta jadwal tes offline.',
       linkedLeadId: '',
+      registrationDate: '2026-12-03',
       createdBy: 'local_panitia',
       createdByEmail: 'Tim Panitia PSB',
       createdAtMs: now - 5000,

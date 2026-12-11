@@ -56,10 +56,14 @@ export function subscribeApplicants(
     (snapshot) => {
       const rows: Applicant[] = snapshot.docs.map((d) => {
         const data = d.data() as Omit<Applicant, 'id'>;
+        const fallbackDate = data.createdAt
+          ? data.createdAt.toDate().toISOString().slice(0, 10)
+          : '';
         return {
           id: d.id,
           ...data,
           academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+          registrationDate: data.registrationDate || fallbackDate,
         };
       });
       onData(isAdmin ? rows : sortByUpdatedDesc(rows));
@@ -333,6 +337,7 @@ export async function seedSamplePsbData(
         selectionSchedule: '',
         followUpNotes: 'Berkas rapor kelas 7-8 sudah lengkap, siap lanjut ke SMA IT.',
         linkedLeadId: '',
+        registrationDate: '2026-09-12',
       },
       {
         academicYear: targetYear,
@@ -358,6 +363,7 @@ export async function seedSamplePsbData(
         selectionSchedule: '',
         followUpNotes: 'Dijadwalkan konsultasi kurikulum SMA IT dengan Wakil Kurikulum pekan ini.',
         linkedLeadId: '',
+        registrationDate: '2026-10-08',
       },
       {
         academicYear: targetYear,
@@ -383,6 +389,7 @@ export async function seedSamplePsbData(
         selectionSchedule: 'Lulus Seleksi Gelombang 1',
         followUpNotes: 'Hafalan 8 juz terverifikasi, sudah konfirmasi daftar ulang.',
         linkedLeadId: '',
+        registrationDate: '2026-10-21',
       },
       {
         academicYear: targetYear,
@@ -408,6 +415,7 @@ export async function seedSamplePsbData(
         selectionSchedule: 'Menunggu Verifikasi Berkas',
         followUpNotes: 'Baru melunasi biaya formulir pendaftaran awal tahun, perlu kirim panduan tes masuk.',
         linkedLeadId: '',
+        registrationDate: '2026-09-24',
       },
       {
         academicYear: targetYear,
@@ -433,6 +441,7 @@ export async function seedSamplePsbData(
         selectionSchedule: '',
         followUpNotes: 'Wali santri sudah mengonfirmasi pengunduran diri dengan baik melalui telepon.',
         linkedLeadId: '',
+        registrationDate: '2026-11-05',
       },
       {
         academicYear: targetYear,
@@ -458,6 +467,7 @@ export async function seedSamplePsbData(
         selectionSchedule: 'Minggu, 20 Des 2026 · 09.00 WIB',
         followUpNotes: 'Adik dari santri kelas 10 SMA IT; orang tua meminta jadwal tes offline.',
         linkedLeadId: '',
+        registrationDate: '2026-12-03',
       },
     ];
 

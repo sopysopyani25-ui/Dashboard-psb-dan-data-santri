@@ -138,7 +138,7 @@ export function AcademicYearModal({
       return;
     }
     if (!isAllowedAcademicYear(cleaned)) {
-      setError('Daftar Tahun Ajaran dimulai dari 2026/2027.');
+      setError('Daftar Tahun Ajaran dimulai dari 2025/2026.');
       return;
     }
     if (config.years.includes(cleaned)) {
