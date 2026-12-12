@@ -129,4 +129,5 @@ export const SIBLING_EDUCATION_OPTIONS: string[] = [
   'SMP / MTs Kelas 9',
 ];
 
-export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all' | 'alumni';
+export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all';
+export type AlumniActiveTab = 'all' | 'sma' | 'smp';

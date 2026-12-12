@@ -8,9 +8,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Gender, TargetLevel } from '../types/psb';
-import { Alumni } from '../types/santri';
+import { Alumni, AlumniActiveTab } from '../types/santri';
 
 interface AlumniViewProps {
+  mode?: AlumniActiveTab;
   alumni: Alumni[];
   onAddNew: () => void;
   onEdit: (item: Alumni) => void;
@@ -61,6 +62,7 @@ function exportAlumniCsv(items: Alumni[]) {
 }
 
 export function AlumniView({
+  mode = 'all',
   alumni,
   onAddNew,
   onEdit,
@@ -71,16 +73,24 @@ export function AlumniView({
   const [unitFilter, setUnitFilter] = useState<'ALL' | TargetLevel>('ALL');
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
 
+  const baseList = useMemo(() => {
+    if (mode === 'sma') return alumni.filter((a) => a.unitLevel === 'SMA IT');
+    if (mode === 'smp') return alumni.filter((a) => a.unitLevel === 'SMP IT');
+    return alumni;
+  }, [alumni, mode]);
+
   const graduationYears = useMemo(() => {
     return Array.from(
-      new Set(alumni.map((a) => a.graduationYear).filter(Boolean))
+      new Set(baseList.map((a) => a.graduationYear).filter(Boolean))
     ).sort((a, b) => b.localeCompare(a));
-  }, [alumni]);
+  }, [baseList]);
 
   const filtered = useMemo(() => {
-    return alumni.filter((a) => {
+    return baseList.filter((a) => {
       if (yearFilter !== 'ALL' && a.graduationYear !== yearFilter) return false;
-      if (unitFilter !== 'ALL' && a.unitLevel !== unitFilter) return false;
+      if (mode === 'all' && unitFilter !== 'ALL' && a.unitLevel !== unitFilter) {
+        return false;
+      }
       if (genderFilter !== 'ALL' && a.gender !== genderFilter) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -100,10 +110,19 @@ export function AlumniView({
       }
       return true;
     });
-  }, [alumni, yearFilter, unitFilter, genderFilter, search]);
+  }, [baseList, mode, yearFilter, unitFilter, genderFilter, search]);
 
   const smaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
   const smpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
+  const putraCount = baseList.filter((a) => a.gender === 'Putra').length;
+  const putriCount = baseList.filter((a) => a.gender === 'Putri').length;
+
+  const headingTitle =
+    mode === 'sma'
+      ? 'Data Alumni SMA IT (Lulusan Kelas 12) Ummul Quro Tasikmalaya'
+      : mode === 'smp'
+        ? 'Data Alumni SMP IT (Lulusan Kelas 9) Ummul Quro Tasikmalaya'
+        : 'Data Alumni SMP IT & SMA IT Ummul Quro Tasikmalaya';
 
   return (
     <div className="space-y-5">
@@ -112,11 +131,13 @@ export function AlumniView({
           <div className="flex items-center gap-2">
             <Award className="w-4 h-4 text-amber-600" />
             <h2 className="text-base font-bold text-slate-900">
-              Data Alumni SMP IT & SMA IT Ummul Quro Tasikmalaya
+              {headingTitle}
             </h2>
           </div>
           <p className="text-xs text-slate-500 tabular-nums">
-            Total {alumni.length} alumni terdata · Lulusan SMA IT (Kelas 12): {smaCount} · Lulusan SMP IT (Kelas 9): {smpCount}
+            {mode === 'all'
+              ? `Total ${alumni.length} alumni terdata · Lulusan SMA IT (Kelas 12): ${smaCount} · Lulusan SMP IT (Kelas 9): ${smpCount}`
+              : `Total ${baseList.length} alumni terdata · Ikhwan (Putra): ${putraCount} · Akhwat (Putri): ${putriCount}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -132,7 +153,7 @@ export function AlumniView({
           <button
             type="button"
             onClick={onAddNew}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Alumni</span>
@@ -149,7 +170,7 @@ export function AlumniView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari NIS, nama alumni, kelas terakhir, daerah asal, kelanjutan studi..."
-            className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-sky-700"
+            className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-amber-600"
           />
         </div>
 
@@ -157,7 +178,7 @@ export function AlumniView({
           aria-label="Filter Tahun Lulus"
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
-          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-sky-700"
+          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-600"
         >
           <option value="ALL">Semua Tahun Lulus</option>
           {graduationYears.map((yr) => (
@@ -167,24 +188,26 @@ export function AlumniView({
           ))}
         </select>
 
-        <select
-          aria-label="Filter Unit Alumni"
-          value={unitFilter}
-          onChange={(e) =>
-            setUnitFilter(e.target.value as 'ALL' | TargetLevel)
-          }
-          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-sky-700"
-        >
-          <option value="ALL">Semua Unit</option>
-          <option value="SMA IT">Alumni SMA IT (Kelas 12)</option>
-          <option value="SMP IT">Alumni SMP IT (Kelas 9)</option>
-        </select>
+        {mode === 'all' && (
+          <select
+            aria-label="Filter Unit Alumni"
+            value={unitFilter}
+            onChange={(e) =>
+              setUnitFilter(e.target.value as 'ALL' | TargetLevel)
+            }
+            className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-600"
+          >
+            <option value="ALL">Semua Unit</option>
+            <option value="SMA IT">Alumni SMA IT (Kelas 12)</option>
+            <option value="SMP IT">Alumni SMP IT (Kelas 9)</option>
+          </select>
+        )}
 
         <select
           aria-label="Filter Gender Alumni"
           value={genderFilter}
           onChange={(e) => setGenderFilter(e.target.value as 'ALL' | Gender)}
-          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-sky-700"
+          className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-amber-600"
         >
           <option value="ALL">Semua Gender</option>
           <option value="Putra">Ikhwan (Putra)</option>

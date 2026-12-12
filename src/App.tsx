@@ -124,6 +124,7 @@ import {
   ActiveStudent,
   ActiveStudentFormInput,
   Alumni,
+  AlumniActiveTab,
   AlumniFormInput,
   SantriActiveTab,
 } from './types/santri';
@@ -135,7 +136,7 @@ import {
   saveLastPromotionRollback,
 } from './utils/promotionPlanner';
 
-type PortalMode = 'hub' | 'psb' | 'santri';
+type PortalMode = 'hub' | 'psb' | 'santri' | 'alumni';
 
 const PSB_VIEW_TITLES: Record<ActiveView, string> = {
   overview: 'Ringkasan Penerimaan Santri Baru (PSB)',
@@ -151,13 +152,20 @@ const SANTRI_VIEW_TITLES: Record<SantriActiveTab, string> = {
   smp: 'Data Santri Aktif SMP IT (Kelas 7–9)',
   sma: 'Data Santri Aktif SMA IT (Kelas 10–12)',
   all: 'Seluruh Data Santri SMP IT & SMA IT',
-  alumni: 'Data Alumni SMP IT & SMA IT Ummul Quro',
+};
+
+const ALUMNI_VIEW_TITLES: Record<AlumniActiveTab, string> = {
+  all: 'Seluruh Data Alumni SMP IT & SMA IT Ummul Quro',
+  sma: 'Data Alumni SMA IT (Lulusan Kelas 12)',
+  smp: 'Data Alumni SMP IT (Lulusan Kelas 9)',
 };
 
 function readPortalFromUrl(): PortalMode {
   try {
     const param = new URLSearchParams(window.location.search).get('portal');
-    if (param === 'psb' || param === 'santri') return param;
+    if (param === 'psb' || param === 'santri' || param === 'alumni') {
+      return param;
+    }
   } catch {
     // ignore URL parse error
   }
@@ -172,6 +180,7 @@ function DashboardShell() {
   );
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [santriTab, setSantriTab] = useState<SantriActiveTab>('overview');
+  const [alumniTab, setAlumniTab] = useState<AlumniActiveTab>('all');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [taConfig, setTaConfig] = useState<AcademicYearConfig>(() =>
@@ -906,6 +915,8 @@ function DashboardShell() {
   const santriSmaCount = scopedStudents.filter(
     (s) => s.unitLevel === 'SMA IT'
   ).length;
+  const alumniSmaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
+  const alumniSmpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
 
   return (
     <>
@@ -914,7 +925,7 @@ function DashboardShell() {
           applicants={scopedApplicants}
           leads={scopedLeads}
           students={scopedStudents}
-          alumniCount={alumni.length}
+          alumni={alumni}
           santriYear={santriEffectiveYear}
           taConfig={taConfig}
           availableYears={availableYears}
@@ -937,6 +948,7 @@ function DashboardShell() {
             activePortal={activePortal}
             activeView={activeView}
             santriTab={santriTab}
+            alumniTab={alumniTab}
             teamName={taConfig.teamName}
             pendingRequestsCount={cloudRequests.length}
             onJoinWithPin={handleJoinWithTeamPin}
@@ -944,6 +956,7 @@ function DashboardShell() {
             onSwitchPortal={switchPortal}
             onNavigatePsb={setActiveView}
             onNavigateSantri={setSantriTab}
+            onNavigateAlumni={setAlumniTab}
             psbCounts={{
               totalApplicants: scopedApplicants.length,
               internalSma: internalCount,
@@ -955,7 +968,11 @@ function DashboardShell() {
               totalAll: scopedStudents.length,
               smp: santriSmpCount,
               sma: santriSmaCount,
-              alumniTotal: alumni.length,
+            }}
+            alumniCounts={{
+              total: alumni.length,
+              sma: alumniSmaCount,
+              smp: alumniSmpCount,
             }}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
@@ -978,13 +995,17 @@ function DashboardShell() {
                     SMP IT - SMA IT Ummul Quro Tasikmalaya ·{' '}
                     {activePortal === 'psb'
                       ? `Data PSB (${taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`})`
-                      : `Data Santri Aktif (${santriEffectiveYear === 'ALL' ? 'Semua TA' : `TA ${santriEffectiveYear}`})`} ·{' '}
+                      : activePortal === 'santri'
+                        ? `Data Santri Aktif (${santriEffectiveYear === 'ALL' ? 'Semua TA' : `TA ${santriEffectiveYear}`})`
+                        : 'Arsip Data Alumni (Semua Angkatan)'} ·{' '}
                     {isCloudMode ? 'Sinkronisasi Cloud' : taConfig.teamName}
                   </div>
                   <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
                     {activePortal === 'psb'
                       ? PSB_VIEW_TITLES[activeView]
-                      : SANTRI_VIEW_TITLES[santriTab]}
+                      : activePortal === 'santri'
+                        ? SANTRI_VIEW_TITLES[santriTab]
+                        : ALUMNI_VIEW_TITLES[alumniTab]}
                   </h1>
                 </div>
               </div>
@@ -1026,7 +1047,7 @@ function DashboardShell() {
                       )}
                     </button>
                   </div>
-                ) : (
+                ) : activePortal === 'santri' ? (
                   <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg p-1">
                     <select
                       aria-label="Pilih Tahun Ajaran Santri Aktif"
@@ -1058,6 +1079,16 @@ function DashboardShell() {
                       <span className="hidden md:inline">Kelola TA</span>
                     </button>
                   </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTaModalOpen(true)}
+                    title="Kelola Tahun Ajaran & Tim"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <CalendarRange className="w-3.5 h-3.5 text-amber-700" />
+                    <span className="hidden md:inline">Kelola TA</span>
+                  </button>
                 )}
 
                 {activePortal === 'psb' ? (
@@ -1087,7 +1118,7 @@ function DashboardShell() {
                       <span>Tambah Pendaftar</span>
                     </button>
                   </>
-                ) : (
+                ) : activePortal === 'santri' ? (
                   <>
                     {canManagePromotion && (
                       <button
@@ -1102,22 +1133,25 @@ function DashboardShell() {
                     <button
                       type="button"
                       onClick={() =>
-                        santriTab === 'alumni'
-                          ? handleOpenNewAlumni()
-                          : handleOpenNewStudent(
-                              santriTab === 'sma' ? 'SMA IT' : 'SMP IT'
-                            )
+                        handleOpenNewStudent(
+                          santriTab === 'sma' ? 'SMA IT' : 'SMP IT'
+                        )
                       }
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>
-                        {santriTab === 'alumni'
-                          ? 'Tambah Alumni'
-                          : 'Tambah Santri'}
-                      </span>
+                      <span>Tambah Santri</span>
                     </button>
                   </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleOpenNewAlumni}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah Alumni</span>
+                  </button>
                 )}
               </div>
             </header>
@@ -1200,7 +1234,7 @@ function DashboardShell() {
                     />
                   )}
                 </>
-              ) : (
+              ) : activePortal === 'santri' ? (
                 <>
                   {santriTab === 'overview' ? (
                     <SantriOverviewView
@@ -1211,19 +1245,11 @@ function DashboardShell() {
                       loading={loadingData}
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
+                      onOpenAlumniPortal={() => switchPortal('alumni')}
                       onOpenPromotion={
                         canManagePromotion
                           ? () => setPromotionModalOpen(true)
                           : undefined
-                      }
-                    />
-                  ) : santriTab === 'alumni' ? (
-                    <AlumniView
-                      alumni={alumni}
-                      onAddNew={handleOpenNewAlumni}
-                      onEdit={handleOpenEditAlumni}
-                      onDelete={(item) =>
-                        setDeleteTarget({ type: 'alumni', item })
                       }
                     />
                   ) : (
@@ -1244,6 +1270,16 @@ function DashboardShell() {
                     />
                   )}
                 </>
+              ) : (
+                <AlumniView
+                  mode={alumniTab}
+                  alumni={alumni}
+                  onAddNew={handleOpenNewAlumni}
+                  onEdit={handleOpenEditAlumni}
+                  onDelete={(item) =>
+                    setDeleteTarget({ type: 'alumni', item })
+                  }
+                />
               )}
             </main>
           </div>

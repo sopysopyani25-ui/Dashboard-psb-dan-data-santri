@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   BookOpenCheck,
   CalendarRange,
   CheckCircle2,
@@ -20,13 +21,13 @@ import {
 } from '../services/academicYearService';
 import { loadQuotaTargetsForYear } from '../services/quotaService';
 import { Applicant, Lead } from '../types/psb';
-import { ActiveStudent } from '../types/santri';
+import { ActiveStudent, Alumni } from '../types/santri';
 
 interface PortalHubProps {
   applicants: Applicant[];
   leads: Lead[];
   students: ActiveStudent[];
-  alumniCount?: number;
+  alumni?: Alumni[];
   santriYear: string;
   taConfig: AcademicYearConfig;
   availableYears: string[];
@@ -39,14 +40,14 @@ interface PortalHubProps {
   onRequestAccess?: () => Promise<void>;
   onChangeActiveYear: (year: string) => void;
   onOpenTaModal: () => void;
-  onSelectPortal: (portal: 'psb' | 'santri') => void;
+  onSelectPortal: (portal: 'psb' | 'santri' | 'alumni') => void;
 }
 
 export function PortalHub({
   applicants,
   leads: _leads,
   students,
-  alumniCount = 0,
+  alumni = [],
   santriYear,
   taConfig,
   availableYears,
@@ -107,6 +108,14 @@ export function PortalHub({
   // Santri Aktif metrics
   const santriSmpCount = students.filter((s) => s.unitLevel === 'SMP IT').length;
   const santriSmaCount = students.filter((s) => s.unitLevel === 'SMA IT').length;
+  const santriPutra = students.filter((s) => s.gender === 'Putra').length;
+  const santriPutri = students.filter((s) => s.gender === 'Putri').length;
+
+  // Data Alumni metrics
+  const alumniSmaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
+  const alumniSmpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
+  const alumniPutra = alumni.filter((a) => a.gender === 'Putra').length;
+  const alumniPutri = alumni.filter((a) => a.gender === 'Putri').length;
 
   const psbCardYear =
     taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`;
@@ -135,7 +144,7 @@ export function PortalHub({
     <div className="min-h-screen bg-slate-100/80 flex flex-col">
       {/* Compact Modern Emerald App Header */}
       <header className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
           {/* Brand + 1-line Subtitle */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-sm flex items-center justify-center shrink-0 shadow-inner">
@@ -146,7 +155,7 @@ export function PortalHub({
                 Portal Data Ummul Quro Tasikmalaya
               </h1>
               <p className="text-xs text-emerald-100/85 truncate">
-                SMP IT &amp; SMA IT · Sistem Terpadu PSB &amp; Santri Aktif
+                SMP IT &amp; SMA IT · Sistem Terpadu PSB, Santri Aktif &amp; Data Alumni
               </p>
             </div>
           </div>
@@ -215,7 +224,7 @@ export function PortalHub({
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col justify-center px-4 sm:px-6 py-5 sm:py-8">
-        <div className="max-w-5xl w-full mx-auto space-y-4 sm:space-y-5">
+        <div className="max-w-6xl w-full mx-auto space-y-4 sm:space-y-5">
           {/* Auth Error Alert */}
           {authError && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 flex items-start justify-between gap-3 text-xs text-red-800 shadow-sm">
@@ -381,8 +390,8 @@ export function PortalHub({
             </div>
           </div>
 
-          {/* 2-Column Bento App Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch">
+          {/* 3-Column Bento App Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 items-stretch">
             {/* App Card 1: Dashboard PSB */}
             <div
               role="button"
@@ -397,14 +406,13 @@ export function PortalHub({
               className="group relative bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-500/70 p-5 sm:p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <div className="space-y-4">
-                {/* Top App Icon + Module Context */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md shadow-emerald-900/15 ring-4 ring-emerald-50 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md shadow-emerald-900/15 ring-4 ring-emerald-50 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
                       <GraduationCap className="w-6 h-6" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-emerald-700 font-mono">
+                      <div className="text-xs font-medium text-emerald-700 font-mono truncate">
                         PSB · {psbCardYear}
                         {isBasisDataPsb ? ' (Basis Data)' : ''}
                       </div>
@@ -415,12 +423,10 @@ export function PortalHub({
                   </div>
                 </div>
 
-                {/* Single Short Sentence (8 words) */}
                 <p className="text-sm text-slate-600 leading-snug">
                   Kelola pendaftar baru, target kuota, dan prospek wali.
                 </p>
 
-                {/* 2 Primary Stat Mini Boxes */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 group-hover:bg-emerald-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
@@ -448,7 +454,6 @@ export function PortalHub({
                 </div>
               </div>
 
-              {/* Full-Width CTA Button */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -476,14 +481,13 @@ export function PortalHub({
               className="group relative bg-white rounded-2xl border border-slate-200/90 hover:border-sky-500/70 p-5 sm:p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
             >
               <div className="space-y-4">
-                {/* Top App Icon + Module Context */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-700 text-white shadow-md shadow-sky-900/15 ring-4 ring-sky-50 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-700 text-white shadow-md shadow-sky-900/15 ring-4 ring-sky-50 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
                       <Users className="w-6 h-6" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-sky-700 font-mono">
+                      <div className="text-xs font-medium text-sky-700 font-mono truncate">
                         Santri · {santriCardYear}
                       </div>
                       <h3 className="text-lg font-bold text-slate-900 tracking-tight truncate">
@@ -493,12 +497,10 @@ export function PortalHub({
                   </div>
                 </div>
 
-                {/* Single Short Sentence (8 words) */}
                 <p className="text-sm text-slate-600 leading-snug">
-                  Pantau santri aktif kelas 7–12 dan data alumni.
+                  Pantau data santri aktif SMP IT (7–9) &amp; SMA IT (10–12).
                 </p>
 
-                {/* 2 Primary Stat Mini Boxes */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 group-hover:bg-sky-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
@@ -508,25 +510,24 @@ export function PortalHub({
                       {loading ? '—' : students.length}
                     </div>
                     <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                      SMP {santriSmpCount} · SMA {santriSmaCount}
+                      {santriPutra} Putra · {santriPutri} Putri
                     </div>
                   </div>
 
                   <div className="bg-slate-50 group-hover:bg-sky-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
-                      Jumlah Alumni
+                      Sebaran Unit
                     </div>
                     <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {loading ? '—' : alumniCount}
+                      {loading ? '—' : `${santriSmpCount} / ${santriSmaCount}`}
                     </div>
-                    <div className="text-[11px] text-sky-700 font-medium mt-0.5">
-                      Lulusan tercatat
+                    <div className="text-[11px] text-sky-700 font-medium font-mono mt-0.5">
+                      SMP IT · SMA IT
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Full-Width CTA Button */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -536,6 +537,80 @@ export function PortalHub({
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-sky-700 hover:bg-sky-800 active:bg-sky-900 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
               >
                 <span>Masuk ke Santri Aktif</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </button>
+            </div>
+
+            {/* App Card 3: Dashboard Data Alumni */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectPortal('alumni')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectPortal('alumni');
+                }
+              }}
+              className="group relative bg-white rounded-2xl border border-slate-200/90 hover:border-amber-500/70 p-5 sm:p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md shadow-amber-900/15 ring-4 ring-amber-50 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
+                      <Award className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-amber-700 font-mono truncate">
+                        Alumni · Semua Angkatan
+                      </div>
+                      <h3 className="text-lg font-bold text-slate-900 tracking-tight truncate">
+                        Dashboard Data Alumni
+                      </h3>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-600 leading-snug">
+                  Arsip lulusan SMP IT &amp; SMA IT serta kelanjutan studi.
+                </p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 group-hover:bg-amber-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
+                    <div className="text-xs font-medium text-slate-500">
+                      Total Alumni
+                    </div>
+                    <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+                      {loading ? '—' : alumni.length}
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                      {alumniPutra} Putra · {alumniPutri} Putri
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 group-hover:bg-amber-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
+                    <div className="text-xs font-medium text-slate-500">
+                      Unit Kelulusan
+                    </div>
+                    <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+                      {loading ? '—' : `${alumniSmaCount} / ${alumniSmpCount}`}
+                    </div>
+                    <div className="text-[11px] text-amber-700 font-medium font-mono mt-0.5">
+                      SMA IT · SMP IT
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectPortal('alumni');
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+              >
+                <span>Masuk ke Data Alumni</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

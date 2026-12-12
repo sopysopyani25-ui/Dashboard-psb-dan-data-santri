@@ -16,20 +16,22 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActiveView } from '../types/psb';
-import { SantriActiveTab } from '../types/santri';
+import { AlumniActiveTab, SantriActiveTab } from '../types/santri';
 import { useAuth } from '../contexts/AuthContext';
 
 interface SidebarProps {
-  activePortal: 'psb' | 'santri';
+  activePortal: 'psb' | 'santri' | 'alumni';
   activeView: ActiveView;
   santriTab: SantriActiveTab;
+  alumniTab: AlumniActiveTab;
   teamName: string;
   pendingRequestsCount?: number;
   onJoinWithPin?: (pin: string) => Promise<void>;
   onOpenTaModal?: () => void;
-  onSwitchPortal: (portal: 'hub' | 'psb' | 'santri') => void;
+  onSwitchPortal: (portal: 'hub' | 'psb' | 'santri' | 'alumni') => void;
   onNavigatePsb: (view: ActiveView) => void;
   onNavigateSantri: (tab: SantriActiveTab) => void;
+  onNavigateAlumni: (tab: AlumniActiveTab) => void;
   psbCounts: {
     totalApplicants: number;
     internalSma: number;
@@ -41,7 +43,11 @@ interface SidebarProps {
     totalAll: number;
     smp: number;
     sma: number;
-    alumniTotal: number;
+  };
+  alumniCounts: {
+    total: number;
+    sma: number;
+    smp: number;
   };
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -51,6 +57,7 @@ export function Sidebar({
   activePortal,
   activeView,
   santriTab,
+  alumniTab,
   teamName,
   pendingRequestsCount = 0,
   onJoinWithPin,
@@ -58,8 +65,10 @@ export function Sidebar({
   onSwitchPortal,
   onNavigatePsb,
   onNavigateSantri,
+  onNavigateAlumni,
   psbCounts,
   santriCounts,
+  alumniCounts,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
@@ -137,11 +146,31 @@ export function Sidebar({
       count: santriCounts.totalAll,
       Icon: Users,
     },
+  ];
+
+  const alumniNavItems: Array<{
+    id: AlumniActiveTab;
+    label: string;
+    count?: number;
+    Icon: typeof LayoutDashboard;
+  }> = [
     {
-      id: 'alumni',
-      label: 'Data Alumni',
-      count: santriCounts.alumniTotal,
+      id: 'all',
+      label: 'Semua Data Alumni',
+      count: alumniCounts.total,
       Icon: Award,
+    },
+    {
+      id: 'sma',
+      label: 'Alumni SMA IT (Kls 12)',
+      count: alumniCounts.sma,
+      Icon: GraduationCap,
+    },
+    {
+      id: 'smp',
+      label: 'Alumni SMP IT (Kls 9)',
+      count: alumniCounts.smp,
+      Icon: School,
     },
   ];
 
@@ -152,7 +181,11 @@ export function Sidebar({
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                activePortal === 'psb' ? 'bg-teal-600' : 'bg-sky-600'
+                activePortal === 'psb'
+                  ? 'bg-teal-600'
+                  : activePortal === 'santri'
+                    ? 'bg-sky-600'
+                    : 'bg-amber-600'
               }`}
             >
               <BookOpenCheck className="w-4 h-4 text-white" />
@@ -176,7 +209,7 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Back to 2-Choice Hub + Direct Portal Switch */}
+        {/* Back to 3-Choice Hub + Direct Portal Switch */}
         <div className="space-y-2">
           <button
             type="button"
@@ -187,23 +220,23 @@ export function Sidebar({
             className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-300 bg-slate-800/80 hover:bg-slate-800 hover:text-white rounded-lg transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-            <span>Pilihan 2 Dashboard</span>
+            <span>Pilihan 3 Dashboard</span>
           </button>
 
-          <div className="grid grid-cols-2 gap-1 bg-slate-800 p-1 rounded-lg">
+          <div className="flex items-center gap-1 bg-slate-800 p-1 rounded-lg">
             <button
               type="button"
               onClick={() => {
                 onSwitchPortal('psb');
                 onCloseMobile();
               }}
-              className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              className={`py-1.5 px-2.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 activePortal === 'psb'
                   ? 'bg-teal-600 text-white'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              Data PSB
+              PSB
             </button>
             <button
               type="button"
@@ -211,13 +244,27 @@ export function Sidebar({
                 onSwitchPortal('santri');
                 onCloseMobile();
               }}
-              className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              className={`flex-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 activePortal === 'santri'
                   ? 'bg-sky-600 text-white'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
               Santri Aktif
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSwitchPortal('alumni');
+                onCloseMobile();
+              }}
+              className={`flex-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                activePortal === 'alumni'
+                  ? 'bg-amber-600 text-white'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Data Alumni
             </button>
           </div>
         </div>
@@ -258,7 +305,7 @@ export function Sidebar({
               );
             })}
           </nav>
-        ) : (
+        ) : activePortal === 'santri' ? (
           <nav className="space-y-1" aria-label="Menu Utama Santri Aktif">
             {santriNavItems.map(({ id, label, count, Icon }) => {
               const active = santriTab === id;
@@ -284,6 +331,41 @@ export function Sidebar({
                     <span
                       className={`font-mono text-xs tabular-nums ${
                         active ? 'text-sky-100' : 'text-slate-400'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        ) : (
+          <nav className="space-y-1" aria-label="Menu Utama Data Alumni">
+            {alumniNavItems.map(({ id, label, count, Icon }) => {
+              const active = alumniTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    onNavigateAlumni(id);
+                    onCloseMobile();
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-amber-600 text-white'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  {typeof count === 'number' && (
+                    <span
+                      className={`font-mono text-xs tabular-nums ${
+                        active ? 'text-amber-100' : 'text-slate-400'
                       }`}
                     >
                       {count}
