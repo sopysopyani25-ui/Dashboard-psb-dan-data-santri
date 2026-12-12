@@ -19,9 +19,9 @@ interface SantriOverviewViewProps {
   psbYear?: string;
   loading: boolean;
   onNavigateTab: (tab: SantriActiveTab) => void;
+  onOpenAlumni?: () => void;
   onOpenNewStudent: (unitLevel?: 'SMP IT' | 'SMA IT') => void;
   onOpenPromotion?: () => void;
-  onOpenAlumniPortal?: () => void;
 }
 
 function formatPercent(part: number, whole: number): string {
@@ -101,12 +101,12 @@ export function SantriOverviewView({
   students,
   alumniCount = 0,
   activeYear,
-  psbYear,
+  psbYear: _psbYear,
   loading,
   onNavigateTab,
+  onOpenAlumni,
   onOpenNewStudent,
   onOpenPromotion,
-  onOpenAlumniPortal,
 }: SantriOverviewViewProps) {
   const activeAll = countGender(students);
   const activeSmp = countGender(
@@ -284,14 +284,14 @@ export function SantriOverviewView({
           })()}
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {onOpenAlumniPortal && (
+          {onOpenAlumni && (
             <button
               type="button"
-              onClick={onOpenAlumniPortal}
+              onClick={onOpenAlumni}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
             >
               <Award className="w-3.5 h-3.5 text-amber-700" />
-              <span>Buka Data Alumni ({alumniCount})</span>
+              <span>Data Alumni ({alumniCount})</span>
             </button>
           )}
           {onOpenPromotion && (

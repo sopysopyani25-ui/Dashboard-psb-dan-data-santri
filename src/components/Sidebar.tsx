@@ -16,14 +16,14 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActiveView } from '../types/psb';
-import { AlumniActiveTab, SantriActiveTab } from '../types/santri';
+import { AlumniTab, SantriActiveTab } from '../types/santri';
 import { useAuth } from '../contexts/AuthContext';
 
 interface SidebarProps {
   activePortal: 'psb' | 'santri' | 'alumni';
   activeView: ActiveView;
   santriTab: SantriActiveTab;
-  alumniTab: AlumniActiveTab;
+  alumniTab: AlumniTab;
   teamName: string;
   pendingRequestsCount?: number;
   onJoinWithPin?: (pin: string) => Promise<void>;
@@ -31,7 +31,7 @@ interface SidebarProps {
   onSwitchPortal: (portal: 'hub' | 'psb' | 'santri' | 'alumni') => void;
   onNavigatePsb: (view: ActiveView) => void;
   onNavigateSantri: (tab: SantriActiveTab) => void;
-  onNavigateAlumni: (tab: AlumniActiveTab) => void;
+  onNavigateAlumni: (tab: AlumniTab) => void;
   psbCounts: {
     totalApplicants: number;
     internalSma: number;
@@ -45,7 +45,7 @@ interface SidebarProps {
     sma: number;
   };
   alumniCounts: {
-    total: number;
+    totalAll: number;
     sma: number;
     smp: number;
   };
@@ -72,20 +72,12 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const {
-    user,
-    authReady,
-    isAdmin,
-    hasTeamAccess,
-    signingIn,
-    signInWithGoogle,
-    logout,
-  } = useAuth();
+  const { user, isAdmin, hasTeamAccess, signingIn, signInWithGoogle, logout } =
+    useAuth();
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [verifyingPin, setVerifyingPin] = useState(false);
-  const isCloudUser = Boolean(user && user.emailVerified);
-  const isCloudMode = Boolean(authReady && isCloudUser);
+  const isCloudMode = Boolean(user && user.emailVerified);
 
   const psbNavItems: Array<{
     id: ActiveView;
@@ -149,15 +141,15 @@ export function Sidebar({
   ];
 
   const alumniNavItems: Array<{
-    id: AlumniActiveTab;
+    id: AlumniTab;
     label: string;
     count?: number;
-    Icon: typeof LayoutDashboard;
+    Icon: typeof Award;
   }> = [
     {
       id: 'all',
       label: 'Semua Data Alumni',
-      count: alumniCounts.total,
+      count: alumniCounts.totalAll,
       Icon: Award,
     },
     {
@@ -223,14 +215,14 @@ export function Sidebar({
             <span>Pilihan 3 Dashboard</span>
           </button>
 
-          <div className="flex items-center gap-1 bg-slate-800 p-1 rounded-lg">
+          <div className="grid grid-cols-3 gap-1 bg-slate-800 p-1 rounded-lg">
             <button
               type="button"
               onClick={() => {
                 onSwitchPortal('psb');
                 onCloseMobile();
               }}
-              className={`py-1.5 px-2.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
                 activePortal === 'psb'
                   ? 'bg-teal-600 text-white'
                   : 'text-slate-300 hover:text-white'
@@ -244,7 +236,7 @@ export function Sidebar({
                 onSwitchPortal('santri');
                 onCloseMobile();
               }}
-              className={`flex-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
                 activePortal === 'santri'
                   ? 'bg-sky-600 text-white'
                   : 'text-slate-300 hover:text-white'
@@ -258,7 +250,7 @@ export function Sidebar({
                 onSwitchPortal('alumni');
                 onCloseMobile();
               }}
-              className={`flex-1 py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-1.5 px-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
                 activePortal === 'alumni'
                   ? 'bg-amber-600 text-white'
                   : 'text-slate-300 hover:text-white'
@@ -379,7 +371,7 @@ export function Sidebar({
       </div>
 
       <div className="p-4 border-t border-slate-800 space-y-2.5">
-        {isCloudUser ? (
+        {isCloudMode ? (
           <>
             <div className="min-w-0">
               <div className="text-xs font-semibold text-white truncate">
@@ -387,16 +379,10 @@ export function Sidebar({
               </div>
               <div className="text-xs text-slate-400 truncate">
                 {user?.email || '-'} ·{' '}
-                {!authReady
-                  ? 'Memeriksa akses...'
-                  : isAdmin
-                    ? 'Admin'
-                    : hasTeamAccess
-                      ? 'Tim Aktif'
-                      : 'Belum Verifikasi'}
+                {isAdmin ? 'Admin' : hasTeamAccess ? 'Tim Aktif' : 'Belum Verifikasi'}
               </div>
             </div>
-            {isCloudMode && !hasTeamAccess && onJoinWithPin && (
+            {!hasTeamAccess && onJoinWithPin && (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();

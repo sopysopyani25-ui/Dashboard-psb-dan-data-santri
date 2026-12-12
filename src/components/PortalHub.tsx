@@ -27,7 +27,7 @@ interface PortalHubProps {
   applicants: Applicant[];
   leads: Lead[];
   students: ActiveStudent[];
-  alumni?: Alumni[];
+  alumni: Alumni[];
   santriYear: string;
   taConfig: AcademicYearConfig;
   availableYears: string[];
@@ -47,7 +47,7 @@ export function PortalHub({
   applicants,
   leads: _leads,
   students,
-  alumni = [],
+  alumni,
   santriYear,
   taConfig,
   availableYears,
@@ -64,7 +64,6 @@ export function PortalHub({
 }: PortalHubProps) {
   const {
     user,
-    authReady,
     isAdmin,
     hasTeamAccess,
     authError,
@@ -77,8 +76,7 @@ export function PortalHub({
   const [pinInput, setPinInput] = useState('');
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
-  const isCloudUser = Boolean(user && user.emailVerified);
-  const isCloudMode = Boolean(authReady && isCloudUser);
+  const isCloudMode = Boolean(user && user.emailVerified);
 
   // PSB metrics
   const psbActiveApplicants = applicants.filter(
@@ -106,16 +104,16 @@ export function PortalHub({
       : 0;
 
   // Santri Aktif metrics
-  const santriSmpCount = students.filter((s) => s.unitLevel === 'SMP IT').length;
-  const santriSmaCount = students.filter((s) => s.unitLevel === 'SMA IT').length;
   const santriPutra = students.filter((s) => s.gender === 'Putra').length;
   const santriPutri = students.filter((s) => s.gender === 'Putri').length;
+  const santriSmpCount = students.filter((s) => s.unitLevel === 'SMP IT').length;
+  const santriSmaCount = students.filter((s) => s.unitLevel === 'SMA IT').length;
 
-  // Data Alumni metrics
-  const alumniSmaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
-  const alumniSmpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
+  // Alumni metrics
   const alumniPutra = alumni.filter((a) => a.gender === 'Putra').length;
   const alumniPutri = alumni.filter((a) => a.gender === 'Putri').length;
+  const alumniSmaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
+  const alumniSmpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
 
   const psbCardYear =
     taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`;
@@ -195,7 +193,7 @@ export function PortalHub({
               </button>
             </div>
 
-            {isCloudUser ? (
+            {isCloudMode ? (
               <button
                 type="button"
                 onClick={logout}
@@ -243,12 +241,8 @@ export function PortalHub({
           )}
 
           {/* Compact Sync / PIN Access Notice */}
-          {isCloudUser ? (
-            !authReady ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-600 shadow-sm">
-                Memeriksa akses admin dan tim cloud...
-              </div>
-            ) : hasTeamAccess ? (
+          {isCloudMode ? (
+            hasTeamAccess ? (
               isAdmin &&
               pendingRequestsCount > 0 && (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
@@ -378,12 +372,10 @@ export function PortalHub({
                 )}
                 <span>
                   {yearSummaryLine} ·{' '}
-                  {isCloudUser
-                    ? !authReady
-                      ? 'Memeriksa Akses Cloud...'
-                      : hasTeamAccess
-                        ? 'Cloud Tersinkron'
-                        : 'Menunggu Verifikasi PIN'
+                  {isCloudMode
+                    ? hasTeamAccess
+                      ? 'Cloud Tersinkron'
+                      : 'Menunggu Verifikasi PIN'
                     : 'Mode Lokal'}
                 </span>
               </p>
@@ -406,6 +398,7 @@ export function PortalHub({
               className="group relative bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-500/70 p-5 sm:p-6 shadow-sm hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition-all duration-200 flex flex-col justify-between gap-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <div className="space-y-4">
+                {/* Top App Icon + Module Context */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-md shadow-emerald-900/15 ring-4 ring-emerald-50 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
@@ -427,6 +420,7 @@ export function PortalHub({
                   Kelola pendaftar baru, target kuota, dan prospek wali.
                 </p>
 
+                {/* 2 Primary Stat Mini Boxes */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 group-hover:bg-emerald-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
@@ -518,10 +512,10 @@ export function PortalHub({
                     <div className="text-xs font-medium text-slate-500">
                       Sebaran Unit
                     </div>
-                    <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+                    <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap mt-0.5">
                       {loading ? '—' : `${santriSmpCount} / ${santriSmaCount}`}
                     </div>
-                    <div className="text-[11px] text-sky-700 font-medium font-mono mt-0.5">
+                    <div className="text-[11px] text-sky-700 font-medium mt-0.5">
                       SMP IT · SMA IT
                     </div>
                   </div>
@@ -592,10 +586,10 @@ export function PortalHub({
                     <div className="text-xs font-medium text-slate-500">
                       SMA IT / SMP IT
                     </div>
-                    <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+                    <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums whitespace-nowrap mt-0.5">
                       {loading ? '—' : `${alumniSmaCount} / ${alumniSmpCount}`}
                     </div>
-                    <div className="text-[11px] text-amber-700 font-medium font-mono mt-0.5">
+                    <div className="text-[11px] text-amber-700 font-medium mt-0.5">
                       Alumni · Lulusan
                     </div>
                   </div>

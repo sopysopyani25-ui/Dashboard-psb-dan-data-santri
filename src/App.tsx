@@ -124,8 +124,8 @@ import {
   ActiveStudent,
   ActiveStudentFormInput,
   Alumni,
-  AlumniActiveTab,
   AlumniFormInput,
+  AlumniTab,
   SantriActiveTab,
 } from './types/santri';
 import {
@@ -154,10 +154,10 @@ const SANTRI_VIEW_TITLES: Record<SantriActiveTab, string> = {
   all: 'Seluruh Data Santri SMP IT & SMA IT',
 };
 
-const ALUMNI_VIEW_TITLES: Record<AlumniActiveTab, string> = {
-  all: 'Seluruh Data Alumni SMA IT & Lulusan SMP IT',
-  sma: 'Data Alumni SMA IT',
-  smp: 'Data Lulusan SMP IT',
+const ALUMNI_VIEW_TITLES: Record<AlumniTab, string> = {
+  all: 'Data Alumni SMA IT & Lulusan SMP IT',
+  sma: 'Data Alumni SMA IT (Kelas 12)',
+  smp: 'Data Lulusan SMP IT (Kelas 9)',
 };
 
 function readPortalFromUrl(): PortalMode {
@@ -180,7 +180,7 @@ function DashboardShell() {
   );
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [santriTab, setSantriTab] = useState<SantriActiveTab>('overview');
-  const [alumniTab, setAlumniTab] = useState<AlumniActiveTab>('all');
+  const [alumniTab, setAlumniTab] = useState<AlumniTab>('all');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [taConfig, setTaConfig] = useState<AcademicYearConfig>(() =>
@@ -248,18 +248,15 @@ function DashboardShell() {
   const uid = user?.uid;
   const emailVerified = Boolean(user?.emailVerified);
   const isCloudMode = Boolean(authReady && uid && emailVerified);
-  const canManagePromotion = !isCloudMode || isAdmin;
-  const [lastPromotionRollback, setLastPromotionRollback] =
+  const migratedSessionKeyRef = useRef<string>('');
+  const [lastRollback, setLastRollback] =
     useState<PromotionRollbackRecord | null>(() =>
       loadLastPromotionRollback('local')
     );
-  const migratedSessionKeyRef = useRef<string>('');
 
   useEffect(() => {
-    setLastPromotionRollback(
-      loadLastPromotionRollback(isCloudMode ? 'cloud' : 'local')
-    );
-  }, [isCloudMode, promotionModalOpen]);
+    setLastRollback(loadLastPromotionRollback(isCloudMode ? 'cloud' : 'local'));
+  }, [isCloudMode]);
 
   const switchPortal = (portal: PortalMode) => {
     setActivePortal(portal);
@@ -729,11 +726,7 @@ function DashboardShell() {
       advancePsbYearTo: string | null;
     }
   ) => {
-    if (isCloudMode && !isAdmin) {
-      throw new Error('Hanya Admin yang dapat menjalankan proses kenaikan kelas.');
-    }
     const previousActiveYear = taConfig.activeYear;
-
     const res =
       isCloudMode && user
         ? await executeCloudPromotionAndImport(
@@ -745,23 +738,6 @@ function DashboardShell() {
 
     if (!isCloudMode) {
       refreshLocalState();
-    }
-
-    if (res.createdStudentIds.length > 0 || res.createdAlumniIds.length > 0) {
-      const record: PromotionRollbackRecord = {
-        mode: isCloudMode ? 'cloud' : 'local',
-        sourceYear: meta.sourceSantriYear,
-        targetYear: meta.targetSantriYear,
-        previousActiveYear,
-        createdStudentIds: res.createdStudentIds,
-        createdAlumniIds: res.createdAlumniIds,
-        promotedCount: res.promotedCount,
-        graduatedCount: res.graduatedCount,
-        importedPsbCount: res.importedPsbCount,
-        executedAtIso: new Date().toISOString(),
-      };
-      saveLastPromotionRollback(record);
-      setLastPromotionRollback(record);
     }
 
     const extraYears = [meta.targetSantriYear];
@@ -785,31 +761,43 @@ function DashboardShell() {
       setSantriYearOverride(meta.targetSantriYear);
     }
 
+    if (res.createdStudentIds.length > 0 || res.createdAlumniIds.length > 0) {
+      const record: PromotionRollbackRecord = {
+        mode: isCloudMode ? 'cloud' : 'local',
+        sourceYear: meta.sourceSantriYear,
+        targetYear: meta.targetSantriYear,
+        previousActiveYear,
+        createdStudentIds: res.createdStudentIds,
+        createdAlumniIds: res.createdAlumniIds,
+        promotedCount: res.promotedCount,
+        graduatedCount: res.graduatedCount,
+        importedPsbCount: res.importedPsbCount,
+        executedAtIso: new Date().toISOString(),
+      };
+      saveLastPromotionRollback(record);
+      setLastRollback(record);
+    }
+
     return res;
   };
 
   const handleRollbackPromotion = async (record: PromotionRollbackRecord) => {
-    if (isCloudMode && !isAdmin) {
-      throw new Error('Hanya Admin yang dapat membatalkan kenaikan kelas.');
-    }
-    const res = isCloudMode
-      ? await rollbackCloudPromotionAndImport(
-          record.createdStudentIds,
-          record.createdAlumniIds
-        )
-      : rollbackLocalPromotionAndImport(
-          record.createdStudentIds,
-          record.createdAlumniIds
-        );
+    const res =
+      record.mode === 'cloud'
+        ? await rollbackCloudPromotionAndImport(
+            record.createdStudentIds,
+            record.createdAlumniIds
+          )
+        : rollbackLocalPromotionAndImport(
+            record.createdStudentIds,
+            record.createdAlumniIds
+          );
 
-    if (!isCloudMode) {
+    if (record.mode === 'local') {
       refreshLocalState();
     }
 
-    if (
-      record.previousActiveYear &&
-      record.previousActiveYear !== taConfig.activeYear
-    ) {
+    if (record.previousActiveYear) {
       const restoredConfig = saveAcademicYearConfig({
         ...taConfig,
         activeYear: record.previousActiveYear,
@@ -822,7 +810,7 @@ function DashboardShell() {
 
     setSantriYearOverride('AUTO');
     clearLastPromotionRollback();
-    setLastPromotionRollback(null);
+    setLastRollback(null);
     return res;
   };
 
@@ -915,6 +903,7 @@ function DashboardShell() {
   const santriSmaCount = scopedStudents.filter(
     (s) => s.unitLevel === 'SMA IT'
   ).length;
+
   const alumniSmaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
   const alumniSmpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
 
@@ -970,7 +959,7 @@ function DashboardShell() {
               sma: santriSmaCount,
             }}
             alumniCounts={{
-              total: alumni.length,
+              totalAll: alumni.length,
               sma: alumniSmaCount,
               smp: alumniSmpCount,
             }}
@@ -997,8 +986,8 @@ function DashboardShell() {
                       ? `Data PSB (${taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`})`
                       : activePortal === 'santri'
                         ? `Data Santri Aktif (${santriEffectiveYear === 'ALL' ? 'Semua TA' : `TA ${santriEffectiveYear}`})`
-                        : 'Arsip Data Alumni (Semua Angkatan)'} ·{' '}
-                    {isCloudMode ? 'Sinkronisasi Cloud' : taConfig.teamName}
+                        : 'Arsip Data Alumni (Semua Angkatan)'}{' '}
+                    · {isCloudMode ? 'Sinkronisasi Cloud' : taConfig.teamName}
                   </div>
                   <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
                     {activePortal === 'psb'
@@ -1084,10 +1073,10 @@ function DashboardShell() {
                     type="button"
                     onClick={() => setTaModalOpen(true)}
                     title="Kelola Tahun Ajaran & Tim"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <CalendarRange className="w-3.5 h-3.5 text-amber-700" />
-                    <span className="hidden md:inline">Kelola TA</span>
+                    <span className="hidden sm:inline">Kelola TA</span>
                   </button>
                 )}
 
@@ -1120,16 +1109,14 @@ function DashboardShell() {
                   </>
                 ) : activePortal === 'santri' ? (
                   <>
-                    {canManagePromotion && (
-                      <button
-                        type="button"
-                        onClick={() => setPromotionModalOpen(true)}
-                        className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
-                        <span>Naik Kelas & Impor PSB</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPromotionModalOpen(true)}
+                      className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Naik Kelas & Impor PSB</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1150,11 +1137,7 @@ function DashboardShell() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>
-                      {alumniTab === 'smp'
-                        ? 'Tambah Lulusan SMP'
-                        : 'Tambah Alumni'}
-                    </span>
+                    <span>Tambah Alumni</span>
                   </button>
                 )}
               </div>
@@ -1180,6 +1163,8 @@ function DashboardShell() {
                       onNavigate={setActiveView}
                       onOpenNewApplicant={handleOpenNewApplicant}
                       onOpenNewLead={() => handleOpenNewLead()}
+                      onEditApplicant={handleOpenEditApplicant}
+                      onChangeStatus={(item) => setStatusTarget(item)}
                       quotaVersion={quotaVersion}
                       onQuotaSaved={handleQuotaSaved}
                     />
@@ -1248,13 +1233,9 @@ function DashboardShell() {
                       psbYear={taConfig.activeYear}
                       loading={loadingData}
                       onNavigateTab={setSantriTab}
+                      onOpenAlumni={() => switchPortal('alumni')}
                       onOpenNewStudent={handleOpenNewStudent}
-                      onOpenAlumniPortal={() => switchPortal('alumni')}
-                      onOpenPromotion={
-                        canManagePromotion
-                          ? () => setPromotionModalOpen(true)
-                          : undefined
-                      }
+                      onOpenPromotion={() => setPromotionModalOpen(true)}
                     />
                   ) : (
                     <SantriTableView
@@ -1266,18 +1247,14 @@ function DashboardShell() {
                       onDelete={(item) =>
                         setDeleteTarget({ type: 'student', item })
                       }
-                      onOpenPromotion={
-                        canManagePromotion
-                          ? () => setPromotionModalOpen(true)
-                          : undefined
-                      }
+                      onOpenPromotion={() => setPromotionModalOpen(true)}
                     />
                   )}
                 </>
               ) : (
                 <AlumniView
-                  mode={alumniTab}
                   alumni={alumni}
+                  activeTab={alumniTab}
                   onAddNew={handleOpenNewAlumni}
                   onEdit={handleOpenEditAlumni}
                   onDelete={(item) =>
@@ -1340,8 +1317,8 @@ function DashboardShell() {
 
       <GradePromotionModal
         open={promotionModalOpen}
-        canExecutePromotion={canManagePromotion}
-        lastRollback={lastPromotionRollback}
+        canExecutePromotion={!isCloudMode || isAdmin}
+        lastRollback={lastRollback}
         availableYears={availableYears}
         defaultSantriYear={santriEffectiveYear}
         defaultPsbYear={taConfig.activeYear}
