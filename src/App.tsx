@@ -155,9 +155,9 @@ const SANTRI_VIEW_TITLES: Record<SantriActiveTab, string> = {
 };
 
 const ALUMNI_VIEW_TITLES: Record<AlumniActiveTab, string> = {
-  all: 'Seluruh Data Alumni SMP IT & SMA IT Ummul Quro',
-  sma: 'Data Alumni SMA IT (Lulusan Kelas 12)',
-  smp: 'Data Alumni SMP IT (Lulusan Kelas 9)',
+  all: 'Seluruh Data Alumni SMA IT & Lulusan SMP IT',
+  sma: 'Data Alumni SMA IT',
+  smp: 'Data Lulusan SMP IT',
 };
 
 function readPortalFromUrl(): PortalMode {
@@ -1150,7 +1150,11 @@ function DashboardShell() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Tambah Alumni</span>
+                    <span>
+                      {alumniTab === 'smp'
+                        ? 'Tambah Lulusan SMP'
+                        : 'Tambah Alumni'}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1327,6 +1331,7 @@ function DashboardShell() {
       <AlumniFormModal
         open={alumniModalOpen}
         editingAlumni={editingAlumni}
+        defaultUnit={alumniTab === 'smp' ? 'SMP IT' : 'SMA IT'}
         availableYears={availableYears}
         defaultAcademicYear={defaultSantriFormYear}
         onClose={() => setAlumniModalOpen(false)}

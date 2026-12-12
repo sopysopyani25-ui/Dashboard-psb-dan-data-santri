@@ -572,13 +572,13 @@ export function PortalHub({
                 </div>
 
                 <p className="text-sm text-slate-600 leading-snug">
-                  Arsip lulusan SMP IT &amp; SMA IT serta kelanjutan studi.
+                  Arsip Alumni SMA IT &amp; Lulusan SMP IT beserta kelanjutan studi.
                 </p>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 group-hover:bg-amber-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
-                      Total Alumni
+                      Total Tercatat
                     </div>
                     <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
                       {loading ? '—' : alumni.length}
@@ -590,13 +590,13 @@ export function PortalHub({
 
                   <div className="bg-slate-50 group-hover:bg-amber-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
-                      Unit Kelulusan
+                      SMA IT / SMP IT
                     </div>
                     <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
                       {loading ? '—' : `${alumniSmaCount} / ${alumniSmpCount}`}
                     </div>
                     <div className="text-[11px] text-amber-700 font-medium font-mono mt-0.5">
-                      SMA IT · SMP IT
+                      Alumni · Lulusan
                     </div>
                   </div>
                 </div>

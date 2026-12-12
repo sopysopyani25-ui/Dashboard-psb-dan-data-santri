@@ -162,13 +162,13 @@ export function Sidebar({
     },
     {
       id: 'sma',
-      label: 'Alumni SMA IT (Kls 12)',
+      label: 'Alumni SMA IT',
       count: alumniCounts.sma,
       Icon: GraduationCap,
     },
     {
       id: 'smp',
-      label: 'Alumni SMP IT (Kls 9)',
+      label: 'Lulusan SMP IT',
       count: alumniCounts.smp,
       Icon: School,
     },

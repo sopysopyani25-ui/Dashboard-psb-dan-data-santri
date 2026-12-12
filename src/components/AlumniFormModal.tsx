@@ -8,6 +8,7 @@ import { validateAlumniInput } from '../utils/santriValidation';
 interface AlumniFormModalProps {
   open: boolean;
   editingAlumni: Alumni | null;
+  defaultUnit?: TargetLevel;
   availableYears: string[];
   defaultAcademicYear: string;
   onClose: () => void;
@@ -16,7 +17,8 @@ interface AlumniFormModalProps {
 
 function buildDefaultAlumniForm(
   editing: Alumni | null,
-  defaultAcademicYear: string
+  defaultAcademicYear: string,
+  defaultUnit: TargetLevel = 'SMA IT'
 ): AlumniFormInput {
   if (editing) {
     return {
@@ -41,8 +43,8 @@ function buildDefaultAlumniForm(
     nis: `UQ-AL-${Math.floor(1000 + Math.random() * 9000)}`,
     fullName: '',
     gender: 'Putra',
-    unitLevel: 'SMA IT',
-    lastClassName: '12 IPA Ikhwan',
+    unitLevel: defaultUnit,
+    lastClassName: defaultUnit === 'SMP IT' ? '9A Ikhwan' : '12 IPA Ikhwan',
     originRegion: 'Kota Tasikmalaya',
     guardianName: '',
     guardianPhone: '',
@@ -55,23 +57,26 @@ function buildDefaultAlumniForm(
 export function AlumniFormModal({
   open,
   editingAlumni,
+  defaultUnit = 'SMA IT',
   availableYears,
   defaultAcademicYear,
   onClose,
   onSubmit,
 }: AlumniFormModalProps) {
   const [form, setForm] = useState<AlumniFormInput>(() =>
-    buildDefaultAlumniForm(editingAlumni, defaultAcademicYear)
+    buildDefaultAlumniForm(editingAlumni, defaultAcademicYear, defaultUnit)
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setForm(buildDefaultAlumniForm(editingAlumni, defaultAcademicYear));
+      setForm(
+        buildDefaultAlumniForm(editingAlumni, defaultAcademicYear, defaultUnit)
+      );
       setError(null);
     }
-  }, [open, editingAlumni, defaultAcademicYear]);
+  }, [open, editingAlumni, defaultAcademicYear, defaultUnit]);
 
   if (!open) return null;
 
@@ -101,11 +106,13 @@ export function AlumniFormModal({
           <div>
             <h2 className="text-base font-bold text-slate-900">
               {editingAlumni
-                ? `Edit Data Alumni — ${editingAlumni.fullName}`
-                : 'Tambah Data Alumni Pesantren'}
+                ? `Edit Data — ${editingAlumni.fullName}`
+                : defaultUnit === 'SMP IT'
+                  ? 'Tambah Data Lulusan SMP IT'
+                  : 'Tambah Data Alumni Pesantren'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Arsip alumni lulusan SMA IT (Kelas 12) atau SMP IT (Kelas 9) Ummul Quro Tasikmalaya
+              Arsip Alumni SMA IT &amp; Lulusan SMP IT Ummul Quro Tasikmalaya
             </p>
           </div>
           <button
@@ -230,8 +237,8 @@ export function AlumniFormModal({
                 }
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-sky-700 bg-white"
               >
-                <option value="SMA IT">SMA IT (Kelas 12)</option>
-                <option value="SMP IT">SMP IT (Kelas 9)</option>
+                <option value="SMA IT">Alumni SMA IT</option>
+                <option value="SMP IT">Lulusan SMP IT</option>
               </select>
             </div>
 
