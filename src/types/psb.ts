@@ -278,6 +278,7 @@ export const INFO_SOURCE_OPTIONS: string[] = [
   'Survey Langsung',
   'Rekan Kerja / Teman',
   'Brosur / Spanduk',
+  'Khidmatul Mujtama',
 ];
 
 export function getInfoSourceDetailHint(source: string): {
@@ -324,6 +325,11 @@ export function getInfoSourceDetailHint(source: string): {
       return {
         label: 'Lokasi Spanduk / Brosur',
         placeholder: 'Contoh: Spanduk Simpang Singaparna / Brosur Masjid',
+      };
+    case 'Khidmatul Mujtama':
+      return {
+        label: 'Detail Program / Lokasi Khidmatul Mujtama',
+        placeholder: 'Contoh: Lokasi desa pengabdian / nama santri atau panitia',
       };
     default:
       return {

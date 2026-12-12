@@ -546,6 +546,8 @@ export function executeLocalPromotionAndImport(
   promotedCount: number;
   graduatedCount: number;
   importedPsbCount: number;
+  createdStudentIds: string[];
+  createdAlumniIds: string[];
 } {
   const now = Date.now();
   const newStudents: StoredStudent[] = [
@@ -587,5 +589,38 @@ export function executeLocalPromotionAndImport(
     promotedCount: plan.promotedStudents.length,
     graduatedCount: plan.graduatedAlumni.length,
     importedPsbCount: plan.importedFromPsb.length,
+    createdStudentIds: newStudents.map((s) => s.id),
+    createdAlumniIds: newAlumni.map((a) => a.id),
+  };
+}
+
+export function rollbackLocalPromotionAndImport(
+  studentIds: string[],
+  alumniIds: string[]
+): { deletedStudents: number; deletedAlumni: number } {
+  const studentSet = new Set(studentIds);
+  const alumniSet = new Set(alumniIds);
+  let deletedStudents = 0;
+  let deletedAlumni = 0;
+
+  if (studentSet.size > 0) {
+    const existingStudents = readStored();
+    const remainingStudents = existingStudents.filter(
+      (item) => !(item.id && studentSet.has(item.id))
+    );
+    deletedStudents = existingStudents.length - remainingStudents.length;
+    writeStored(remainingStudents);
+  }
+  if (alumniSet.size > 0) {
+    const existingAlumni = readStoredAlumni();
+    const remainingAlumni = existingAlumni.filter(
+      (item) => !(item.id && alumniSet.has(item.id))
+    );
+    deletedAlumni = existingAlumni.length - remainingAlumni.length;
+    writeStoredAlumni(remainingAlumni);
+  }
+  return {
+    deletedStudents,
+    deletedAlumni,
   };
 }

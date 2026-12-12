@@ -78,6 +78,7 @@ import {
   executeLocalPromotionAndImport,
   loadLocalActiveStudents,
   loadLocalAlumni,
+  rollbackLocalPromotionAndImport,
   updateLocalActiveStudent,
   updateLocalAlumni,
 } from './services/localSantriService';
@@ -100,6 +101,7 @@ import {
   deleteActiveStudent,
   deleteAlumni,
   executeCloudPromotionAndImport,
+  rollbackCloudPromotionAndImport,
   subscribeActiveStudents,
   subscribeAlumni,
   updateActiveStudent,
@@ -125,7 +127,13 @@ import {
   AlumniFormInput,
   SantriActiveTab,
 } from './types/santri';
-import { PromotionPlan } from './utils/promotionPlanner';
+import {
+  clearLastPromotionRollback,
+  loadLastPromotionRollback,
+  PromotionPlan,
+  PromotionRollbackRecord,
+  saveLastPromotionRollback,
+} from './utils/promotionPlanner';
 
 type PortalMode = 'hub' | 'psb' | 'santri';
 
@@ -231,7 +239,18 @@ function DashboardShell() {
   const uid = user?.uid;
   const emailVerified = Boolean(user?.emailVerified);
   const isCloudMode = Boolean(authReady && uid && emailVerified);
+  const canManagePromotion = !isCloudMode || isAdmin;
+  const [lastPromotionRollback, setLastPromotionRollback] =
+    useState<PromotionRollbackRecord | null>(() =>
+      loadLastPromotionRollback('local')
+    );
   const migratedSessionKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    setLastPromotionRollback(
+      loadLastPromotionRollback(isCloudMode ? 'cloud' : 'local')
+    );
+  }, [isCloudMode, promotionModalOpen]);
 
   const switchPortal = (portal: PortalMode) => {
     setActivePortal(portal);
@@ -696,10 +715,16 @@ function DashboardShell() {
   const handleExecutePromotion = async (
     plan: PromotionPlan,
     meta: {
+      sourceSantriYear: string;
       targetSantriYear: string;
       advancePsbYearTo: string | null;
     }
   ) => {
+    if (isCloudMode && !isAdmin) {
+      throw new Error('Hanya Admin yang dapat menjalankan proses kenaikan kelas.');
+    }
+    const previousActiveYear = taConfig.activeYear;
+
     const res =
       isCloudMode && user
         ? await executeCloudPromotionAndImport(
@@ -711,6 +736,23 @@ function DashboardShell() {
 
     if (!isCloudMode) {
       refreshLocalState();
+    }
+
+    if (res.createdStudentIds.length > 0 || res.createdAlumniIds.length > 0) {
+      const record: PromotionRollbackRecord = {
+        mode: isCloudMode ? 'cloud' : 'local',
+        sourceYear: meta.sourceSantriYear,
+        targetYear: meta.targetSantriYear,
+        previousActiveYear,
+        createdStudentIds: res.createdStudentIds,
+        createdAlumniIds: res.createdAlumniIds,
+        promotedCount: res.promotedCount,
+        graduatedCount: res.graduatedCount,
+        importedPsbCount: res.importedPsbCount,
+        executedAtIso: new Date().toISOString(),
+      };
+      saveLastPromotionRollback(record);
+      setLastPromotionRollback(record);
     }
 
     const extraYears = [meta.targetSantriYear];
@@ -734,6 +776,44 @@ function DashboardShell() {
       setSantriYearOverride(meta.targetSantriYear);
     }
 
+    return res;
+  };
+
+  const handleRollbackPromotion = async (record: PromotionRollbackRecord) => {
+    if (isCloudMode && !isAdmin) {
+      throw new Error('Hanya Admin yang dapat membatalkan kenaikan kelas.');
+    }
+    const res = isCloudMode
+      ? await rollbackCloudPromotionAndImport(
+          record.createdStudentIds,
+          record.createdAlumniIds
+        )
+      : rollbackLocalPromotionAndImport(
+          record.createdStudentIds,
+          record.createdAlumniIds
+        );
+
+    if (!isCloudMode) {
+      refreshLocalState();
+    }
+
+    if (
+      record.previousActiveYear &&
+      record.previousActiveYear !== taConfig.activeYear
+    ) {
+      const restoredConfig = saveAcademicYearConfig({
+        ...taConfig,
+        activeYear: record.previousActiveYear,
+      });
+      setTaConfig(restoredConfig);
+      if (isCloudMode && hasTeamAccess) {
+        saveCloudWorkspaceSettings(restoredConfig).catch(() => {});
+      }
+    }
+
+    setSantriYearOverride('AUTO');
+    clearLastPromotionRollback();
+    setLastPromotionRollback(null);
     return res;
   };
 
@@ -1009,14 +1089,16 @@ function DashboardShell() {
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setPromotionModalOpen(true)}
-                      className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
-                      <span>Naik Kelas & Impor PSB</span>
-                    </button>
+                    {canManagePromotion && (
+                      <button
+                        type="button"
+                        onClick={() => setPromotionModalOpen(true)}
+                        className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
+                        <span>Naik Kelas & Impor PSB</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -1129,7 +1211,11 @@ function DashboardShell() {
                       loading={loadingData}
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
-                      onOpenPromotion={() => setPromotionModalOpen(true)}
+                      onOpenPromotion={
+                        canManagePromotion
+                          ? () => setPromotionModalOpen(true)
+                          : undefined
+                      }
                     />
                   ) : santriTab === 'alumni' ? (
                     <AlumniView
@@ -1150,7 +1236,11 @@ function DashboardShell() {
                       onDelete={(item) =>
                         setDeleteTarget({ type: 'student', item })
                       }
-                      onOpenPromotion={() => setPromotionModalOpen(true)}
+                      onOpenPromotion={
+                        canManagePromotion
+                          ? () => setPromotionModalOpen(true)
+                          : undefined
+                      }
                     />
                   )}
                 </>
@@ -1209,6 +1299,8 @@ function DashboardShell() {
 
       <GradePromotionModal
         open={promotionModalOpen}
+        canExecutePromotion={canManagePromotion}
+        lastRollback={lastPromotionRollback}
         availableYears={availableYears}
         defaultSantriYear={santriEffectiveYear}
         defaultPsbYear={taConfig.activeYear}
@@ -1217,6 +1309,7 @@ function DashboardShell() {
         allAlumni={alumni}
         onClose={() => setPromotionModalOpen(false)}
         onExecute={handleExecutePromotion}
+        onRollback={handleRollbackPromotion}
       />
 
       <AcademicYearModal

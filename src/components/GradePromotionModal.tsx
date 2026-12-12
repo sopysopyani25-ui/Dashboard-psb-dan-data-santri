@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   GraduationCap,
   Info,
+  Lock,
   RefreshCw,
+  RotateCcw,
   Users,
   X,
 } from 'lucide-react';
@@ -19,11 +22,15 @@ import { ActiveStudent, Alumni } from '../types/santri';
 import {
   buildPromotionPlan,
   deriveGraduationYear,
+  isJulyPromotionMonth,
   PromotionPlan,
+  PromotionRollbackRecord,
 } from '../utils/promotionPlanner';
 
 interface GradePromotionModalProps {
   open: boolean;
+  canExecutePromotion?: boolean;
+  lastRollback?: PromotionRollbackRecord | null;
   availableYears: string[];
   defaultSantriYear: string;
   defaultPsbYear: string;
@@ -34,6 +41,7 @@ interface GradePromotionModalProps {
   onExecute: (
     plan: PromotionPlan,
     meta: {
+      sourceSantriYear: string;
       targetSantriYear: string;
       advancePsbYearTo: string | null;
     }
@@ -41,11 +49,19 @@ interface GradePromotionModalProps {
     promotedCount: number;
     graduatedCount: number;
     importedPsbCount: number;
+    createdStudentIds: string[];
+    createdAlumniIds: string[];
+  }>;
+  onRollback?: (record: PromotionRollbackRecord) => Promise<{
+    deletedStudents: number;
+    deletedAlumni: number;
   }>;
 }
 
 export function GradePromotionModal({
   open,
+  canExecutePromotion = true,
+  lastRollback = null,
   availableYears,
   defaultSantriYear,
   defaultPsbYear,
@@ -54,6 +70,7 @@ export function GradePromotionModal({
   allAlumni,
   onClose,
   onExecute,
+  onRollback,
 }: GradePromotionModalProps) {
   const safeDefaultSource =
     defaultSantriYear === 'ALL'
@@ -76,6 +93,12 @@ export function GradePromotionModal({
     isPairedCycleSantriYear(safeDefaultTarget)
   );
 
+  const [unlockOutsideJuly, setUnlockOutsideJuly] = useState(false);
+  const [unlockPhrase, setUnlockPhrase] = useState('');
+  const [confirmCheck, setConfirmCheck] = useState(false);
+  const [confirmRollback, setConfirmRollback] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
+
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultNotice, setResultNotice] = useState<string | null>(null);
@@ -97,6 +120,10 @@ export function GradePromotionModal({
       setGraduateGrade9(true);
       setImportAcceptedPsb(canImport);
       setAdvanceGlobalPsbYear(canAdvance);
+      setUnlockOutsideJuly(false);
+      setUnlockPhrase('');
+      setConfirmCheck(false);
+      setConfirmRollback(false);
       setError(null);
       setResultNotice(null);
     }
@@ -158,10 +185,25 @@ export function GradePromotionModal({
 
   if (!open) return null;
 
+  const isJuly = isJulyPromotionMonth();
+  const isManualUnlockValid =
+    canExecutePromotion &&
+    unlockOutsideJuly &&
+    unlockPhrase.trim().toUpperCase() === 'NAIK KELAS';
+  const isMonthAllowed = isJuly || isManualUnlockValid;
+
   const totalWrites =
     plan.promotedStudents.length +
     plan.graduatedAlumni.length +
     plan.importedFromPsb.length;
+
+  const canRunAction =
+    canExecutePromotion &&
+    isMonthAllowed &&
+    confirmCheck &&
+    !running &&
+    !rollingBack &&
+    totalWrites > 0;
 
   const nextPsbYear = shiftAcademicYear(targetYear, 1);
 
@@ -179,6 +221,20 @@ export function GradePromotionModal({
   ).length;
 
   const handleRun = async () => {
+    if (!canExecutePromotion) {
+      setError('Hanya Admin yang dapat menjalankan proses kenaikan kelas.');
+      return;
+    }
+    if (!isMonthAllowed) {
+      setError(
+        'Eksekusi otomatis dikunci di luar bulan Juli. Aktifkan buka kunci manual Admin bila memang diperlukan.'
+      );
+      return;
+    }
+    if (!confirmCheck) {
+      setError('Centang konfirmasi pemeriksaan pratinjau sebelum menjalankan proses.');
+      return;
+    }
     if (sourceYear === targetYear && promoteContinuing) {
       setError('TA Asal dan TA Tujuan tidak boleh sama untuk kenaikan kelas.');
       return;
@@ -192,12 +248,16 @@ export function GradePromotionModal({
     setResultNotice(null);
     try {
       const res = await onExecute(plan, {
+        sourceSantriYear: sourceYear,
         targetSantriYear: targetYear,
         advancePsbYearTo:
           canAdvanceToPairedPsb && advanceGlobalPsbYear ? nextPsbYear : null,
       });
+      setConfirmCheck(false);
+      setUnlockOutsideJuly(false);
+      setUnlockPhrase('');
       setResultNotice(
-        `Berhasil memproses ${res.promotedCount} santri naik kelas, ${res.graduatedCount} lulusan ke Data Alumni, dan ${res.importedPsbCount} santri baru dari PSB Diterima ke TA ${targetYear}.`
+        `Berhasil memproses ${res.promotedCount} santri naik kelas, ${res.graduatedCount} lulusan ke Data Alumni, dan ${res.importedPsbCount} santri baru dari PSB Diterima ke TA ${targetYear}. Data TA ${sourceYear} tetap utuh dan proses ini dapat dikembalikan melalui tombol Batalkan Proses Terakhir.`
       );
     } catch (e) {
       setError(
@@ -205,6 +265,28 @@ export function GradePromotionModal({
       );
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleConfirmRollback = async () => {
+    if (!lastRollback || !onRollback || !canExecutePromotion) return;
+    setRollingBack(true);
+    setError(null);
+    setResultNotice(null);
+    try {
+      const res = await onRollback(lastRollback);
+      setConfirmRollback(false);
+      setResultNotice(
+        `Berhasil mengembalikan proses terakhir: ${res.deletedStudents} data santri baru di TA ${lastRollback.targetYear} dan ${res.deletedAlumni} data alumni dari proses tersebut telah dihapus. TA aktif dipulihkan ke kondisi sebelumnya.`
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Gagal mengembalikan data kenaikan kelas terakhir.'
+      );
+    } finally {
+      setRollingBack(false);
     }
   };
 
@@ -243,6 +325,143 @@ export function GradePromotionModal({
                 <div className="font-bold">Proses Selesai</div>
                 <div className="mt-0.5">{resultNotice}</div>
               </div>
+            </div>
+          )}
+
+          {/* Safeguard 1: Role Restriction */}
+          {!canExecutePromotion && (
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-900 flex items-start gap-2.5">
+              <Lock className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <span className="font-bold">Akses Terbatas (Khusus Admin):</span>{' '}
+                Hanya akun Admin yang dapat menjalankan atau membatalkan proses kenaikan kelas dan impor PSB agar data santri tidak berubah akibat klik tidak sengaja oleh anggota tim lain.
+              </div>
+            </div>
+          )}
+
+          {/* Safeguard 2: July Schedule Lock & Reversibility Notice */}
+          {!isJuly ? (
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-950 space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="leading-relaxed">
+                  <div className="font-bold">
+                    Dikunci Otomatis di Luar Bulan Juli
+                  </div>
+                  <p className="text-amber-900 mt-0.5">
+                    Untuk mencegah perubahan tahun ajaran akibat klik tidak sengaja, eksekusi otomatis hanya aktif pada bulan Juli (awal tahun ajaran). Proses ini <strong>tidak menghapus data TA lama</strong> dan dapat dibatalkan kapan saja oleh Admin.
+                  </p>
+                </div>
+              </div>
+
+              {canExecutePromotion && (
+                <div className="pt-2 border-t border-amber-200/80 space-y-2">
+                  <label className="flex items-center gap-2 font-semibold text-amber-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={unlockOutsideJuly}
+                      onChange={(e) => {
+                        setUnlockOutsideJuly(e.target.checked);
+                        if (!e.target.checked) setUnlockPhrase('');
+                      }}
+                      className="rounded border-amber-400 text-amber-700"
+                    />
+                    <span>
+                      Buka kunci manual (Khusus Admin untuk proses uji coba / susulan)
+                    </span>
+                  </label>
+                  {unlockOutsideJuly && (
+                    <div className="flex flex-wrap items-center gap-2 pl-6">
+                      <span className="text-[11px] text-amber-900">
+                        Ketik <span className="font-mono font-bold">NAIK KELAS</span> untuk membuka tombol eksekusi:
+                      </span>
+                      <input
+                        type="text"
+                        value={unlockPhrase}
+                        onChange={(e) => setUnlockPhrase(e.target.value)}
+                        placeholder="NAIK KELAS"
+                        className="px-2.5 py-1 text-xs font-mono font-bold uppercase border border-amber-300 rounded bg-white text-slate-900 focus:outline-none focus:border-amber-700"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="p-3.5 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-950 flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <span className="font-bold">Periode Aktif Bulan Juli:</span>{' '}
+                Data TA {sourceYear} tidak akan tertimpa/terhapus. Sistem menyalin data santri ke TA {targetYear}, mencatat alumni, dan hasil proses tetap bisa dikembalikan bila diperlukan.
+              </div>
+            </div>
+          )}
+
+          {/* Safeguard 3: One-Click Rollback Panel */}
+          {canExecutePromotion && lastRollback && onRollback && (
+            <div className="p-3.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
+                  <RotateCcw className="w-4 h-4 text-slate-700 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      Riwayat Proses Terakhir Dapat Dibatalkan
+                    </div>
+                    <div className="text-slate-600 mt-0.5">
+                      TA {lastRollback.sourceYear} → TA {lastRollback.targetYear} ·{' '}
+                      {lastRollback.promotedCount} naik kelas, {lastRollback.graduatedCount} alumni,{' '}
+                      {lastRollback.importedPsbCount} impor PSB (
+                      {new Date(lastRollback.executedAtIso).toLocaleString('id-ID')})
+                    </div>
+                  </div>
+                </div>
+                {!confirmRollback && (
+                  <button
+                    type="button"
+                    disabled={rollingBack || running}
+                    onClick={() => setConfirmRollback(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-red-300 text-red-700 font-semibold rounded-lg hover:bg-red-50 disabled:opacity-50 cursor-pointer shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Batalkan Proses Terakhir</span>
+                  </button>
+                )}
+              </div>
+
+              {confirmRollback && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-red-900">
+                    <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+                    <span>
+                      Hapus{' '}
+                      <strong>
+                        {lastRollback.createdStudentIds.length} santri TA {lastRollback.targetYear}
+                      </strong>{' '}
+                      dan{' '}
+                      <strong>{lastRollback.createdAlumniIds.length} data alumni</strong>{' '}
+                      hasil proses ini? (Data TA {lastRollback.sourceYear} tetap aman)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={rollingBack}
+                      onClick={() => setConfirmRollback(false)}
+                      className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 rounded hover:bg-slate-50 cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      disabled={rollingBack}
+                      onClick={handleConfirmRollback}
+                      className="px-3 py-1 bg-red-700 text-white font-semibold rounded hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      {rollingBack ? 'Mengembalikan...' : 'Ya, Kembalikan Sekarang'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -484,6 +703,23 @@ export function GradePromotionModal({
               <span>TA {targetYear}</span>
             </div>
           </div>
+
+          {canExecutePromotion && isMonthAllowed && totalWrites > 0 && (
+            <label className="flex items-start gap-2.5 p-3.5 bg-sky-50/80 border border-sky-200 rounded-lg text-xs text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmCheck}
+                onChange={(e) => setConfirmCheck(e.target.checked)}
+                className="mt-0.5 rounded border-sky-400 text-sky-700"
+              />
+              <span className="leading-relaxed">
+                Saya sudah memeriksa pratinjau data di atas dan siap membuat{' '}
+                <strong>{totalWrites} data baru</strong> ke{' '}
+                <span className="font-mono font-semibold">TA {targetYear}</span> (data{' '}
+                <span className="font-mono font-semibold">TA {sourceYear}</span> tetap aman dan proses ini bisa dibatalkan jika keliru).
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-3 bg-slate-50">
@@ -496,15 +732,19 @@ export function GradePromotionModal({
           </button>
           <button
             type="button"
-            disabled={running || totalWrites === 0}
+            disabled={!canRunAction}
             onClick={handleRun}
-            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${running ? 'animate-spin' : ''}`} />
             <span>
               {running
                 ? 'Memproses Data...'
-                : `Jalankan Sekarang (${totalWrites} Data)`}
+                : !canExecutePromotion
+                  ? 'Khusus Admin'
+                  : !isMonthAllowed
+                    ? 'Terkunci (Aktif Bulan Juli)'
+                    : `Jalankan Sekarang (${totalWrites} Data)`}
             </span>
           </button>
         </div>

@@ -238,6 +238,8 @@ export async function executeCloudPromotionAndImport(
   promotedCount: number;
   graduatedCount: number;
   importedPsbCount: number;
+  createdStudentIds: string[];
+  createdAlumniIds: string[];
 }> {
   const ops: Array<{
     collectionName: 'activeStudents' | 'alumni';
@@ -257,6 +259,8 @@ export async function executeCloudPromotionAndImport(
     })),
   ];
 
+  const createdStudentIds: string[] = [];
+  const createdAlumniIds: string[] = [];
   const CHUNK_SIZE = 400;
   try {
     for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
@@ -264,6 +268,11 @@ export async function executeCloudPromotionAndImport(
       const batch = writeBatch(db);
       for (const op of chunk) {
         const ref = doc(collection(db, op.collectionName));
+        if (op.collectionName === 'activeStudents') {
+          createdStudentIds.push(ref.id);
+        } else {
+          createdAlumniIds.push(ref.id);
+        }
         batch.set(ref, {
           ...op.payload,
           createdBy: uid,
@@ -278,8 +287,38 @@ export async function executeCloudPromotionAndImport(
       promotedCount: plan.promotedStudents.length,
       graduatedCount: plan.graduatedAlumni.length,
       importedPsbCount: plan.importedFromPsb.length,
+      createdStudentIds,
+      createdAlumniIds,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'activeStudents|alumni');
+  }
+}
+
+export async function rollbackCloudPromotionAndImport(
+  studentIds: string[],
+  alumniIds: string[]
+): Promise<{ deletedStudents: number; deletedAlumni: number }> {
+  const ops: Array<{ collectionName: 'activeStudents' | 'alumni'; id: string }> = [
+    ...studentIds.map((id) => ({ collectionName: 'activeStudents' as const, id })),
+    ...alumniIds.map((id) => ({ collectionName: 'alumni' as const, id })),
+  ];
+
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const chunk = ops.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        batch.delete(doc(db, op.collectionName, op.id));
+      }
+      await batch.commit();
+    }
+    return {
+      deletedStudents: studentIds.length,
+      deletedAlumni: alumniIds.length,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'activeStudents|alumni');
   }
 }

@@ -352,3 +352,74 @@ export function buildPromotionPlan(
     skippedPsbCount,
   };
 }
+
+export interface PromotionRollbackRecord {
+  mode: 'cloud' | 'local';
+  sourceYear: string;
+  targetYear: string;
+  previousActiveYear: string;
+  createdStudentIds: string[];
+  createdAlumniIds: string[];
+  promotedCount: number;
+  graduatedCount: number;
+  importedPsbCount: number;
+  executedAtIso: string;
+}
+
+const PROMOTION_ROLLBACK_STORAGE_KEY = 'uq_last_promotion_rollback_v1';
+
+export function isJulyPromotionMonth(date = new Date()): boolean {
+  return date.getMonth() === 6;
+}
+
+export function loadLastPromotionRollback(
+  mode: 'cloud' | 'local'
+): PromotionRollbackRecord | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PROMOTION_ROLLBACK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PromotionRollbackRecord;
+    if (
+      !parsed ||
+      parsed.mode !== mode ||
+      !Array.isArray(parsed.createdStudentIds) ||
+      !Array.isArray(parsed.createdAlumniIds)
+    ) {
+      return null;
+    }
+    if (
+      parsed.createdStudentIds.length === 0 &&
+      parsed.createdAlumniIds.length === 0
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastPromotionRollback(
+  record: PromotionRollbackRecord
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PROMOTION_ROLLBACK_STORAGE_KEY,
+      JSON.stringify(record)
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearLastPromotionRollback(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(PROMOTION_ROLLBACK_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
