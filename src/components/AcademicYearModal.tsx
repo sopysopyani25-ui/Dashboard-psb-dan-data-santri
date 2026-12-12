@@ -19,7 +19,10 @@ import {
   isValidYearFormat,
   shiftAcademicYear,
 } from '../services/academicYearService';
-import { BOOTSTRAPPED_ADMIN_EMAIL } from '../firebase';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_ADMIN_EMAILS,
+} from '../firebase';
 import {
   CloudAccessRequest,
   CloudAdminEmail,
@@ -642,19 +645,24 @@ export function AcademicYearModal({
                       Daftar Admin Aktif (Bisa Dicabut Jika Resign / Ganti Tugas)
                     </div>
                     <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
-                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-slate-50/70">
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">
-                            Admin Awal Sistem
+                      {BOOTSTRAPPED_ADMIN_EMAILS.map((email) => (
+                        <div
+                          key={email}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-slate-50/70"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">
+                              Admin Awal Sistem
+                            </div>
+                            <div className="text-slate-500 font-mono truncate">
+                              {email}
+                            </div>
                           </div>
-                          <div className="text-slate-500 font-mono truncate">
-                            {BOOTSTRAPPED_ADMIN_EMAIL}
-                          </div>
+                          <span className="text-[11px] font-mono font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded shrink-0">
+                            Default
+                          </span>
                         </div>
-                        <span className="text-[11px] font-mono font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded shrink-0">
-                          Default
-                        </span>
-                      </div>
+                      ))}
 
                       {cloudAdminEmails.map((item) => (
                         <div

@@ -51,7 +51,10 @@ function toApplicant(raw: StoredApplicant): Applicant {
   const fallbackDate = new Date(raw.createdAtMs || Date.now())
     .toISOString()
     .slice(0, 10);
-  const rawPromo = (raw.promoBenefit || '').trim();
+  const rawPromo = (raw.promoBenefit || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
@@ -150,9 +153,15 @@ export function ensureLocalPsbDataMigration(): void {
     const apps = readStoredApplicants();
     let appsChanged = false;
     const nextApps = apps.map((item) => {
-      const rawPromo = (item.promoBenefit || '').trim();
+      const rawPromoOriginal = item.promoBenefit || '';
+      const rawPromo = rawPromoOriginal
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+      const hasMultiLinePromo = /[\r\n]/.test(rawPromoOriginal);
       const needsPromoUpdate =
         isLegacyPromoBenefit(rawPromo) ||
+        hasMultiLinePromo ||
         (!hasRunSweep && !isStandardPromoBenefitPreset(rawPromo));
       const hasInfoDetail = typeof item.infoSourceDetail === 'string';
       if (!needsPromoUpdate && hasInfoDetail) {
@@ -161,7 +170,11 @@ export function ensureLocalPsbDataMigration(): void {
       appsChanged = true;
       return {
         ...item,
-        promoBenefit: needsPromoUpdate ? DEFAULT_PROMO_BENEFIT : item.promoBenefit,
+        promoBenefit: needsPromoUpdate
+          ? isLegacyPromoBenefit(rawPromo)
+            ? DEFAULT_PROMO_BENEFIT
+            : rawPromo.slice(0, 150)
+          : item.promoBenefit,
         infoSourceDetail: hasInfoDetail ? item.infoSourceDetail : '',
       };
     });

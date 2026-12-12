@@ -8,6 +8,18 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'sopysopyani25@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'sopysopyani25@gmail.com',
+  'admisihumasmedia@gmail.com',
+] as const;
+
+export function isBootstrappedAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return BOOTSTRAPPED_ADMIN_EMAILS.some(
+    (adminEmail) => adminEmail.toLowerCase() === normalized
+  );
+}
 
 export enum OperationType {
   CREATE = 'create',

@@ -63,12 +63,20 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const { user, isAdmin, hasTeamAccess, signingIn, signInWithGoogle, logout } =
-    useAuth();
+  const {
+    user,
+    authReady,
+    isAdmin,
+    hasTeamAccess,
+    signingIn,
+    signInWithGoogle,
+    logout,
+  } = useAuth();
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [verifyingPin, setVerifyingPin] = useState(false);
-  const isCloudMode = Boolean(user && user.emailVerified);
+  const isCloudUser = Boolean(user && user.emailVerified);
+  const isCloudMode = Boolean(authReady && isCloudUser);
 
   const psbNavItems: Array<{
     id: ActiveView;
@@ -289,7 +297,7 @@ export function Sidebar({
       </div>
 
       <div className="p-4 border-t border-slate-800 space-y-2.5">
-        {isCloudMode ? (
+        {isCloudUser ? (
           <>
             <div className="min-w-0">
               <div className="text-xs font-semibold text-white truncate">
@@ -297,10 +305,16 @@ export function Sidebar({
               </div>
               <div className="text-xs text-slate-400 truncate">
                 {user?.email || '-'} ·{' '}
-                {isAdmin ? 'Admin' : hasTeamAccess ? 'Tim Aktif' : 'Belum Verifikasi'}
+                {!authReady
+                  ? 'Memeriksa akses...'
+                  : isAdmin
+                    ? 'Admin'
+                    : hasTeamAccess
+                      ? 'Tim Aktif'
+                      : 'Belum Verifikasi'}
               </div>
             </div>
-            {!hasTeamAccess && onJoinWithPin && (
+            {isCloudMode && !hasTeamAccess && onJoinWithPin && (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();

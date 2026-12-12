@@ -63,6 +63,7 @@ export function PortalHub({
 }: PortalHubProps) {
   const {
     user,
+    authReady,
     isAdmin,
     hasTeamAccess,
     authError,
@@ -75,7 +76,8 @@ export function PortalHub({
   const [pinInput, setPinInput] = useState('');
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
-  const isCloudMode = Boolean(user && user.emailVerified);
+  const isCloudUser = Boolean(user && user.emailVerified);
+  const isCloudMode = Boolean(authReady && isCloudUser);
 
   // PSB metrics
   const psbActiveApplicants = applicants.filter(
@@ -184,7 +186,7 @@ export function PortalHub({
               </button>
             </div>
 
-            {isCloudMode ? (
+            {isCloudUser ? (
               <button
                 type="button"
                 onClick={logout}
@@ -232,8 +234,12 @@ export function PortalHub({
           )}
 
           {/* Compact Sync / PIN Access Notice */}
-          {isCloudMode ? (
-            hasTeamAccess ? (
+          {isCloudUser ? (
+            !authReady ? (
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-600 shadow-sm">
+                Memeriksa akses admin dan tim cloud...
+              </div>
+            ) : hasTeamAccess ? (
               isAdmin &&
               pendingRequestsCount > 0 && (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
@@ -363,10 +369,12 @@ export function PortalHub({
                 )}
                 <span>
                   {yearSummaryLine} ·{' '}
-                  {isCloudMode
-                    ? hasTeamAccess
-                      ? 'Cloud Tersinkron'
-                      : 'Menunggu Verifikasi PIN'
+                  {isCloudUser
+                    ? !authReady
+                      ? 'Memeriksa Akses Cloud...'
+                      : hasTeamAccess
+                        ? 'Cloud Tersinkron'
+                        : 'Menunggu Verifikasi PIN'
                     : 'Mode Lokal'}
                 </span>
               </p>

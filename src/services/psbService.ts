@@ -63,7 +63,10 @@ export function subscribeApplicants(
         const fallbackDate = data.createdAt
           ? data.createdAt.toDate().toISOString().slice(0, 10)
           : '';
-        const rawPromo = (data.promoBenefit || '').trim();
+        const rawPromo = (data.promoBenefit || '')
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
         return {
           id: d.id,
           ...data,
@@ -367,13 +370,19 @@ export async function migrateCloudPsbPromoAndInfoDetail(
       if (!hasTeamAccess && raw.status === 'mengundurkan_diri') {
         continue;
       }
-      const rawPromo =
-        typeof raw.promoBenefit === 'string' ? raw.promoBenefit.trim() : '';
+      const rawPromoOriginal =
+        typeof raw.promoBenefit === 'string' ? raw.promoBenefit : '';
+      const rawPromo = rawPromoOriginal
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+      const hasMultiLinePromo = /[\r\n]/.test(rawPromoOriginal);
       const hasInfoDetailKey =
         Object.prototype.hasOwnProperty.call(raw, 'infoSourceDetail') &&
         typeof raw.infoSourceDetail === 'string';
       const needsPromoUpdate =
         isLegacyPromoBenefit(rawPromo) ||
+        hasMultiLinePromo ||
         (!hasRunSweep && !isStandardPromoBenefitPreset(rawPromo));
 
       if (needsPromoUpdate || !hasInfoDetailKey) {
@@ -381,7 +390,9 @@ export async function migrateCloudPsbPromoAndInfoDetail(
           updatedAt: serverTimestamp(),
         };
         if (needsPromoUpdate) {
-          payload.promoBenefit = DEFAULT_PROMO_BENEFIT;
+          payload.promoBenefit = isLegacyPromoBenefit(rawPromo)
+            ? DEFAULT_PROMO_BENEFIT
+            : rawPromo.slice(0, 150);
         }
         if (!hasInfoDetailKey) {
           payload.infoSourceDetail = '';

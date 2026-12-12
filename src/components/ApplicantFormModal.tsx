@@ -34,6 +34,10 @@ interface ApplicantFormModalProps {
 
 const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
 
+function normalizeSingleLineBenefit(value: string | undefined | null): string {
+  return (value || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+
 interface PromoBenefitMemory {
   lastOverall: string;
   byPromo: Record<string, string>;
@@ -79,7 +83,7 @@ function readPromoBenefitStorage(): PromoBenefitMemory {
 }
 
 function savePromoBenefitStorage(promoName: string, promoBenefit: string) {
-  const cleanBenefit = promoBenefit.trim();
+  const cleanBenefit = normalizeSingleLineBenefit(promoBenefit);
   if (!cleanBenefit) return;
   try {
     const prev = readPromoBenefitStorage();
@@ -138,7 +142,7 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
   }
 
   for (const app of sorted) {
-    const benefit = (app.promoBenefit || '').trim();
+    const benefit = normalizeSingleLineBenefit(app.promoBenefit);
     const promo = (app.promoName || '').trim();
     if (benefit && !isLegacyPromoBenefit(benefit)) {
       pushUnique(benefit);
@@ -203,7 +207,7 @@ function buildDefaultForm(
       promoName: editing.promoName,
       promoBenefit: isLegacyPromoBenefit(editing.promoBenefit)
         ? DEFAULT_PROMO_BENEFIT
-        : editing.promoBenefit,
+        : normalizeSingleLineBenefit(editing.promoBenefit),
       infoSource: editing.infoSource,
       infoSourceDetail: editing.infoSourceDetail || '',
       parentName: editing.parentName,
@@ -229,7 +233,7 @@ function buildDefaultForm(
   const initialPromo = initial?.promoName || 'Reguler / Tanpa Promo';
   const initialCleanBenefit =
     initial?.promoBenefit && !isLegacyPromoBenefit(initial.promoBenefit)
-      ? initial.promoBenefit
+      ? normalizeSingleLineBenefit(initial.promoBenefit)
       : '';
   const autoPromoBenefit =
     initialCleanBenefit ||
@@ -303,6 +307,7 @@ export function ApplicantFormModal({
       initialValues
     )
   );
+  const [manualBenefitMode, setManualBenefitMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -316,6 +321,7 @@ export function ApplicantFormModal({
           initialValues
         )
       );
+      setManualBenefitMode(false);
       setError(null);
     }
   }, [open, editingApplicant, defaultAcademicYear, promoMemory, initialValues]);
@@ -390,6 +396,7 @@ export function ApplicantFormModal({
       promoMemory.lastOverall ||
       (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
 
+    setManualBenefitMode(false);
     setForm((prev) => ({
       ...prev,
       promoName,
@@ -417,15 +424,23 @@ export function ApplicantFormModal({
     }
   };
 
+  const editingBenefit =
+    editingApplicant?.promoBenefit &&
+    !isLegacyPromoBenefit(editingApplicant.promoBenefit)
+      ? normalizeSingleLineBenefit(editingApplicant.promoBenefit)
+      : '';
   const customHistory = promoMemory.history.filter(
     (item) => !isStandardPromoBenefitPreset(item) && !isLegacyPromoBenefit(item)
   );
   const allBenefitChoices = Array.from(
-    new Set([...PROMO_BENEFIT_PRESETS, ...customHistory])
+    new Set([
+      ...PROMO_BENEFIT_PRESETS,
+      ...customHistory,
+      ...(editingBenefit ? [editingBenefit] : []),
+    ])
   );
-  const benefitSelectValue = allBenefitChoices.includes(form.promoBenefit)
-    ? form.promoBenefit
-    : '__MANUAL__';
+  const isValueInChoices = allBenefitChoices.includes(form.promoBenefit);
+  const showManualBenefitInput = manualBenefitMode || !isValueInChoices;
 
   const infoSourceHint = getInfoSourceDetailHint(form.infoSource);
 
@@ -774,59 +789,89 @@ export function ApplicantFormModal({
                 <label className="block text-xs font-medium text-slate-700">
                   Rincian Potongan / Benefit Promo
                 </label>
-                {promoMemory.lastOverall &&
-                  form.promoBenefit !== promoMemory.lastOverall && (
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {promoMemory.lastOverall &&
+                    form.promoBenefit !== promoMemory.lastOverall && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualBenefitMode(false);
+                          setForm({ ...form, promoBenefit: promoMemory.lastOverall });
+                        }}
+                        className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[140px]"
+                        title={`Isi otomatis: ${promoMemory.lastOverall}`}
+                      >
+                        Pakai terakhir
+                      </button>
+                    )}
+                  {showManualBenefitInput && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setForm({ ...form, promoBenefit: promoMemory.lastOverall })
-                      }
-                      className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[170px]"
-                      title={`Isi otomatis: ${promoMemory.lastOverall}`}
+                      onClick={() => {
+                        setManualBenefitMode(false);
+                        if (!allBenefitChoices.includes(form.promoBenefit)) {
+                          setForm({ ...form, promoBenefit: DEFAULT_PROMO_BENEFIT });
+                        }
+                      }}
+                      className="text-[11px] font-semibold text-slate-600 hover:text-teal-700 hover:underline cursor-pointer"
                     >
-                      Pakai terakhir
+                      Pilih daftar
                     </button>
                   )}
+                </div>
               </div>
-              <select
-                aria-label="Pilihan Rincian Potongan"
-                value={benefitSelectValue}
-                onChange={(e) => {
-                  if (e.target.value === '__MANUAL__') {
-                    setForm({ ...form, promoBenefit: '' });
-                  } else {
-                    setForm({ ...form, promoBenefit: e.target.value });
+              {showManualBenefitInput ? (
+                <input
+                  type="text"
+                  aria-label="Rincian Potongan Manual"
+                  value={form.promoBenefit}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      promoBenefit: e.target.value.replace(/[\r\n]+/g, ' '),
+                    })
                   }
-                }}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-              >
-                <optgroup label="Pilihan Potongan Uang Bangunan">
-                  {PROMO_BENEFIT_PRESETS.map((item) => (
-                    <option key={`preset_${item}`} value={item}>
-                      {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
-                    </option>
-                  ))}
-                </optgroup>
-                {customHistory.length > 0 && (
-                  <optgroup label="Dari Pengisian Data Terakhir">
-                    {customHistory.map((item) => (
-                      <option key={`hist_${item}`} value={item}>
+                  placeholder="Ketik rincian potongan di sini..."
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                />
+              ) : (
+                <select
+                  aria-label="Pilihan Rincian Potongan"
+                  value={form.promoBenefit}
+                  onChange={(e) => {
+                    if (e.target.value === '__MANUAL__') {
+                      setManualBenefitMode(true);
+                    } else {
+                      setManualBenefitMode(false);
+                      setForm({ ...form, promoBenefit: e.target.value });
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                >
+                  <optgroup label="Pilihan Potongan Uang Bangunan">
+                    {PROMO_BENEFIT_PRESETS.map((item) => (
+                      <option key={`preset_${item}`} value={item}>
                         {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
                       </option>
                     ))}
                   </optgroup>
-                )}
-                <option value="__MANUAL__">Tulis / Ubah Manual...</option>
-              </select>
-              <input
-                type="text"
-                value={form.promoBenefit}
-                onChange={(e) =>
-                  setForm({ ...form, promoBenefit: e.target.value })
-                }
-                placeholder="Atau ketik langsung rincian potongan di sini..."
-                className="mt-2 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
-              />
+                  {customHistory.length > 0 && (
+                    <optgroup label="Dari Pengisian Data Terakhir">
+                      {customHistory.map((item) => (
+                        <option key={`hist_${item}`} value={item}>
+                          {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {editingBenefit &&
+                    !PROMO_BENEFIT_PRESETS.includes(editingBenefit) &&
+                    !customHistory.includes(editingBenefit) && (
+                      <option value={editingBenefit}>{editingBenefit}</option>
+                    )}
+                  <option value="__MANUAL__">Tulis / Ubah Manual...</option>
+                </select>
+              )}
             </div>
 
             <div>

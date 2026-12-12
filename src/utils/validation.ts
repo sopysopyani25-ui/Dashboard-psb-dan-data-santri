@@ -92,7 +92,10 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
         : input.originSchoolLevel,
     originSchoolName: clamp(input.originSchoolName, 120),
     promoName: clamp(input.promoName || 'Reguler / Tanpa Promo', 100),
-    promoBenefit: clamp(input.promoBenefit, 150),
+    promoBenefit: clamp(
+      (input.promoBenefit || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' '),
+      150
+    ),
     infoSource: clamp(input.infoSource || 'Lainnya', 80),
     infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
     parentName: clamp(input.parentName, 120),

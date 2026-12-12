@@ -7,7 +7,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, BOOTSTRAPPED_ADMIN_EMAIL, db } from '../firebase';
+import { auth, db, isBootstrappedAdminEmail } from '../firebase';
 
 interface AuthContextValue {
   user: User | null;
@@ -70,12 +70,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(currentUser);
 
       if (currentUser && currentUser.emailVerified) {
-        const emailLower = (currentUser.email || '').trim().toLowerCase();
-        if (emailLower === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
+        const emailLower = (
+          currentUser.email ||
+          currentUser.providerData?.[0]?.email ||
+          ''
+        )
+          .trim()
+          .toLowerCase();
+        if (isBootstrappedAdminEmail(emailLower)) {
           setIsAdmin(true);
           setHasTeamPin(true);
           setAuthReady(true);
         } else {
+          setAuthReady(false);
+          setIsAdmin(false);
+          setHasTeamPin(false);
           let uidAdmin = false;
           let emailAdmin = false;
           let pinMember = false;

@@ -1,6 +1,8 @@
 {
-  "name": "Dashboard PSB Pesantren",
-  "description": "Aplikasi dashboard Penerimaan Santri Baru (PSB) SMP IT & SMA IT untuk pengelolaan pendaftar internal kelas 9, pendaftar eksternal, status pendaftaran beserta alasan, serta manajemen kontak leads.",
+  "name": "Dashboard PSB Pesantren Ummul Quro Tasikmalaya ",
+  "description": "Aplikasi dashboard Penerimaan Santri Baru (PSB) SMP IT \u0026 SMA IT untuk pengelolaan pendaftar internal kelas 9, pendaftar eksternal, status pendaftaran beserta alasan, serta manajemen kontak leads.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

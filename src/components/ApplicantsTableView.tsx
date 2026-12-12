@@ -296,7 +296,10 @@ export function ApplicantsTableView({
                         {item.promoName}
                       </div>
                       {item.promoBenefit && (
-                        <div className="text-[11px] text-slate-600 mt-0.5">
+                        <div
+                          className="text-[11px] text-slate-600 mt-0.5 whitespace-nowrap truncate max-w-[260px]"
+                          title={item.promoBenefit}
+                        >
                           {item.promoBenefit}
                         </div>
                       )}
