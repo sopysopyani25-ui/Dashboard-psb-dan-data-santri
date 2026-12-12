@@ -3,11 +3,14 @@ import {
   ArrowRight,
   CheckCircle2,
   GraduationCap,
+  Info,
   RefreshCw,
   Users,
   X,
 } from 'lucide-react';
 import {
+  isPairedCyclePsbYear,
+  isPairedCycleSantriYear,
   shiftAcademicYear,
   sortAcademicYears,
 } from '../services/academicYearService';
@@ -58,7 +61,7 @@ export function GradePromotionModal({
       : defaultSantriYear;
   const safeDefaultTarget = shiftAcademicYear(safeDefaultSource, 1);
   const safeDefaultPsb =
-    defaultPsbYear === 'ALL' ? safeDefaultTarget : defaultPsbYear;
+    defaultPsbYear === 'ALL' ? safeDefaultTarget : safeDefaultTarget;
 
   const [sourceYear, setSourceYear] = useState(safeDefaultSource);
   const [targetYear, setTargetYear] = useState(safeDefaultTarget);
@@ -66,8 +69,12 @@ export function GradePromotionModal({
   const [promoteContinuing, setPromoteContinuing] = useState(true);
   const [graduateGrade12, setGraduateGrade12] = useState(true);
   const [graduateGrade9, setGraduateGrade9] = useState(true);
-  const [importAcceptedPsb, setImportAcceptedPsb] = useState(true);
-  const [advanceGlobalPsbYear, setAdvanceGlobalPsbYear] = useState(true);
+  const [importAcceptedPsb, setImportAcceptedPsb] = useState(
+    isPairedCyclePsbYear(safeDefaultPsb)
+  );
+  const [advanceGlobalPsbYear, setAdvanceGlobalPsbYear] = useState(
+    isPairedCycleSantriYear(safeDefaultTarget)
+  );
 
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,18 +87,35 @@ export function GradePromotionModal({
           ? allStudents[0]?.academicYear || DEFAULT_ACADEMIC_YEAR
           : defaultSantriYear;
       const tgt = shiftAcademicYear(src, 1);
+      const canImport = isPairedCyclePsbYear(tgt);
+      const canAdvance = isPairedCycleSantriYear(tgt);
       setSourceYear(src);
       setTargetYear(tgt);
-      setPsbSourceYear(defaultPsbYear === 'ALL' ? tgt : tgt);
+      setPsbSourceYear(tgt);
       setPromoteContinuing(true);
       setGraduateGrade12(true);
       setGraduateGrade9(true);
-      setImportAcceptedPsb(true);
-      setAdvanceGlobalPsbYear(true);
+      setImportAcceptedPsb(canImport);
+      setAdvanceGlobalPsbYear(canAdvance);
       setError(null);
       setResultNotice(null);
     }
   }, [open, defaultSantriYear, defaultPsbYear, allStudents]);
+
+  const canImportSelectedPsb = isPairedCyclePsbYear(psbSourceYear);
+  const canAdvanceToPairedPsb = isPairedCycleSantriYear(targetYear);
+
+  useEffect(() => {
+    if (!canImportSelectedPsb && importAcceptedPsb) {
+      setImportAcceptedPsb(false);
+    }
+  }, [canImportSelectedPsb, importAcceptedPsb]);
+
+  useEffect(() => {
+    if (!canAdvanceToPairedPsb && advanceGlobalPsbYear) {
+      setAdvanceGlobalPsbYear(false);
+    }
+  }, [canAdvanceToPairedPsb, advanceGlobalPsbYear]);
 
   const yearChoices = useMemo(() => {
     return sortAcademicYears([
@@ -112,7 +136,7 @@ export function GradePromotionModal({
         promoteContinuingGrades: promoteContinuing,
         graduateGrade12,
         graduateGrade9,
-        importAcceptedPsb,
+        importAcceptedPsb: canImportSelectedPsb && importAcceptedPsb,
       },
       allStudents,
       allApplicants,
@@ -125,6 +149,7 @@ export function GradePromotionModal({
     promoteContinuing,
     graduateGrade12,
     graduateGrade9,
+    canImportSelectedPsb,
     importAcceptedPsb,
     allStudents,
     allApplicants,
@@ -168,7 +193,8 @@ export function GradePromotionModal({
     try {
       const res = await onExecute(plan, {
         targetSantriYear: targetYear,
-        advancePsbYearTo: advanceGlobalPsbYear ? nextPsbYear : null,
+        advancePsbYearTo:
+          canAdvanceToPairedPsb && advanceGlobalPsbYear ? nextPsbYear : null,
       });
       setResultNotice(
         `Berhasil memproses ${res.promotedCount} santri naik kelas, ${res.graduatedCount} lulusan ke Data Alumni, dan ${res.importedPsbCount} santri baru dari PSB Diterima ke TA ${targetYear}.`
@@ -188,10 +214,10 @@ export function GradePromotionModal({
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Proses Naik Kelas, Lulus ke Alumni & Impor PSB Diterima
+              Proses Naik Kelas, Lulus ke Alumni &amp; Impor PSB Diterima
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Otomatis menaikkan kelas santri aktif, memindahkan kelas akhir ke Data Alumni, dan memasukkan pendaftar PSB berstatus Diterima ke Kelas 7 & 10
+              Mulai Santri TA 2026/2027 ↔ PSB TA 2027/2028 seterusnya, naik kelas otomatis beriringan dengan impor PSB Diterima (+1 TA)
             </p>
           </div>
           <button
@@ -220,6 +246,22 @@ export function GradePromotionModal({
             </div>
           )}
 
+          {!canImportSelectedPsb && (
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <span className="font-bold text-slate-900">
+                  Mode Basis Data ({psbSourceYear}):
+                </span>{' '}
+                Data PSB TA 2025/2026 dan 2026/2027 hanya untuk pendataan basis data dan tidak memengaruhi Data Santri TA 2024/2025 maupun 2025/2026. Impor PSB Diterima aktif otomatis mulai dari{' '}
+                <span className="font-mono font-semibold text-teal-800">
+                  PSB TA 2027/2028
+                </span>{' '}
+                ke Santri TA 2027/2028 dan seterusnya.
+              </div>
+            </div>
+          )}
+
           {/* Tahun Ajaran Mapping */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
             <div>
@@ -234,6 +276,8 @@ export function GradePromotionModal({
                   setSourceYear(src);
                   setTargetYear(tgt);
                   setPsbSourceYear(tgt);
+                  setImportAcceptedPsb(isPairedCyclePsbYear(tgt));
+                  setAdvanceGlobalPsbYear(isPairedCycleSantriYear(tgt));
                 }}
                 className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-300 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-sky-700"
               >
@@ -251,7 +295,13 @@ export function GradePromotionModal({
               </label>
               <select
                 value={targetYear}
-                onChange={(e) => setTargetYear(e.target.value)}
+                onChange={(e) => {
+                  const tgt = e.target.value;
+                  setTargetYear(tgt);
+                  setPsbSourceYear(tgt);
+                  setImportAcceptedPsb(isPairedCyclePsbYear(tgt));
+                  setAdvanceGlobalPsbYear(isPairedCycleSantriYear(tgt));
+                }}
                 className="w-full px-3 py-2 text-sm font-mono font-bold border border-sky-300 rounded-lg bg-white text-sky-900 focus:outline-none focus:border-sky-700"
               >
                 {yearChoices.map((yr) => (
@@ -268,7 +318,11 @@ export function GradePromotionModal({
               </label>
               <select
                 value={psbSourceYear}
-                onChange={(e) => setPsbSourceYear(e.target.value)}
+                onChange={(e) => {
+                  const nextPsb = e.target.value;
+                  setPsbSourceYear(nextPsb);
+                  setImportAcceptedPsb(isPairedCyclePsbYear(nextPsb));
+                }}
                 className="w-full px-3 py-2 text-sm font-mono font-bold border border-teal-300 rounded-lg bg-white text-teal-900 focus:outline-none focus:border-teal-700"
               >
                 {yearChoices.map((yr) => (
@@ -298,7 +352,7 @@ export function GradePromotionModal({
                   Naik Kelas Otomatis (Kelas 7 → 8, 8 → 9, 10 → 11, 11 → 12)
                 </div>
                 <div className="text-slate-500 mt-0.5">
-                  Menyalin data santri TA {sourceYear} ke TA {targetYear} dengan tingkat kelas berikutnya serta menjaga data wali, asrama & saudara kandung.
+                  Menyalin data santri TA {sourceYear} ke TA {targetYear} dengan tingkat kelas berikutnya serta menjaga data wali, asrama &amp; saudara kandung.
                 </div>
               </div>
               <span className="font-mono font-bold text-xs px-2 py-0.5 bg-sky-100 text-sky-900 rounded">
@@ -346,19 +400,32 @@ export function GradePromotionModal({
               </span>
             </label>
 
-            <label className="flex items-start gap-3 p-3 bg-white border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50">
+            <label
+              className={`flex items-start gap-3 p-3 border rounded-lg ${
+                canImportSelectedPsb
+                  ? 'bg-white border-slate-200 cursor-pointer hover:bg-slate-50'
+                  : 'bg-slate-50 border-slate-200 opacity-70 cursor-not-allowed'
+              }`}
+            >
               <input
                 type="checkbox"
-                checked={importAcceptedPsb}
+                disabled={!canImportSelectedPsb}
+                checked={canImportSelectedPsb && importAcceptedPsb}
                 onChange={(e) => setImportAcceptedPsb(e.target.checked)}
-                className="mt-0.5 rounded border-slate-300 text-teal-700"
+                className="mt-0.5 rounded border-slate-300 text-teal-700 disabled:opacity-50"
               />
               <div className="flex-1 text-xs">
                 <div className="font-bold text-slate-900">
-                  Impor Pendaftar PSB TA {psbSourceYear} Berstatus "Diterima" ke TA {targetYear}
+                  Impor Pendaftar PSB TA {psbSourceYear} Berstatus &quot;Diterima&quot; ke TA {targetYear}
                 </div>
                 <div className="text-slate-500 mt-0.5">
-                  Eksternal SMP → <span className="font-semibold">Kelas 7 SMP IT</span> ({psbSmpCount}) · Internal & Eksternal SMA → <span className="font-semibold">Kelas 10 SMA IT</span> ({psbSmaCount}).
+                  {canImportSelectedPsb ? (
+                    <>
+                      Eksternal SMP → <span className="font-semibold">Kelas 7 SMP IT</span> ({psbSmpCount}) · Internal &amp; Eksternal SMA → <span className="font-semibold">Kelas 10 SMA IT</span> ({psbSmaCount}).
+                    </>
+                  ) : (
+                    'Dinonaktifkan karena PSB TA 2025/2026 & 2026/2027 hanya untuk basis data terpisah.'
+                  )}
                 </div>
               </div>
               <span className="font-mono font-bold text-xs px-2 py-0.5 bg-teal-100 text-teal-900 rounded">
@@ -366,22 +433,24 @@ export function GradePromotionModal({
               </span>
             </label>
 
-            <label className="flex items-start gap-3 p-3 bg-teal-50/70 border border-teal-200 rounded-lg cursor-pointer">
-              <input
-                type="checkbox"
-                checked={advanceGlobalPsbYear}
-                onChange={(e) => setAdvanceGlobalPsbYear(e.target.checked)}
-                className="mt-0.5 rounded border-teal-400 text-teal-700"
-              />
-              <div className="flex-1 text-xs text-teal-950">
-                <div className="font-bold">
-                  Otomatis Aktifkan PSB TA {nextPsbYear} (Beriringan dengan Santri Aktif TA {targetYear})
+            {canAdvanceToPairedPsb && (
+              <label className="flex items-start gap-3 p-3 bg-teal-50/70 border border-teal-200 rounded-lg cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={advanceGlobalPsbYear}
+                  onChange={(e) => setAdvanceGlobalPsbYear(e.target.checked)}
+                  className="mt-0.5 rounded border-teal-400 text-teal-700"
+                />
+                <div className="flex-1 text-xs text-teal-950">
+                  <div className="font-bold">
+                    Otomatis Aktifkan PSB TA {nextPsbYear} (Beriringan dengan Santri Aktif TA {targetYear})
+                  </div>
+                  <div className="text-teal-800 mt-0.5">
+                    Menjaga agar TA PSB selalu berjalan +1 tahun lebih cepat mulai dari Santri TA 2026/2027 seterusnya.
+                  </div>
                 </div>
-                <div className="text-teal-800 mt-0.5">
-                  Menjaga agar TA PSB selalu berjalan +1 tahun lebih cepat daripada TA Santri Aktif.
-                </div>
-              </div>
-            </label>
+              </label>
+            )}
           </div>
 
           {/* Summary Box */}

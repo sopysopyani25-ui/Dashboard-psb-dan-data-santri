@@ -10,10 +10,19 @@ export interface AcademicYearConfig {
 }
 
 const TA_CONFIG_KEY = 'psb_pesantren_ta_config_v1';
-export const MIN_ACADEMIC_YEAR_START = 2025;
+export const MIN_ACADEMIC_YEAR_START = 2024;
+export const PAIRED_CYCLE_SANTRI_MIN_START = 2026;
+export const PAIRED_CYCLE_PSB_MIN_START = 2027;
+export const DEFAULT_PAIRED_PSB_YEAR = '2027/2028';
 
 export function isValidYearFormat(yr: string): boolean {
   return /^\d{4}\/\d{4}$/.test(yr.trim());
+}
+
+export function getAcademicYearStart(yr: string): number | null {
+  if (!isValidYearFormat(yr)) return null;
+  const start = Number(yr.trim().slice(0, 4));
+  return Number.isFinite(start) ? start : null;
 }
 
 export function shiftAcademicYear(yr: string, delta: number): string {
@@ -22,35 +31,41 @@ export function shiftAcademicYear(yr: string, delta: number): string {
   return `${start}/${start + 1}`;
 }
 
-export function getPairedSantriYear(
-  psbYear: string,
-  existingStudents?: Array<{ academicYear: string }>
-): string {
+/**
+ * Siklus beriringan (+1 TA PSB) berlaku mulai:
+ * - Data Santri Aktif TA 2026/2027 ke atas
+ * - Data PSB TA 2027/2028 ke atas
+ * Sedangkan PSB TA 2025/2026 & 2026/2027 dan Santri TA 2024/2025 & 2025/2026
+ * bersifat pendataan basis data mandiri dan tidak saling memengaruhi.
+ */
+export function isPairedCyclePsbYear(psbYear: string): boolean {
+  const start = getAcademicYearStart(psbYear);
+  return start !== null && start >= PAIRED_CYCLE_PSB_MIN_START;
+}
+
+export function isPairedCycleSantriYear(santriYear: string): boolean {
+  const start = getAcademicYearStart(santriYear);
+  return start !== null && start >= PAIRED_CYCLE_SANTRI_MIN_START;
+}
+
+export function getPairedPsbYear(santriYear: string): string | null {
+  if (!isPairedCycleSantriYear(santriYear)) return null;
+  return shiftAcademicYear(santriYear, 1);
+}
+
+export function getPairedSantriYear(psbYear: string): string {
   if (psbYear === 'ALL') return 'ALL';
   if (!isValidYearFormat(psbYear)) return DEFAULT_ACADEMIC_YEAR;
-  const minusOne = shiftAcademicYear(psbYear, -1);
-  if (
-    psbYear === DEFAULT_ACADEMIC_YEAR &&
-    existingStudents &&
-    existingStudents.length > 0
-  ) {
-    const hasMinusOne = existingStudents.some(
-      (s) => s.academicYear === minusOne
-    );
-    const hasSameYear = existingStudents.some(
-      (s) => s.academicYear === psbYear
-    );
-    if (!hasMinusOne && hasSameYear) {
-      return psbYear;
-    }
+  if (isPairedCyclePsbYear(psbYear)) {
+    return shiftAcademicYear(psbYear, -1);
   }
-  return minusOne;
+  // Untuk PSB basis data (2025/2026 & 2026/2027), jangan geser ke Santri 2024/2025 atau 2025/2026.
+  return DEFAULT_ACADEMIC_YEAR;
 }
 
 export function isAllowedAcademicYear(yr: string): boolean {
-  if (!isValidYearFormat(yr)) return false;
-  const startYear = Number(yr.trim().slice(0, 4));
-  return Number.isFinite(startYear) && startYear >= MIN_ACADEMIC_YEAR_START;
+  const startYear = getAcademicYearStart(yr);
+  return startYear !== null && startYear >= MIN_ACADEMIC_YEAR_START;
 }
 
 export function sortAcademicYears(years: string[]): string[] {
@@ -65,7 +80,7 @@ export function loadAcademicYearConfig(): AcademicYearConfig {
     if (!raw) {
       return {
         years: [...PRESET_ACADEMIC_YEARS],
-        activeYear: DEFAULT_ACADEMIC_YEAR,
+        activeYear: DEFAULT_PAIRED_PSB_YEAR,
         teamName: 'Tim Panitia PSB',
       };
     }
@@ -78,7 +93,7 @@ export function loadAcademicYearConfig(): AcademicYearConfig {
       parsed.activeYear &&
       (parsed.activeYear === 'ALL' || years.includes(parsed.activeYear))
         ? parsed.activeYear
-        : DEFAULT_ACADEMIC_YEAR;
+        : DEFAULT_PAIRED_PSB_YEAR;
     return {
       years,
       activeYear,
@@ -90,7 +105,7 @@ export function loadAcademicYearConfig(): AcademicYearConfig {
   } catch {
     return {
       years: [...PRESET_ACADEMIC_YEARS],
-      activeYear: DEFAULT_ACADEMIC_YEAR,
+      activeYear: DEFAULT_PAIRED_PSB_YEAR,
       teamName: 'Tim Panitia PSB',
     };
   }
@@ -106,7 +121,7 @@ export function saveAcademicYearConfig(
   const cleanActive =
     config.activeYear === 'ALL' || cleanYears.includes(config.activeYear)
       ? config.activeYear
-      : DEFAULT_ACADEMIC_YEAR;
+      : DEFAULT_PAIRED_PSB_YEAR;
   const clean: AcademicYearConfig = {
     years: cleanYears,
     activeYear: cleanActive,

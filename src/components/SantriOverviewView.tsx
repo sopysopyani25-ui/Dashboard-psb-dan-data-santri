@@ -1,5 +1,9 @@
 import { ArrowRight, Award, Download, Plus, RefreshCw } from 'lucide-react';
 import {
+  getPairedPsbYear,
+  shiftAcademicYear,
+} from '../services/academicYearService';
+import {
   ActiveStudent,
   GradeLevel,
   SantriActiveTab,
@@ -243,16 +247,39 @@ export function SantriOverviewView({
             TA Santri Aktif:{' '}
             {activeYear === 'ALL' ? 'Semua TA' : activeYear}
           </span>
-          {psbYear && psbYear !== 'ALL' && (
-            <span>
-              {' '}
-              (otomatis beriringan 1 tahun di bawah PSB TA{' '}
-              <span className="font-mono font-semibold text-teal-800">
-                {psbYear}
+          {(() => {
+            if (activeYear === 'ALL') {
+              return (
+                <span>
+                  {' '}
+                  — menampilkan gabungan santri aktif dari seluruh Tahun Ajaran.
+                </span>
+              );
+            }
+            const pairedPsb = getPairedPsbYear(activeYear);
+            if (pairedPsb) {
+              return (
+                <span>
+                  {' '}
+                  (mulai 2026/2027 beriringan +1 TA dengan PSB TA{' '}
+                  <span className="font-mono font-semibold text-teal-800">
+                    {pairedPsb}
+                  </span>
+                  ). Saat naik kelas ke{' '}
+                  <span className="font-mono font-semibold text-slate-800">
+                    {shiftAcademicYear(activeYear, 1)}
+                  </span>
+                  , pendaftar PSB {pairedPsb} berstatus Diterima otomatis masuk Kelas 7 &amp; 10.
+                </span>
+              );
+            }
+            return (
+              <span>
+                {' '}
+                — <span className="font-semibold text-slate-800">Mode Basis Data / Arsip</span> (berdiri sendiri, tidak terpengaruh oleh pengisian PSB TA 2025/2026 maupun 2026/2027).
               </span>
-              ). Gunakan fitur kenaikan kelas untuk memindahkan Kelas 12/9 ke Alumni & mengimpor pendaftar PSB Diterima ke Kelas 7 & 10.
-            </span>
-          )}
+            );
+          })()}
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button

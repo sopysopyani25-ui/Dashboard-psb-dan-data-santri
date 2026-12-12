@@ -136,7 +136,13 @@ export interface LeadFormInput {
 
 export const DEFAULT_ACADEMIC_YEAR = '2026/2027';
 
-export const PRESET_ACADEMIC_YEARS = ['2026/2027', '2027/2028', '2028/2029'];
+export const PRESET_ACADEMIC_YEARS = [
+  '2024/2025',
+  '2025/2026',
+  '2026/2027',
+  '2027/2028',
+  '2028/2029',
+];
 
 export type ActiveView =
   | 'overview'

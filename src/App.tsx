@@ -23,6 +23,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import {
   AcademicYearConfig,
   getPairedSantriYear,
+  isPairedCyclePsbYear,
   loadAcademicYearConfig,
   saveAcademicYearConfig,
   shiftAcademicYear,
@@ -397,23 +398,24 @@ function DashboardShell() {
     };
   }, [authReady, isCloudMode, uid, isAdmin, hasTeamAccess]);
 
-  // Combine configured years with any years found in records & paired Santri TA (-1)
+  // Combine configured years with any years found in records & paired Santri TA (-1 from 2027/2028+)
   const availableYears = useMemo(() => {
     const dataYears = [
       ...applicants.map((a) => a.academicYear),
       ...leads.map((l) => l.academicYear),
       ...students.map((s) => s.academicYear),
-      ...(taConfig.activeYear !== 'ALL'
+      ...(taConfig.activeYear !== 'ALL' &&
+      isPairedCyclePsbYear(taConfig.activeYear)
         ? [shiftAcademicYear(taConfig.activeYear, -1)]
         : []),
     ];
     return sortAcademicYears([...taConfig.years, ...dataYears]);
   }, [taConfig.years, taConfig.activeYear, applicants, leads, students]);
 
-  // PSB runs +1 year ahead of Santri Aktif (e.g. PSB 2027/2028 ↔ Santri Aktif 2026/2027)
+  // PSB 2027/2028+ runs +1 year ahead of Santri Aktif 2026/2027+; 2025/2026-2026/2027 PSB are standalone basis data
   const pairedSantriYear = useMemo(
-    () => getPairedSantriYear(taConfig.activeYear, students),
-    [taConfig.activeYear, students]
+    () => getPairedSantriYear(taConfig.activeYear),
+    [taConfig.activeYear]
   );
 
   const santriEffectiveYear =
@@ -946,10 +948,11 @@ function DashboardShell() {
                       className="bg-white text-xs font-mono font-bold text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 focus:outline-none focus:border-sky-700 cursor-pointer"
                     >
                       <option value="AUTO">
-                        Beriringan:{' '}
                         {pairedSantriYear === 'ALL'
                           ? 'Semua TA'
-                          : `TA ${pairedSantriYear}`}
+                          : isPairedCyclePsbYear(taConfig.activeYear)
+                            ? `Beriringan: TA ${pairedSantriYear}`
+                            : `Santri Aktif: TA ${pairedSantriYear}`}
                       </option>
                       {availableYears.map((yr) => (
                         <option key={yr} value={yr}>

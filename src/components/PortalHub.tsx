@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { AcademicYearConfig } from '../services/academicYearService';
+import {
+  AcademicYearConfig,
+  isPairedCyclePsbYear,
+} from '../services/academicYearService';
 import { loadQuotaTargetsForYear } from '../services/quotaService';
 import { Applicant, Lead } from '../types/psb';
 import { ActiveStudent } from '../types/santri';
@@ -107,13 +110,17 @@ export function PortalHub({
     taConfig.activeYear === 'ALL' ? 'Semua TA' : `TA ${taConfig.activeYear}`;
   const santriCardYear =
     santriYear === 'ALL' ? 'Semua TA' : `TA ${santriYear}`;
+  const isBasisDataPsb =
+    taConfig.activeYear !== 'ALL' && !isPairedCyclePsbYear(taConfig.activeYear);
 
   const yearSummaryLine =
     taConfig.activeYear === 'ALL'
       ? 'Menampilkan Semua Tahun Ajaran'
-      : santriYear !== taConfig.activeYear
-        ? `PSB TA ${taConfig.activeYear} · Santri Aktif TA ${santriYear}`
-        : `Tahun Ajaran ${taConfig.activeYear}`;
+      : isBasisDataPsb
+        ? `PSB TA ${taConfig.activeYear} (Basis Data) · Santri Aktif TA ${santriYear}`
+        : santriYear !== taConfig.activeYear
+          ? `PSB TA ${taConfig.activeYear} · Santri Aktif TA ${santriYear}`
+          : `Tahun Ajaran ${taConfig.activeYear}`;
 
   const handleCopyUid = () => {
     if (!user?.uid) return;
@@ -391,6 +398,7 @@ export function PortalHub({
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-emerald-700 font-mono">
                         PSB · {psbCardYear}
+                        {isBasisDataPsb ? ' (Basis Data)' : ''}
                       </div>
                       <h3 className="text-lg font-bold text-slate-900 tracking-tight truncate">
                         Dashboard PSB

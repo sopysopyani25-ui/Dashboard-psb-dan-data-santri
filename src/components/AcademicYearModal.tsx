@@ -15,7 +15,9 @@ import { Applicant, Lead } from '../types/psb';
 import {
   AcademicYearConfig,
   isAllowedAcademicYear,
+  isPairedCyclePsbYear,
   isValidYearFormat,
+  shiftAcademicYear,
 } from '../services/academicYearService';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../firebase';
 import {
@@ -138,7 +140,7 @@ export function AcademicYearModal({
       return;
     }
     if (!isAllowedAcademicYear(cleaned)) {
-      setError('Daftar Tahun Ajaran dimulai dari 2025/2026.');
+      setError('Daftar Tahun Ajaran dimulai dari 2024/2025.');
       return;
     }
     if (config.years.includes(cleaned)) {
@@ -249,6 +251,17 @@ export function AcademicYearModal({
                       </div>
                       <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
                         {appCount} Pendaftar · {leadCount} Leads
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {yr === '2024/2025'
+                          ? 'Basis Data Santri Aktif (mandiri)'
+                          : yr === '2025/2026'
+                            ? 'Basis Data Santri & PSB (tidak saling memengaruhi)'
+                            : yr === '2026/2027'
+                              ? 'PSB: Basis Data mandiri · Santri Aktif ↔ PSB 2027/2028'
+                              : isPairedCyclePsbYear(yr)
+                                ? `PSB ${yr} beriringan +1 TA dengan Santri ${shiftAcademicYear(yr, -1)}`
+                                : 'Arsip Tahun Ajaran'}
                       </div>
                     </div>
                     <button
