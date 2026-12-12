@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -19,6 +20,9 @@ import {
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_PROMO_BENEFIT,
+  isLegacyPromoBenefit,
+  isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
   RegistrationStatus,
@@ -48,8 +52,8 @@ export function subscribeApplicants(
 ) {
   const path = 'applicants';
   const q = isAdmin
-    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(200))
-    : query(collection(db, path), where('createdBy', '==', uid), limit(200));
+    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(500))
+    : query(collection(db, path), where('createdBy', '==', uid), limit(500));
 
   return onSnapshot(
     q,
@@ -59,10 +63,14 @@ export function subscribeApplicants(
         const fallbackDate = data.createdAt
           ? data.createdAt.toDate().toISOString().slice(0, 10)
           : '';
+        const rawPromo = (data.promoBenefit || '').trim();
         return {
           id: d.id,
           ...data,
           academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+          promoBenefit: isLegacyPromoBenefit(rawPromo)
+            ? DEFAULT_PROMO_BENEFIT
+            : rawPromo,
           infoSourceDetail: data.infoSourceDetail || '',
           registrationDate: data.registrationDate || fallbackDate,
         };
@@ -87,8 +95,8 @@ export function subscribeLeads(
 ) {
   const path = 'leads';
   const q = isAdmin
-    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(200))
-    : query(collection(db, path), where('createdBy', '==', uid), limit(200));
+    ? query(collection(db, path), orderBy('updatedAt', 'desc'), limit(500))
+    : query(collection(db, path), where('createdBy', '==', uid), limit(500));
 
   return onSnapshot(
     q,
@@ -289,6 +297,132 @@ export async function deleteLead(leadId: string): Promise<void> {
   }
 }
 
+export async function migrateCloudPsbPromoAndInfoDetail(
+  uid: string,
+  hasTeamAccess: boolean
+): Promise<number> {
+  const migrationKey = `psb_cloud_promo60_v2_${uid}`;
+  const cacheKey = 'psb_last_promo_benefit_v1';
+
+  try {
+    const rawCache = localStorage.getItem(cacheKey);
+    if (rawCache) {
+      try {
+        const parsed = JSON.parse(rawCache) as {
+          lastOverall?: string;
+          byPromo?: Record<string, string>;
+          history?: string[];
+        };
+        const cleanLast = isLegacyPromoBenefit(parsed.lastOverall)
+          ? ''
+          : (parsed.lastOverall || '').trim();
+        const cleanByPromo: Record<string, string> = {};
+        if (parsed.byPromo && typeof parsed.byPromo === 'object') {
+          for (const [k, v] of Object.entries(parsed.byPromo)) {
+            if (typeof v === 'string' && !isLegacyPromoBenefit(v)) {
+              cleanByPromo[k] = v.trim();
+            }
+          }
+        }
+        const cleanHistory = Array.isArray(parsed.history)
+          ? parsed.history.filter(
+              (v) => typeof v === 'string' && !isLegacyPromoBenefit(v)
+            )
+          : [];
+        localStorage.setItem(
+          cacheKey,
+          JSON.stringify({
+            lastOverall: cleanLast,
+            byPromo: cleanByPromo,
+            history: cleanHistory,
+          })
+        );
+      } catch {
+        // Ignore cache parse error
+      }
+    }
+
+    const hasRunSweep = localStorage.getItem(migrationKey) === 'true';
+
+    const applicantsQuery = hasTeamAccess
+      ? query(collection(db, 'applicants'), limit(500))
+      : query(collection(db, 'applicants'), where('createdBy', '==', uid), limit(500));
+
+    const leadsQuery = hasTeamAccess
+      ? query(collection(db, 'leads'), limit(500))
+      : query(collection(db, 'leads'), where('createdBy', '==', uid), limit(500));
+
+    const [applicantsSnap, leadsSnap] = await Promise.all([
+      getDocs(applicantsQuery),
+      getDocs(leadsQuery),
+    ]);
+
+    const pendingUpdates: Array<{
+      ref: ReturnType<typeof doc>;
+      payload: Record<string, unknown>;
+    }> = [];
+
+    for (const d of applicantsSnap.docs) {
+      const raw = d.data() as Record<string, unknown>;
+      if (!hasTeamAccess && raw.status === 'mengundurkan_diri') {
+        continue;
+      }
+      const rawPromo =
+        typeof raw.promoBenefit === 'string' ? raw.promoBenefit.trim() : '';
+      const hasInfoDetailKey =
+        Object.prototype.hasOwnProperty.call(raw, 'infoSourceDetail') &&
+        typeof raw.infoSourceDetail === 'string';
+      const needsPromoUpdate =
+        isLegacyPromoBenefit(rawPromo) ||
+        (!hasRunSweep && !isStandardPromoBenefitPreset(rawPromo));
+
+      if (needsPromoUpdate || !hasInfoDetailKey) {
+        const payload: Record<string, unknown> = {
+          updatedAt: serverTimestamp(),
+        };
+        if (needsPromoUpdate) {
+          payload.promoBenefit = DEFAULT_PROMO_BENEFIT;
+        }
+        if (!hasInfoDetailKey) {
+          payload.infoSourceDetail = '';
+        }
+        pendingUpdates.push({ ref: d.ref, payload });
+      }
+    }
+
+    for (const d of leadsSnap.docs) {
+      const raw = d.data() as Record<string, unknown>;
+      const hasInfoDetailKey =
+        Object.prototype.hasOwnProperty.call(raw, 'infoSourceDetail') &&
+        typeof raw.infoSourceDetail === 'string';
+      if (!hasInfoDetailKey) {
+        pendingUpdates.push({
+          ref: d.ref,
+          payload: {
+            infoSourceDetail: '',
+            updatedAt: serverTimestamp(),
+          },
+        });
+      }
+    }
+
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < pendingUpdates.length; i += CHUNK_SIZE) {
+      const chunk = pendingUpdates.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        batch.update(op.ref, op.payload);
+      }
+      await batch.commit();
+    }
+
+    localStorage.setItem(migrationKey, 'true');
+    return pendingUpdates.length;
+  } catch {
+    return 0;
+  }
+}
+
 export async function checkWorkspaceSeeded(uid: string): Promise<boolean> {
   const path = `workspaceMeta/seed_${uid}`;
   try {
@@ -329,7 +463,7 @@ export async function seedSamplePsbData(
         originSchoolLevel: 'SMP IT (Internal)',
         originSchoolName: 'SMP IT Darul Hikmah (Internal)',
         promoName: 'Promo Mahrom Alumni',
-        promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+        promoBenefit: DEFAULT_PROMO_BENEFIT,
         infoSource: 'Santri Internal Kelas IX',
         infoSourceDetail: '',
         parentName: 'H. Ahmad Fauzi',
@@ -356,7 +490,7 @@ export async function seedSamplePsbData(
         originSchoolLevel: 'SMP IT (Internal)',
         originSchoolName: 'SMP IT Darul Hikmah (Internal)',
         promoName: 'Promo Adik Kandung Santri',
-        promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+        promoBenefit: DEFAULT_PROMO_BENEFIT,
         infoSource: 'Santri Internal Kelas IX',
         infoSourceDetail: '',
         parentName: 'Hj. Siti Rahmawati',
@@ -383,7 +517,7 @@ export async function seedSamplePsbData(
         originSchoolLevel: 'SMP IT (Internal)',
         originSchoolName: 'SMP IT Darul Hikmah (Internal)',
         promoName: 'Promo Hafalan 1 Juz atau Juara 123',
-        promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+        promoBenefit: DEFAULT_PROMO_BENEFIT,
         infoSource: 'Santri Internal Kelas IX',
         infoSourceDetail: '',
         parentName: 'Budi Santoso, S.T.',
@@ -410,7 +544,7 @@ export async function seedSamplePsbData(
         originSchoolLevel: 'SD / MI',
         originSchoolName: 'SDIT Al-Falah Bandung',
         promoName: 'Promo September',
-        promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+        promoBenefit: DEFAULT_PROMO_BENEFIT,
         infoSource: 'Media Sosial (IG / TikTok / YouTube)',
         infoSourceDetail: 'Instagram @ummulqurotasikmalaya',
         parentName: 'Rizky Ramadhan',
@@ -437,7 +571,7 @@ export async function seedSamplePsbData(
         originSchoolLevel: 'SMP / MTs (Eksternal)',
         originSchoolName: 'SMPN 2 Kota Bekasi',
         promoName: 'Promo Putra Daerah dan Priangan Timur',
-        promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+        promoBenefit: DEFAULT_PROMO_BENEFIT,
         infoSource: 'Website Pesantren',
         infoSourceDetail: 'Google Pencarian PSB',
         parentName: 'Dr. Hendra Wijaya',
@@ -464,7 +598,7 @@ export async function seedSamplePsbData(
         originSchoolLevel: 'SD / MI',
         originSchoolName: 'MI Pembangunan UIN Jakarta',
         promoName: 'Promo Adik Kandung Santri',
-        promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+        promoBenefit: DEFAULT_PROMO_BENEFIT,
         infoSource: 'Saudara / Kerabat',
         infoSourceDetail: 'Kakak kelas 10 SMA IT',
         parentName: 'Ibu Ratna Dewi',

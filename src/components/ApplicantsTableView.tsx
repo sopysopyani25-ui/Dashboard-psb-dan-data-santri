@@ -302,7 +302,18 @@ export function ApplicantsTableView({
                       )}
                       <div className="text-xs text-slate-500 mt-0.5">
                         Info: {item.infoSource}
-                        {item.infoSourceDetail ? ` — ${item.infoSourceDetail}` : ''}
+                        {item.infoSourceDetail ? (
+                          <span className="text-slate-700"> — {item.infoSourceDetail}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            className="ml-1.5 text-[11px] font-medium text-teal-700 hover:underline cursor-pointer"
+                            title="Tambahkan sub detail sumber informasi secara manual"
+                          >
+                            + Sub detail
+                          </button>
+                        )}
                       </div>
                     </td>
 

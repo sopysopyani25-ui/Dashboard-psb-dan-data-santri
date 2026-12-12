@@ -3,6 +3,9 @@ import {
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_PROMO_BENEFIT,
+  isLegacyPromoBenefit,
+  isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
   RegistrationStatus,
@@ -19,6 +22,8 @@ import {
 const APPLICANTS_KEY = 'psb_pesantren_applicants_v1';
 const LEADS_KEY = 'psb_pesantren_leads_v1';
 const SEEDED_KEY = 'psb_pesantren_local_seeded_v1';
+const LOCAL_PROMO60_MIGRATED_KEY = 'psb_promo60_migration_v2';
+const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
 
 type StoredApplicant = Omit<Applicant, 'createdAt' | 'updatedAt' | 'academicYear'> & {
   academicYear?: string;
@@ -46,9 +51,11 @@ function toApplicant(raw: StoredApplicant): Applicant {
   const fallbackDate = new Date(raw.createdAtMs || Date.now())
     .toISOString()
     .slice(0, 10);
+  const rawPromo = (raw.promoBenefit || '').trim();
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    promoBenefit: isLegacyPromoBenefit(rawPromo) ? DEFAULT_PROMO_BENEFIT : rawPromo,
     infoSourceDetail: raw.infoSourceDetail || '',
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
@@ -98,8 +105,95 @@ function writeStoredLeads(items: StoredLead[]) {
   localStorage.setItem(LEADS_KEY, JSON.stringify(items));
 }
 
+export function ensureLocalPsbDataMigration(): void {
+  try {
+    const hasRunSweep =
+      localStorage.getItem(LOCAL_PROMO60_MIGRATED_KEY) === 'true';
+
+    const rawCache = localStorage.getItem(PROMO_BENEFIT_CACHE_KEY);
+    if (rawCache) {
+      try {
+        const parsed = JSON.parse(rawCache) as {
+          lastOverall?: string;
+          byPromo?: Record<string, string>;
+          history?: string[];
+        };
+        const cleanLast = isLegacyPromoBenefit(parsed.lastOverall)
+          ? ''
+          : (parsed.lastOverall || '').trim();
+        const cleanByPromo: Record<string, string> = {};
+        if (parsed.byPromo && typeof parsed.byPromo === 'object') {
+          for (const [k, v] of Object.entries(parsed.byPromo)) {
+            if (typeof v === 'string' && !isLegacyPromoBenefit(v)) {
+              cleanByPromo[k] = v.trim();
+            }
+          }
+        }
+        const cleanHistory = Array.isArray(parsed.history)
+          ? parsed.history.filter(
+              (v) => typeof v === 'string' && !isLegacyPromoBenefit(v)
+            )
+          : [];
+        localStorage.setItem(
+          PROMO_BENEFIT_CACHE_KEY,
+          JSON.stringify({
+            lastOverall: cleanLast,
+            byPromo: cleanByPromo,
+            history: cleanHistory,
+          })
+        );
+      } catch {
+        // Ignore corrupt cache
+      }
+    }
+
+    const apps = readStoredApplicants();
+    let appsChanged = false;
+    const nextApps = apps.map((item) => {
+      const rawPromo = (item.promoBenefit || '').trim();
+      const needsPromoUpdate =
+        isLegacyPromoBenefit(rawPromo) ||
+        (!hasRunSweep && !isStandardPromoBenefitPreset(rawPromo));
+      const hasInfoDetail = typeof item.infoSourceDetail === 'string';
+      if (!needsPromoUpdate && hasInfoDetail) {
+        return item;
+      }
+      appsChanged = true;
+      return {
+        ...item,
+        promoBenefit: needsPromoUpdate ? DEFAULT_PROMO_BENEFIT : item.promoBenefit,
+        infoSourceDetail: hasInfoDetail ? item.infoSourceDetail : '',
+      };
+    });
+    if (appsChanged) {
+      writeStoredApplicants(nextApps);
+    }
+
+    const leads = readStoredLeads();
+    let leadsChanged = false;
+    const nextLeads = leads.map((item) => {
+      if (typeof item.infoSourceDetail === 'string') return item;
+      leadsChanged = true;
+      return {
+        ...item,
+        infoSourceDetail: '',
+      };
+    });
+    if (leadsChanged) {
+      writeStoredLeads(nextLeads);
+    }
+
+    if (!hasRunSweep) {
+      localStorage.setItem(LOCAL_PROMO60_MIGRATED_KEY, 'true');
+    }
+  } catch {
+    // Ignore storage errors silently
+  }
+}
+
 export function ensureInitialLocalSeed(): void {
   if (localStorage.getItem(SEEDED_KEY) === 'true') {
+    ensureLocalPsbDataMigration();
     return;
   }
   const existingApplicants = readStoredApplicants();
@@ -109,6 +203,7 @@ export function ensureInitialLocalSeed(): void {
   } else {
     localStorage.setItem(SEEDED_KEY, 'true');
   }
+  ensureLocalPsbDataMigration();
 }
 
 export function isLocalSeeded(): boolean {
@@ -383,7 +478,7 @@ export function seedLocalSampleData(
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
       promoName: 'Promo Mahrom Alumni',
-      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Santri Internal Kelas IX',
       parentName: 'H. Ahmad Fauzi',
       parentPhone: '0812-8890-1122',
@@ -414,7 +509,7 @@ export function seedLocalSampleData(
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
       promoName: 'Promo Adik Kandung Santri',
-      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Santri Internal Kelas IX',
       parentName: 'Hj. Siti Rahmawati',
       parentPhone: '0813-4455-7788',
@@ -447,7 +542,7 @@ export function seedLocalSampleData(
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
       promoName: 'Promo Hafalan 1 Juz atau Juara 123',
-      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Santri Internal Kelas IX',
       parentName: 'Budi Santoso, S.T.',
       parentPhone: '0811-2233-9900',
@@ -478,7 +573,7 @@ export function seedLocalSampleData(
       originSchoolLevel: 'SD / MI',
       originSchoolName: 'SDIT Al-Falah Bandung',
       promoName: 'Promo September',
-      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Media Sosial (IG / TikTok / YouTube)',
       parentName: 'Rizky Ramadhan',
       parentPhone: '0856-7711-2200',
@@ -510,7 +605,7 @@ export function seedLocalSampleData(
       originSchoolLevel: 'SMP / MTs (Eksternal)',
       originSchoolName: 'SMPN 2 Kota Bekasi',
       promoName: 'Promo Putra Daerah dan Priangan Timur',
-      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Website Pesantren',
       parentName: 'Dr. Hendra Wijaya',
       parentPhone: '0817-9900-3344',
@@ -543,7 +638,7 @@ export function seedLocalSampleData(
       originSchoolLevel: 'SD / MI',
       originSchoolName: 'MI Pembangunan UIN Jakarta',
       promoName: 'Promo Adik Kandung Santri',
-      promoBenefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Saudara / Kerabat',
       parentName: 'Ibu Ratna Dewi',
       parentPhone: '0812-3400-5678',

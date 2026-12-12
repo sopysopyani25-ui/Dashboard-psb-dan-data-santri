@@ -4,10 +4,13 @@ import {
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_PROMO_BENEFIT,
   DOUBT_REASON_CATEGORIES,
   Gender,
   getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
+  isLegacyPromoBenefit,
+  isStandardPromoBenefitPreset,
   OriginSchoolLevel,
   PROMO_BENEFIT_PRESETS,
   PROMO_OPTIONS,
@@ -44,15 +47,31 @@ function readPromoBenefitStorage(): PromoBenefitMemory {
       return { lastOverall: '', byPromo: {}, history: [] };
     }
     const parsed = JSON.parse(raw) as Partial<PromoBenefitMemory>;
+    const rawLast =
+      typeof parsed.lastOverall === 'string' ? parsed.lastOverall.trim() : '';
+    const lastOverall = isLegacyPromoBenefit(rawLast) ? '' : rawLast;
+    const byPromo: Record<string, string> = {};
+    if (parsed.byPromo && typeof parsed.byPromo === 'object') {
+      for (const [k, v] of Object.entries(parsed.byPromo)) {
+        if (typeof v === 'string' && !isLegacyPromoBenefit(v)) {
+          byPromo[k] = v.trim();
+        }
+      }
+    }
+    const history = Array.isArray(parsed.history)
+      ? parsed.history
+          .filter(
+            (v): v is string =>
+              typeof v === 'string' &&
+              v.trim().length > 0 &&
+              !isLegacyPromoBenefit(v)
+          )
+          .map((v) => v.trim())
+      : [];
     return {
-      lastOverall: typeof parsed.lastOverall === 'string' ? parsed.lastOverall.trim() : '',
-      byPromo:
-        parsed.byPromo && typeof parsed.byPromo === 'object'
-          ? parsed.byPromo
-          : {},
-      history: Array.isArray(parsed.history)
-        ? parsed.history.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-        : [],
+      lastOverall,
+      byPromo,
+      history,
     };
   } catch {
     return { lastOverall: '', byPromo: {}, history: [] };
@@ -107,7 +126,9 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
 
   const pushUnique = (val: string) => {
     const trimmed = (val || '').trim();
-    if (!trimmed || historySet.has(trimmed)) return;
+    if (!trimmed || isLegacyPromoBenefit(trimmed) || historySet.has(trimmed)) {
+      return;
+    }
     historySet.add(trimmed);
     orderedHistory.push(trimmed);
   };
@@ -119,7 +140,7 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
   for (const app of sorted) {
     const benefit = (app.promoBenefit || '').trim();
     const promo = (app.promoName || '').trim();
-    if (benefit) {
+    if (benefit && !isLegacyPromoBenefit(benefit)) {
       pushUnique(benefit);
       if (promo && !byPromo[promo]) {
         byPromo[promo] = benefit;
@@ -128,7 +149,7 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
   }
 
   for (const [promo, benefit] of Object.entries(stored.byPromo)) {
-    if (benefit && !byPromo[promo]) {
+    if (benefit && !isLegacyPromoBenefit(benefit) && !byPromo[promo]) {
       byPromo[promo] = benefit;
     }
   }
@@ -137,7 +158,14 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
     pushUnique(item);
   }
 
-  const latestFromData = sorted.find((a) => (a.promoBenefit || '').trim().length > 0)?.promoBenefit?.trim() || '';
+  const latestFromData =
+    sorted
+      .find(
+        (a) =>
+          (a.promoBenefit || '').trim().length > 0 &&
+          !isLegacyPromoBenefit(a.promoBenefit)
+      )
+      ?.promoBenefit?.trim() || '';
 
   return {
     lastOverall: stored.lastOverall || latestFromData,
@@ -173,7 +201,9 @@ function buildDefaultForm(
       originSchoolLevel: editing.originSchoolLevel,
       originSchoolName: editing.originSchoolName,
       promoName: editing.promoName,
-      promoBenefit: editing.promoBenefit,
+      promoBenefit: isLegacyPromoBenefit(editing.promoBenefit)
+        ? DEFAULT_PROMO_BENEFIT
+        : editing.promoBenefit,
       infoSource: editing.infoSource,
       infoSourceDetail: editing.infoSourceDetail || '',
       parentName: editing.parentName,
@@ -197,11 +227,15 @@ function buildDefaultForm(
   const randomDigits = Math.floor(100 + Math.random() * 900);
   const prefix = getTrackCodePrefix(track);
   const initialPromo = initial?.promoName || 'Reguler / Tanpa Promo';
+  const initialCleanBenefit =
+    initial?.promoBenefit && !isLegacyPromoBenefit(initial.promoBenefit)
+      ? initial.promoBenefit
+      : '';
   const autoPromoBenefit =
-    initial?.promoBenefit ||
+    initialCleanBenefit ||
     memory.byPromo[initialPromo] ||
     memory.lastOverall ||
-    'Biaya Pendidikan Standar';
+    DEFAULT_PROMO_BENEFIT;
 
   return {
     academicYear: initial?.academicYear || defaultAcademicYear,
@@ -350,17 +384,11 @@ export function ApplicantFormModal({
   const handlePromoSelect = (promoName: string) => {
     const matched = PROMO_OPTIONS.find((p) => p.name === promoName);
     const rememberedForPromo = promoMemory.byPromo[promoName];
-    const fallbackNonStandard =
-      promoMemory.lastOverall &&
-      promoMemory.lastOverall !== 'Biaya Pendidikan Standar'
-        ? promoMemory.lastOverall
-        : '';
 
     const nextBenefit =
       rememberedForPromo ||
-      (promoName === 'Reguler / Tanpa Promo'
-        ? 'Biaya Pendidikan Standar'
-        : fallbackNonStandard || (matched ? matched.benefit : form.promoBenefit));
+      promoMemory.lastOverall ||
+      (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
 
     setForm((prev) => ({
       ...prev,
@@ -389,11 +417,11 @@ export function ApplicantFormModal({
     }
   };
 
-  const allBenefitChoices = Array.from(
-    new Set([...promoMemory.history, ...PROMO_BENEFIT_PRESETS])
+  const customHistory = promoMemory.history.filter(
+    (item) => !isStandardPromoBenefitPreset(item) && !isLegacyPromoBenefit(item)
   );
-  const benefitPresetsOnly = PROMO_BENEFIT_PRESETS.filter(
-    (item) => !promoMemory.history.includes(item)
+  const allBenefitChoices = Array.from(
+    new Set([...PROMO_BENEFIT_PRESETS, ...customHistory])
   );
   const benefitSelectValue = allBenefitChoices.includes(form.promoBenefit)
     ? form.promoBenefit
@@ -772,20 +800,18 @@ export function ApplicantFormModal({
                 }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
               >
-                {promoMemory.history.length > 0 && (
+                <optgroup label="Pilihan Potongan Uang Bangunan">
+                  {PROMO_BENEFIT_PRESETS.map((item) => (
+                    <option key={`preset_${item}`} value={item}>
+                      {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
+                    </option>
+                  ))}
+                </optgroup>
+                {customHistory.length > 0 && (
                   <optgroup label="Dari Pengisian Data Terakhir">
-                    {promoMemory.history.map((item, idx) => (
+                    {customHistory.map((item) => (
                       <option key={`hist_${item}`} value={item}>
-                        {idx === 0 ? `${item} (Terakhir)` : item}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {benefitPresetsOnly.length > 0 && (
-                  <optgroup label="Pilihan Standar">
-                    {benefitPresetsOnly.map((item) => (
-                      <option key={`preset_${item}`} value={item}>
-                        {item}
+                        {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
                       </option>
                     ))}
                   </optgroup>
@@ -815,7 +841,7 @@ export function ApplicantFormModal({
                 }
                 onChange={(e) => {
                   if (e.target.value === 'LAINNYA') {
-                    setForm({ ...form, infoSource: '', infoSourceDetail: '' });
+                    setForm({ ...form, infoSource: '' });
                   } else {
                     setForm({ ...form, infoSource: e.target.value });
                   }

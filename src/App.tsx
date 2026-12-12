@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarRange, Menu, Plus, RefreshCw, UserPlus } from 'lucide-react';
 import { AcademicYearModal } from './components/AcademicYearModal';
 import { AlumniFormModal } from './components/AlumniFormModal';
@@ -87,6 +87,7 @@ import {
   deleteApplicant,
   deleteLead,
   markLeadConverted,
+  migrateCloudPsbPromoAndInfoDetail,
   subscribeApplicants,
   subscribeLeads,
   updateApplicant,
@@ -109,6 +110,7 @@ import {
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_PROMO_BENEFIT,
   Lead,
   LeadCategory,
   LeadFormInput,
@@ -229,6 +231,7 @@ function DashboardShell() {
   const uid = user?.uid;
   const emailVerified = Boolean(user?.emailVerified);
   const isCloudMode = Boolean(authReady && uid && emailVerified);
+  const migratedSessionKeyRef = useRef<string>('');
 
   const switchPortal = (portal: PortalMode) => {
     setActivePortal(portal);
@@ -304,6 +307,12 @@ function DashboardShell() {
       }
       setLoadingData(false);
     };
+
+    const migrationSessionKey = `${uid}_${hasTeamAccess ? 'team' : 'self'}`;
+    if (migratedSessionKeyRef.current !== migrationSessionKey) {
+      migratedSessionKeyRef.current = migrationSessionKey;
+      migrateCloudPsbPromoAndInfoDetail(uid, hasTeamAccess).catch(() => {});
+    }
 
     const unsubApplicants = subscribeApplicants(
       uid,
@@ -603,10 +612,7 @@ function DashboardShell() {
       domicileCity: lead.domicileCity,
       originSchoolName: lead.originSchoolName,
       promoName: lead.promoInterest || 'Reguler / Tanpa Promo',
-      promoBenefit:
-        lead.promoInterest && lead.promoInterest !== 'Reguler / Tanpa Promo'
-          ? 'Potongan sesuai ketentuan Program Promo Awal Tahun'
-          : 'Biaya Pendidikan Standar',
+      promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: lead.infoSource || 'Media Sosial (IG / TikTok / YouTube)',
       infoSourceDetail: lead.infoSourceDetail || '',
       parentName: lead.contactName,

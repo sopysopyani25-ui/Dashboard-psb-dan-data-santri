@@ -183,54 +183,89 @@ export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
   tidak_lanjut: 'Tidak Lanjut',
 };
 
+export const DEFAULT_PROMO_BENEFIT = 'Potongan 60% uang bangunan';
+
+export const PROMO_BENEFIT_PRESETS: string[] = [
+  'Potongan 80% uang bangunan',
+  'Potongan 70% uang bangunan',
+  'Potongan 60% uang bangunan',
+  'Potongan 50% uang bangunan',
+  'Potongan 40% uang bangunan',
+];
+
+const LEGACY_PROMO_BENEFITS = new Set([
+  'Biaya Pendidikan Standar',
+  'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  'Potongan Biaya Masuk Rp 500.000',
+  'Potongan Biaya Masuk Rp 1.000.000',
+  'Potongan Biaya Masuk Rp 1.500.000',
+  'Potongan Biaya Masuk Rp 2.000.000',
+  'Potongan 25% Dana Pembangunan / DSP',
+  'Potongan 50% Dana Pembangunan / DSP',
+  'Gratis Formulir / Biaya Pendaftaran',
+]);
+
+export function isLegacyPromoBenefit(value: string | undefined | null): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return true;
+  return LEGACY_PROMO_BENEFITS.has(trimmed);
+}
+
+export function isStandardPromoBenefitPreset(
+  value: string | undefined | null
+): boolean {
+  const trimmed = (value || '').trim().toLowerCase();
+  return PROMO_BENEFIT_PRESETS.some((p) => p.toLowerCase() === trimmed);
+}
+
 export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
   {
     name: 'Promo Keluarga Dekat Karyawan',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Keluarga Jauh Karyawan',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Anak Karyawan',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Adik Kandung Santri',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Mahrom Alumni',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo September',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Oktober',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo November',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Putra Daerah dan Priangan Timur',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Anak Guru',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Promo Hafalan 1 Juz atau Juara 123',
-    benefit: 'Potongan sesuai ketentuan Program Promo Awal Tahun',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
     name: 'Reguler / Tanpa Promo',
-    benefit: 'Biaya Pendidikan Standar',
+    benefit: DEFAULT_PROMO_BENEFIT,
   },
 ];
 
@@ -243,18 +278,6 @@ export const INFO_SOURCE_OPTIONS: string[] = [
   'Survey Langsung',
   'Rekan Kerja / Teman',
   'Brosur / Spanduk',
-];
-
-export const PROMO_BENEFIT_PRESETS: string[] = [
-  'Biaya Pendidikan Standar',
-  'Potongan sesuai ketentuan Program Promo Awal Tahun',
-  'Potongan Biaya Masuk Rp 500.000',
-  'Potongan Biaya Masuk Rp 1.000.000',
-  'Potongan Biaya Masuk Rp 1.500.000',
-  'Potongan Biaya Masuk Rp 2.000.000',
-  'Potongan 25% Dana Pembangunan / DSP',
-  'Potongan 50% Dana Pembangunan / DSP',
-  'Gratis Formulir / Biaya Pendaftaran',
 ];
 
 export function getInfoSourceDetailHint(source: string): {

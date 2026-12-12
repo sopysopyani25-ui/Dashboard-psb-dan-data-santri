@@ -354,7 +354,7 @@ export function LeadFormModal({
                 }
                 onChange={(e) => {
                   if (e.target.value === 'LAINNYA') {
-                    setForm({ ...form, infoSource: '', infoSourceDetail: '' });
+                    setForm({ ...form, infoSource: '' });
                   } else {
                     setForm({ ...form, infoSource: e.target.value });
                   }
