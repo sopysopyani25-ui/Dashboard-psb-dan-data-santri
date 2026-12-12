@@ -92,9 +92,9 @@ service cloud.firestore {
         'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
         'originClass', 'domicileCity', 'domicileProvince', 'domicileAddress',
         'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
-        'infoSource', 'parentName', 'parentPhone', 'status',
+        'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
         'statusCategoryReason', 'statusReason', 'selectionSchedule',
-        'followUpNotes', 'linkedLeadId', 'createdBy', 'createdByEmail',
+        'followUpNotes', 'linkedLeadId', 'registrationDate', 'createdBy', 'createdByEmail',
         'createdAt', 'updatedAt'
       ]) &&
       isValidAcademicYear(data.academicYear) &&
@@ -112,6 +112,7 @@ service cloud.firestore {
       data.promoName is string && data.promoName.size() >= 2 && data.promoName.size() <= 100 &&
       data.promoBenefit is string && data.promoBenefit.size() <= 150 &&
       data.infoSource is string && data.infoSource.size() >= 2 && data.infoSource.size() <= 80 &&
+      (!('infoSourceDetail' in data) || (data.infoSourceDetail is string && data.infoSourceDetail.size() <= 150)) &&
       data.parentName is string && data.parentName.size() >= 2 && data.parentName.size() <= 120 &&
       data.parentPhone is string && data.parentPhone.size() >= 6 && data.parentPhone.size() <= 25 && data.parentPhone.matches('^[0-9+\\-\\s()]+$') &&
       data.status is string &&
@@ -121,6 +122,7 @@ service cloud.firestore {
       data.selectionSchedule is string && data.selectionSchedule.size() <= 80 &&
       data.followUpNotes is string && data.followUpNotes.size() <= 500 &&
       data.linkedLeadId is string && data.linkedLeadId.size() <= 128 &&
+      (!('registrationDate' in data) || (data.registrationDate is string && data.registrationDate.size() <= 10 && (data.registrationDate == '' || data.registrationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
       data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
       data.createdByEmail is string && data.createdByEmail.size() <= 150 &&
       data.createdAt is timestamp &&
@@ -138,7 +140,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'academicYear', 'contactName', 'phone', 'leadCategory', 'childName', 'childGender',
         'targetLevel', 'track', 'domicileCity', 'originSchoolName',
-        'infoSource', 'promoInterest', 'existingSantriRef', 'inquirySummary',
+        'infoSource', 'infoSourceDetail', 'promoInterest', 'existingSantriRef', 'inquirySummary',
         'followUpStatus', 'nextFollowUpDate', 'convertedApplicantId', 'createdBy', 'createdByEmail',
         'createdAt', 'updatedAt'
       ]) &&
@@ -154,6 +156,7 @@ service cloud.firestore {
       data.domicileCity is string && data.domicileCity.size() <= 80 &&
       data.originSchoolName is string && data.originSchoolName.size() <= 120 &&
       data.infoSource is string && data.infoSource.size() <= 80 &&
+      (!('infoSourceDetail' in data) || (data.infoSourceDetail is string && data.infoSourceDetail.size() <= 150)) &&
       data.promoInterest is string && data.promoInterest.size() <= 100 &&
       data.existingSantriRef is string && data.existingSantriRef.size() <= 120 &&
       data.inquirySummary is string && data.inquirySummary.size() <= 500 &&
@@ -196,7 +199,7 @@ service cloud.firestore {
         'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
         'guardianName', 'guardianPhone', 'parentOccupation',
         'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
-        'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
+        'sourceApplicantId', 'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       isValidAcademicYear(data.academicYear) &&
       data.nis is string && data.nis.size() >= 3 && data.nis.size() <= 32 && data.nis.matches('^[A-Z0-9-]+$') &&
@@ -221,6 +224,39 @@ service cloud.firestore {
       data.siblingEducationLevel is string && data.siblingEducationLevel.size() <= 80 &&
       data.siblingTargetYear is string && data.siblingTargetYear.size() <= 20 &&
       data.siblingNotes is string && data.siblingNotes.size() <= 300 &&
+      (!('sourceApplicantId' in data) || (data.sourceApplicantId is string && data.sourceApplicantId.size() <= 128)) &&
+      data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.createdByEmail is string && data.createdByEmail.size() <= 150 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAlumni(data) {
+      return data.keys().hasAll([
+        'graduationYear', 'lastAcademicYear', 'nis', 'fullName', 'gender', 'unitLevel',
+        'lastClassName', 'originRegion', 'guardianName', 'guardianPhone',
+        'nextDestination', 'notes', 'sourceStudentId',
+        'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'graduationYear', 'lastAcademicYear', 'nis', 'fullName', 'gender', 'unitLevel',
+        'lastClassName', 'originRegion', 'guardianName', 'guardianPhone',
+        'nextDestination', 'notes', 'sourceStudentId',
+        'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
+      ]) &&
+      data.graduationYear is string && data.graduationYear.size() >= 4 && data.graduationYear.size() <= 9 &&
+      isValidAcademicYear(data.lastAcademicYear) &&
+      data.nis is string && data.nis.size() >= 3 && data.nis.size() <= 32 && data.nis.matches('^[A-Z0-9-]+$') &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+      data.gender is string && data.gender in ['Putra', 'Putri'] &&
+      data.unitLevel is string && data.unitLevel in ['SMP IT', 'SMA IT'] &&
+      data.lastClassName is string && data.lastClassName.size() >= 1 && data.lastClassName.size() <= 40 &&
+      data.originRegion is string && data.originRegion.size() >= 2 && data.originRegion.size() <= 80 &&
+      data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 120 &&
+      data.guardianPhone is string && data.guardianPhone.size() >= 6 && data.guardianPhone.size() <= 25 && data.guardianPhone.matches('^[0-9+\\-\\s()]+$') &&
+      data.nextDestination is string && data.nextDestination.size() <= 150 &&
+      data.notes is string && data.notes.size() <= 300 &&
+      data.sourceStudentId is string && data.sourceStudentId.size() <= 128 &&
       data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
       data.createdByEmail is string && data.createdByEmail.size() <= 150 &&
       data.createdAt is timestamp &&
@@ -302,9 +338,9 @@ service cloud.firestore {
             'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
             'originClass', 'domicileCity', 'domicileProvince', 'domicileAddress',
             'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
-            'infoSource', 'parentName', 'parentPhone', 'status',
+            'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
             'statusCategoryReason', 'statusReason', 'selectionSchedule',
-            'followUpNotes', 'linkedLeadId', 'updatedAt'
+            'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
           ])
         );
 
@@ -338,7 +374,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'academicYear', 'contactName', 'phone', 'leadCategory', 'childName', 'childGender',
             'targetLevel', 'track', 'domicileCity', 'originSchoolName',
-            'infoSource', 'promoInterest', 'existingSantriRef', 'inquirySummary',
+            'infoSource', 'infoSourceDetail', 'promoInterest', 'existingSantriRef', 'inquirySummary',
             'followUpStatus', 'nextFollowUpDate', 'convertedApplicantId', 'updatedAt'
           ])
         );
@@ -392,11 +428,42 @@ service cloud.firestore {
             'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
             'guardianName', 'guardianPhone', 'parentOccupation',
             'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
-            'updatedAt'
+            'sourceApplicantId', 'updatedAt'
           ])
         );
 
       allow delete: if isVerified() && isValidId(studentId) && (hasTeamAccess() || isOwner(existing()));
+    }
+
+    // --- Collection: alumni ---
+    match /alumni/{alumniId} {
+      allow get: if isVerified() && isValidId(alumniId) && (hasTeamAccess() || isOwner(existing()));
+      allow list: if isVerified() && (hasTeamAccess() || resource.data.createdBy == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(alumniId) &&
+        isValidAlumni(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(alumniId) &&
+        isValidAlumni(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (hasTeamAccess() || isOwner(existing())) &&
+        (
+          hasTeamAccess() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'graduationYear', 'lastAcademicYear', 'nis', 'fullName', 'gender', 'unitLevel',
+            'lastClassName', 'originRegion', 'guardianName', 'guardianPhone',
+            'nextDestination', 'notes', 'sourceStudentId', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified() && isValidId(alumniId) && (hasTeamAccess() || isOwner(existing()));
     }
 
     // --- Collection: workspaceSettings ---

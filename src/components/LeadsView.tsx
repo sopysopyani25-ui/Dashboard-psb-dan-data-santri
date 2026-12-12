@@ -93,6 +93,7 @@ export function LeadsView({
           l.domicileCity,
           l.originSchoolName,
           l.infoSource,
+          l.infoSourceDetail || '',
           l.existingSantriRef,
           l.inquirySummary,
           l.nextFollowUpDate,
@@ -273,6 +274,7 @@ export function LeadsView({
                         </div>
                         <div className="text-xs text-slate-500 mt-0.5">
                           Info: {lead.infoSource || '-'}
+                          {lead.infoSourceDetail ? ` — ${lead.infoSourceDetail}` : ''}
                         </div>
                       </td>
 

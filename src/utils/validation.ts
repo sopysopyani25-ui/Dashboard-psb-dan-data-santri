@@ -94,6 +94,7 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     promoName: clamp(input.promoName || 'Reguler / Tanpa Promo', 100),
     promoBenefit: clamp(input.promoBenefit, 150),
     infoSource: clamp(input.infoSource || 'Lainnya', 80),
+    infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
     parentName: clamp(input.parentName, 120),
     parentPhone: sanitizePhone(input.parentPhone),
     status:
@@ -178,6 +179,7 @@ export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
     domicileCity: clamp(input.domicileCity, 80),
     originSchoolName: clamp(input.originSchoolName, 120),
     infoSource: clamp(input.infoSource, 80),
+    infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
     promoInterest: clamp(input.promoInterest, 100),
     existingSantriRef:
       input.leadCategory === 'wali_santri_mendaftar_kembali'

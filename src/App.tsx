@@ -608,6 +608,7 @@ function DashboardShell() {
           ? 'Potongan sesuai ketentuan Program Promo Awal Tahun'
           : 'Biaya Pendidikan Standar',
       infoSource: lead.infoSource || 'Media Sosial (IG / TikTok / YouTube)',
+      infoSourceDetail: lead.infoSourceDetail || '',
       parentName: lead.contactName,
       parentPhone: lead.phone,
       followUpNotes: lead.inquirySummary
@@ -1158,6 +1159,7 @@ function DashboardShell() {
         open={applicantModalOpen}
         editingApplicant={editingApplicant}
         initialValues={applicantInitialValues}
+        recentApplicants={applicants}
         availableYears={availableYears}
         defaultAcademicYear={defaultFormYear}
         onClose={() => setApplicantModalOpen(false)}

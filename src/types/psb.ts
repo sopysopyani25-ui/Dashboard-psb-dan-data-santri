@@ -47,6 +47,7 @@ export interface Applicant {
   promoName: string;
   promoBenefit: string;
   infoSource: string;
+  infoSourceDetail?: string;
   parentName: string;
   parentPhone: string;
   status: RegistrationStatus;
@@ -78,6 +79,7 @@ export interface ApplicantFormInput {
   promoName: string;
   promoBenefit: string;
   infoSource: string;
+  infoSourceDetail: string;
   parentName: string;
   parentPhone: string;
   status: RegistrationStatus;
@@ -102,6 +104,7 @@ export interface Lead {
   domicileCity: string;
   originSchoolName: string;
   infoSource: string;
+  infoSourceDetail?: string;
   promoInterest: string;
   existingSantriRef: string;
   inquirySummary: string;
@@ -126,6 +129,7 @@ export interface LeadFormInput {
   domicileCity: string;
   originSchoolName: string;
   infoSource: string;
+  infoSourceDetail: string;
   promoInterest: string;
   existingSantriRef: string;
   inquirySummary: string;
@@ -240,6 +244,71 @@ export const INFO_SOURCE_OPTIONS: string[] = [
   'Rekan Kerja / Teman',
   'Brosur / Spanduk',
 ];
+
+export const PROMO_BENEFIT_PRESETS: string[] = [
+  'Biaya Pendidikan Standar',
+  'Potongan sesuai ketentuan Program Promo Awal Tahun',
+  'Potongan Biaya Masuk Rp 500.000',
+  'Potongan Biaya Masuk Rp 1.000.000',
+  'Potongan Biaya Masuk Rp 1.500.000',
+  'Potongan Biaya Masuk Rp 2.000.000',
+  'Potongan 25% Dana Pembangunan / DSP',
+  'Potongan 50% Dana Pembangunan / DSP',
+  'Gratis Formulir / Biaya Pendaftaran',
+];
+
+export function getInfoSourceDetailHint(source: string): {
+  label: string;
+  placeholder: string;
+} {
+  switch (source) {
+    case 'Santri Internal Kelas IX':
+      return {
+        label: 'Detail Santri Internal / Kelas',
+        placeholder: 'Contoh: Ahmad Fauzan (Kelas 9A Putra)',
+      };
+    case 'Website Pesantren':
+      return {
+        label: 'Detail Halaman / Pencarian Website',
+        placeholder: 'Contoh: Google Search / Halaman Info PPDB',
+      };
+    case 'Media Sosial (IG / TikTok / YouTube)':
+      return {
+        label: 'Detail Platform & Akun Medsos',
+        placeholder: 'Contoh: Instagram @ummulquro / TikTok Reels / YouTube',
+      };
+    case 'Saudara / Kerabat':
+      return {
+        label: 'Nama Saudara / Kerabat yang Menginfokan',
+        placeholder: 'Contoh: Paman Budi / Kakak Alumni 2024',
+      };
+    case 'Roadshow / Kunjungan Sekolah':
+      return {
+        label: 'Detail Sekolah Kunjungan / Pemateri',
+        placeholder: 'Contoh: SDN 1 Tasikmalaya / Tim Roadshow Putra',
+      };
+    case 'Survey Langsung':
+      return {
+        label: 'Detail Survey / Petugas Penerima',
+        placeholder: 'Contoh: Datang langsung ke kantor PSB (Ust. Ridwan)',
+      };
+    case 'Rekan Kerja / Teman':
+      return {
+        label: 'Nama Rekan Kerja / Teman',
+        placeholder: 'Contoh: Ibu Dewi (rekan kerja orang tua)',
+      };
+    case 'Brosur / Spanduk':
+      return {
+        label: 'Lokasi Spanduk / Brosur',
+        placeholder: 'Contoh: Spanduk Simpang Singaparna / Brosur Masjid',
+      };
+    default:
+      return {
+        label: 'Detail Tambahan Sumber Informasi',
+        placeholder: 'Tuliskan nama pemberi info, kanal spesifik, atau keterangan',
+      };
+  }
+}
 
 export const DOUBT_REASON_CATEGORIES: string[] = [
   'Pertimbangan Biaya Pendidikan',

@@ -90,6 +90,11 @@
           "maxLength": 80,
           "description": "Sumber informasi pesantren."
         },
+        "infoSourceDetail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Detail spesifik sumber informasi (nama saudara/teman, akun medsos, dll.)."
+        },
         "parentName": {
           "type": "string",
           "minLength": 2,
@@ -132,6 +137,12 @@
           "type": "string",
           "maxLength": 128,
           "description": "ID kontak lead asal jika dikonversi dari leads."
+        },
+        "registrationDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Tanggal pendaftaran (YYYY-MM-DD)."
         },
         "createdBy": {
           "type": "string",
@@ -250,6 +261,11 @@
           "type": "string",
           "maxLength": 80,
           "description": "Sumber informasi pesantren."
+        },
+        "infoSourceDetail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Detail spesifik sumber informasi lead."
         },
         "promoInterest": {
           "type": "string",
@@ -425,6 +441,7 @@
         "siblingEducationLevel": { "type": "string", "maxLength": 80 },
         "siblingTargetYear": { "type": "string", "maxLength": 20 },
         "siblingNotes": { "type": "string", "maxLength": 300 },
+        "sourceApplicantId": { "type": "string", "maxLength": 128 },
         "createdBy": {
           "type": "string",
           "minLength": 1,
@@ -455,6 +472,69 @@
         "siblingEducationLevel",
         "siblingTargetYear",
         "siblingNotes",
+        "createdBy",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Alumni": {
+      "title": "Alumni",
+      "description": "Data santri lulusan/alumni SMP IT dan SMA IT Ummul Quro Tasikmalaya.",
+      "type": "object",
+      "properties": {
+        "graduationYear": { "type": "string", "minLength": 4, "maxLength": 9 },
+        "lastAcademicYear": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^[0-9]{4}/[0-9]{4}$"
+        },
+        "nis": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9-]+$"
+        },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Putra", "Putri"] },
+        "unitLevel": { "type": "string", "enum": ["SMP IT", "SMA IT"] },
+        "lastClassName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "originRegion": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "guardianName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "guardianPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\-\\s()]+$"
+        },
+        "nextDestination": { "type": "string", "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "sourceStudentId": { "type": "string", "maxLength": 128 },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdByEmail": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "graduationYear",
+        "lastAcademicYear",
+        "nis",
+        "fullName",
+        "gender",
+        "unitLevel",
+        "lastClassName",
+        "originRegion",
+        "guardianName",
+        "guardianPhone",
+        "nextDestination",
+        "notes",
+        "sourceStudentId",
         "createdBy",
         "createdByEmail",
         "createdAt",
@@ -574,6 +654,12 @@
         "$ref": "#/entities/ActiveStudent"
       },
       "description": "Dokumen data santri aktif SMP IT dan SMA IT Ummul Quro Tasikmalaya."
+    },
+    "/alumni/{alumniId}": {
+      "schema": {
+        "$ref": "#/entities/Alumni"
+      },
+      "description": "Dokumen data alumni lulusan SMP IT dan SMA IT Ummul Quro Tasikmalaya."
     },
     "/workspaceSettings/{settingId}": {
       "schema": {

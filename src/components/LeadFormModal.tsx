@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import {
   DEFAULT_ACADEMIC_YEAR,
   Gender,
+  getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
   LEAD_CATEGORY_LABELS,
   LEAD_FOLLOWUP_LABELS,
@@ -46,6 +47,7 @@ function buildDefaultLead(
       domicileCity: editing.domicileCity,
       originSchoolName: editing.originSchoolName,
       infoSource: editing.infoSource,
+      infoSourceDetail: editing.infoSourceDetail || '',
       promoInterest: editing.promoInterest || '',
       existingSantriRef: editing.existingSantriRef,
       inquirySummary: editing.inquirySummary,
@@ -70,6 +72,7 @@ function buildDefaultLead(
     domicileCity: '',
     originSchoolName: '',
     infoSource: 'Media Sosial (IG / TikTok / YouTube)',
+    infoSourceDetail: '',
     promoInterest: '',
     existingSantriRef: '',
     inquirySummary: '',
@@ -133,6 +136,7 @@ export function LeadFormModal({
   const isTerminalFollowUpStatus =
     form.followUpStatus === 'dikonversi' ||
     form.followUpStatus === 'tidak_lanjut';
+  const infoSourceHint = getInfoSourceDetailHint(form.infoSource);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
@@ -338,7 +342,7 @@ export function LeadFormModal({
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Sumber Informasi Pesantren
               </label>
@@ -350,7 +354,7 @@ export function LeadFormModal({
                 }
                 onChange={(e) => {
                   if (e.target.value === 'LAINNYA') {
-                    setForm({ ...form, infoSource: '' });
+                    setForm({ ...form, infoSource: '', infoSourceDetail: '' });
                   } else {
                     setForm({ ...form, infoSource: e.target.value });
                   }
@@ -375,6 +379,21 @@ export function LeadFormModal({
                   className="mt-2 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 />
               )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Sub Detail: {infoSourceHint.label}
+              </label>
+              <input
+                type="text"
+                value={form.infoSourceDetail}
+                onChange={(e) =>
+                  setForm({ ...form, infoSourceDetail: e.target.value })
+                }
+                placeholder={infoSourceHint.placeholder}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+              />
             </div>
           </div>
 

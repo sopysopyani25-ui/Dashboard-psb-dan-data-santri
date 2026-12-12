@@ -56,7 +56,9 @@ export function ApplicantsTableView({
           item.domicileProvince,
           item.originSchoolName,
           item.promoName,
+          item.promoBenefit,
           item.infoSource,
+          item.infoSourceDetail || '',
           item.parentName,
           item.parentPhone,
           item.statusReason,
@@ -293,8 +295,14 @@ export function ApplicantsTableView({
                       <div className="text-xs font-semibold text-teal-800">
                         {item.promoName}
                       </div>
+                      {item.promoBenefit && (
+                        <div className="text-[11px] text-slate-600 mt-0.5">
+                          {item.promoBenefit}
+                        </div>
+                      )}
                       <div className="text-xs text-slate-500 mt-0.5">
                         Info: {item.infoSource}
+                        {item.infoSourceDetail ? ` — ${item.infoSourceDetail}` : ''}
                       </div>
                     </td>
 

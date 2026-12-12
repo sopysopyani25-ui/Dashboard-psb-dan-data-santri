@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   Applicant,
@@ -6,8 +6,10 @@ import {
   DEFAULT_ACADEMIC_YEAR,
   DOUBT_REASON_CATEGORIES,
   Gender,
+  getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
   OriginSchoolLevel,
+  PROMO_BENEFIT_PRESETS,
   PROMO_OPTIONS,
   RegistrationStatus,
   RegistrationTrack,
@@ -20,10 +22,128 @@ interface ApplicantFormModalProps {
   open: boolean;
   editingApplicant: Applicant | null;
   initialValues?: Partial<ApplicantFormInput>;
+  recentApplicants?: Applicant[];
   availableYears: string[];
   defaultAcademicYear: string;
   onClose: () => void;
   onSubmit: (data: ApplicantFormInput) => Promise<void>;
+}
+
+const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
+
+interface PromoBenefitMemory {
+  lastOverall: string;
+  byPromo: Record<string, string>;
+  history: string[];
+}
+
+function readPromoBenefitStorage(): PromoBenefitMemory {
+  try {
+    const raw = localStorage.getItem(PROMO_BENEFIT_CACHE_KEY);
+    if (!raw) {
+      return { lastOverall: '', byPromo: {}, history: [] };
+    }
+    const parsed = JSON.parse(raw) as Partial<PromoBenefitMemory>;
+    return {
+      lastOverall: typeof parsed.lastOverall === 'string' ? parsed.lastOverall.trim() : '',
+      byPromo:
+        parsed.byPromo && typeof parsed.byPromo === 'object'
+          ? parsed.byPromo
+          : {},
+      history: Array.isArray(parsed.history)
+        ? parsed.history.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        : [],
+    };
+  } catch {
+    return { lastOverall: '', byPromo: {}, history: [] };
+  }
+}
+
+function savePromoBenefitStorage(promoName: string, promoBenefit: string) {
+  const cleanBenefit = promoBenefit.trim();
+  if (!cleanBenefit) return;
+  try {
+    const prev = readPromoBenefitStorage();
+    const nextHistory = [
+      cleanBenefit,
+      ...prev.history.filter((item) => item !== cleanBenefit),
+    ].slice(0, 12);
+    const nextByPromo = { ...prev.byPromo };
+    if (promoName.trim()) {
+      nextByPromo[promoName.trim()] = cleanBenefit;
+    }
+    localStorage.setItem(
+      PROMO_BENEFIT_CACHE_KEY,
+      JSON.stringify({
+        lastOverall: cleanBenefit,
+        byPromo: nextByPromo,
+        history: nextHistory,
+      } satisfies PromoBenefitMemory)
+    );
+  } catch {
+    // Ignore storage errors silently
+  }
+}
+
+function getTimestampMillis(item: Applicant): number {
+  if (item.updatedAt && typeof item.updatedAt.toMillis === 'function') {
+    return item.updatedAt.toMillis();
+  }
+  if (item.createdAt && typeof item.createdAt.toMillis === 'function') {
+    return item.createdAt.toMillis();
+  }
+  return 0;
+}
+
+function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitMemory {
+  const stored = readPromoBenefitStorage();
+  const sorted = [...recentApplicants].sort(
+    (a, b) => getTimestampMillis(b) - getTimestampMillis(a)
+  );
+
+  const byPromo: Record<string, string> = {};
+  const historySet = new Set<string>();
+  const orderedHistory: string[] = [];
+
+  const pushUnique = (val: string) => {
+    const trimmed = (val || '').trim();
+    if (!trimmed || historySet.has(trimmed)) return;
+    historySet.add(trimmed);
+    orderedHistory.push(trimmed);
+  };
+
+  if (stored.lastOverall) {
+    pushUnique(stored.lastOverall);
+  }
+
+  for (const app of sorted) {
+    const benefit = (app.promoBenefit || '').trim();
+    const promo = (app.promoName || '').trim();
+    if (benefit) {
+      pushUnique(benefit);
+      if (promo && !byPromo[promo]) {
+        byPromo[promo] = benefit;
+      }
+    }
+  }
+
+  for (const [promo, benefit] of Object.entries(stored.byPromo)) {
+    if (benefit && !byPromo[promo]) {
+      byPromo[promo] = benefit;
+    }
+  }
+
+  for (const item of stored.history) {
+    pushUnique(item);
+  }
+
+  const latestFromData = sorted.find((a) => (a.promoBenefit || '').trim().length > 0)?.promoBenefit?.trim() || '';
+
+  return {
+    lastOverall: stored.lastOverall || latestFromData,
+    byPromo,
+    history: orderedHistory.slice(0, 12),
+  };
 }
 
 function getTrackCodePrefix(track: RegistrationTrack): string {
@@ -35,6 +155,7 @@ function getTrackCodePrefix(track: RegistrationTrack): string {
 function buildDefaultForm(
   editing: Applicant | null,
   defaultAcademicYear: string,
+  memory: PromoBenefitMemory,
   initial?: Partial<ApplicantFormInput>
 ): ApplicantFormInput {
   if (editing) {
@@ -54,6 +175,7 @@ function buildDefaultForm(
       promoName: editing.promoName,
       promoBenefit: editing.promoBenefit,
       infoSource: editing.infoSource,
+      infoSourceDetail: editing.infoSourceDetail || '',
       parentName: editing.parentName,
       parentPhone: editing.parentPhone,
       status: editing.status,
@@ -74,6 +196,12 @@ function buildDefaultForm(
   const targetLevel = deriveTargetLevel(track);
   const randomDigits = Math.floor(100 + Math.random() * 900);
   const prefix = getTrackCodePrefix(track);
+  const initialPromo = initial?.promoName || 'Reguler / Tanpa Promo';
+  const autoPromoBenefit =
+    initial?.promoBenefit ||
+    memory.byPromo[initialPromo] ||
+    memory.lastOverall ||
+    'Biaya Pendidikan Standar';
 
   return {
     academicYear: initial?.academicYear || defaultAcademicYear,
@@ -97,14 +225,14 @@ function buildDefaultForm(
     originSchoolName:
       initial?.originSchoolName ||
       (track === 'internal_sma' ? 'SMP IT Pesantren (Internal)' : ''),
-    promoName: initial?.promoName || 'Reguler / Tanpa Promo',
-    promoBenefit:
-      initial?.promoBenefit || 'Biaya Pendidikan Standar',
+    promoName: initialPromo,
+    promoBenefit: autoPromoBenefit,
     infoSource:
       initial?.infoSource ||
       (track === 'internal_sma'
         ? 'Santri Internal Kelas IX'
         : 'Media Sosial (IG / TikTok / YouTube)'),
+    infoSourceDetail: initial?.infoSourceDetail || '',
     parentName: initial?.parentName || '',
     parentPhone: initial?.parentPhone || '',
     status: initial?.status || 'mendaftar',
@@ -122,13 +250,24 @@ export function ApplicantFormModal({
   open,
   editingApplicant,
   initialValues,
+  recentApplicants = [],
   availableYears,
   defaultAcademicYear,
   onClose,
   onSubmit,
 }: ApplicantFormModalProps) {
+  const promoMemory = useMemo(
+    () => computePromoBenefitMemory(recentApplicants),
+    [recentApplicants]
+  );
+
   const [form, setForm] = useState<ApplicantFormInput>(() =>
-    buildDefaultForm(editingApplicant, defaultAcademicYear, initialValues)
+    buildDefaultForm(
+      editingApplicant,
+      defaultAcademicYear,
+      promoMemory,
+      initialValues
+    )
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -136,11 +275,16 @@ export function ApplicantFormModal({
   useEffect(() => {
     if (open) {
       setForm(
-        buildDefaultForm(editingApplicant, defaultAcademicYear, initialValues)
+        buildDefaultForm(
+          editingApplicant,
+          defaultAcademicYear,
+          promoMemory,
+          initialValues
+        )
       );
       setError(null);
     }
-  }, [open, editingApplicant, defaultAcademicYear, initialValues]);
+  }, [open, editingApplicant, defaultAcademicYear, promoMemory, initialValues]);
 
   if (!open) return null;
 
@@ -163,6 +307,13 @@ export function ApplicantFormModal({
           ? `${nextPrefix}-${autoCodeMatch[2]}`
           : prev.registrationCode;
 
+      const nextInfoSource =
+        track === 'internal_sma'
+          ? 'Santri Internal Kelas IX'
+          : prev.infoSource === 'Santri Internal Kelas IX'
+            ? 'Media Sosial (IG / TikTok / YouTube)'
+            : prev.infoSource;
+
       return {
         ...prev,
         registrationCode: nextRegistrationCode,
@@ -183,12 +334,9 @@ export function ApplicantFormModal({
             : prev.originSchoolName.includes('(Internal)')
               ? ''
               : prev.originSchoolName,
-        infoSource:
-          track === 'internal_sma'
-            ? 'Santri Internal Kelas IX'
-            : prev.infoSource === 'Santri Internal Kelas IX'
-              ? 'Media Sosial (IG / TikTok / YouTube)'
-              : prev.infoSource,
+        infoSource: nextInfoSource,
+        infoSourceDetail:
+          nextInfoSource !== prev.infoSource ? '' : prev.infoSourceDetail,
         status:
           track === 'internal_sma' && prev.status === 'tes_seleksi'
             ? 'mendaftar'
@@ -201,10 +349,23 @@ export function ApplicantFormModal({
 
   const handlePromoSelect = (promoName: string) => {
     const matched = PROMO_OPTIONS.find((p) => p.name === promoName);
+    const rememberedForPromo = promoMemory.byPromo[promoName];
+    const fallbackNonStandard =
+      promoMemory.lastOverall &&
+      promoMemory.lastOverall !== 'Biaya Pendidikan Standar'
+        ? promoMemory.lastOverall
+        : '';
+
+    const nextBenefit =
+      rememberedForPromo ||
+      (promoName === 'Reguler / Tanpa Promo'
+        ? 'Biaya Pendidikan Standar'
+        : fallbackNonStandard || (matched ? matched.benefit : form.promoBenefit));
+
     setForm((prev) => ({
       ...prev,
       promoName,
-      promoBenefit: matched ? matched.benefit : prev.promoBenefit,
+      promoBenefit: nextBenefit,
     }));
   };
 
@@ -219,6 +380,7 @@ export function ApplicantFormModal({
     setError(null);
     try {
       await onSubmit(form);
+      savePromoBenefitStorage(form.promoName, form.promoBenefit);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data pendaftar.');
@@ -226,6 +388,18 @@ export function ApplicantFormModal({
       setSaving(false);
     }
   };
+
+  const allBenefitChoices = Array.from(
+    new Set([...promoMemory.history, ...PROMO_BENEFIT_PRESETS])
+  );
+  const benefitPresetsOnly = PROMO_BENEFIT_PRESETS.filter(
+    (item) => !promoMemory.history.includes(item)
+  );
+  const benefitSelectValue = allBenefitChoices.includes(form.promoBenefit)
+    ? form.promoBenefit
+    : '__MANUAL__';
+
+  const infoSourceHint = getInfoSourceDetailHint(form.infoSource);
 
   const needsReason =
     form.status === 'ragu' || form.status === 'mengundurkan_diri';
@@ -268,7 +442,7 @@ export function ApplicantFormModal({
           {/* Section 1: Jalur Pendaftaran */}
           <div className="space-y-3">
             <label className="block text-xs font-semibold text-slate-700">
-              Jalur Pendaftaran & Jenjang Tujuan
+              Jalur Pendaftaran &amp; Jenjang Tujuan
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {(
@@ -529,8 +703,8 @@ export function ApplicantFormModal({
           </div>
 
           {/* Section 4: Program Promo Awal Tahun & Sumber Informasi Pesantren */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-2 border-t border-slate-100">
-            <div className="sm:col-span-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Program Promo Awal Tahun *
               </label>
@@ -567,22 +741,69 @@ export function ApplicantFormModal({
               )}
             </div>
 
-            <div className="sm:col-span-4">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Rincian Potongan / Benefit Promo
-              </label>
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-slate-700">
+                  Rincian Potongan / Benefit Promo
+                </label>
+                {promoMemory.lastOverall &&
+                  form.promoBenefit !== promoMemory.lastOverall && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({ ...form, promoBenefit: promoMemory.lastOverall })
+                      }
+                      className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[170px]"
+                      title={`Isi otomatis: ${promoMemory.lastOverall}`}
+                    >
+                      Pakai terakhir
+                    </button>
+                  )}
+              </div>
+              <select
+                aria-label="Pilihan Rincian Potongan"
+                value={benefitSelectValue}
+                onChange={(e) => {
+                  if (e.target.value === '__MANUAL__') {
+                    setForm({ ...form, promoBenefit: '' });
+                  } else {
+                    setForm({ ...form, promoBenefit: e.target.value });
+                  }
+                }}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+              >
+                {promoMemory.history.length > 0 && (
+                  <optgroup label="Dari Pengisian Data Terakhir">
+                    {promoMemory.history.map((item, idx) => (
+                      <option key={`hist_${item}`} value={item}>
+                        {idx === 0 ? `${item} (Terakhir)` : item}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {benefitPresetsOnly.length > 0 && (
+                  <optgroup label="Pilihan Standar">
+                    {benefitPresetsOnly.map((item) => (
+                      <option key={`preset_${item}`} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <option value="__MANUAL__">Tulis / Ubah Manual...</option>
+              </select>
               <input
                 type="text"
                 value={form.promoBenefit}
                 onChange={(e) =>
                   setForm({ ...form, promoBenefit: e.target.value })
                 }
-                placeholder="Contoh: Potongan sesuai Program Promo Awal Tahun"
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                placeholder="Atau ketik langsung rincian potongan di sini..."
+                className="mt-2 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
               />
             </div>
 
-            <div className="sm:col-span-4">
+            <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Sumber Informasi Pesantren *
               </label>
@@ -594,7 +815,7 @@ export function ApplicantFormModal({
                 }
                 onChange={(e) => {
                   if (e.target.value === 'LAINNYA') {
-                    setForm({ ...form, infoSource: '' });
+                    setForm({ ...form, infoSource: '', infoSourceDetail: '' });
                   } else {
                     setForm({ ...form, infoSource: e.target.value });
                   }
@@ -619,6 +840,24 @@ export function ApplicantFormModal({
                   className="mt-2 w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 />
               )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Sub Detail: {infoSourceHint.label}
+              </label>
+              <input
+                type="text"
+                value={form.infoSourceDetail}
+                onChange={(e) =>
+                  setForm({ ...form, infoSourceDetail: e.target.value })
+                }
+                placeholder={infoSourceHint.placeholder}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+              />
+              <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                Opsional — isi detail manual (misal nama saudara/teman atau platform medsos spesifik)
+              </p>
             </div>
           </div>
 

@@ -22,6 +22,7 @@ const SEEDED_KEY = 'psb_pesantren_local_seeded_v1';
 
 type StoredApplicant = Omit<Applicant, 'createdAt' | 'updatedAt' | 'academicYear'> & {
   academicYear?: string;
+  infoSourceDetail?: string;
   createdAtMs: number;
   updatedAtMs: number;
 };
@@ -31,6 +32,7 @@ type StoredLead = Omit<
   'createdAt' | 'updatedAt' | 'academicYear' | 'nextFollowUpDate'
 > & {
   academicYear?: string;
+  infoSourceDetail?: string;
   nextFollowUpDate?: string;
   createdAtMs: number;
   updatedAtMs: number;
@@ -47,6 +49,7 @@ function toApplicant(raw: StoredApplicant): Applicant {
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    infoSourceDetail: raw.infoSourceDetail || '',
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
@@ -57,6 +60,7 @@ function toLead(raw: StoredLead): Lead {
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    infoSourceDetail: raw.infoSourceDetail || '',
     followUpStatus: normalizeLeadFollowUpStatus(raw.followUpStatus),
     nextFollowUpDate: raw.nextFollowUpDate || '',
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
