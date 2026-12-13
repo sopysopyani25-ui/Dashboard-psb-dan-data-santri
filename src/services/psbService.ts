@@ -34,10 +34,12 @@ import {
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
   normalizeRegistrationFee,
+  normalizeReRegistrationDocs,
   PaymentStatus,
   PROMO_KELUARGA_JAUH_BENEFIT,
   PROMO_KELUARGA_JAUH_NAME,
   RegistrationStatus,
+  ReRegistrationDocs,
   shouldMigrateApplicantInfoSourceToSibling,
   shouldMigrateKeluargaJauhPromoTo70,
   shouldMigrateLeadInfoSourceToSibling,
@@ -111,6 +113,7 @@ export function subscribeApplicants(
           internalCustomDiscountAmount: normalizeAnnualFeeAmount(
             data.internalCustomDiscountAmount
           ),
+          reRegistrationDocs: normalizeReRegistrationDocs(data.reRegistrationDocs),
           registrationDate: data.registrationDate || fallbackDate,
         };
       });
@@ -222,6 +225,7 @@ export async function updateApplicantStatus(
     followUpNotes: string;
     paymentStatus?: PaymentStatus;
     registrationFeeAmount?: number;
+    reRegistrationDocs?: ReRegistrationDocs;
   }
 ): Promise<void> {
   if (
@@ -258,9 +262,29 @@ export async function updateApplicantStatus(
       payload.registrationFeeAmount
     );
   }
+  if (payload.reRegistrationDocs !== undefined) {
+    updateBody.reRegistrationDocs = normalizeReRegistrationDocs(
+      payload.reRegistrationDocs
+    );
+  }
 
   try {
     await updateDoc(doc(db, 'applicants', applicantId), updateBody);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateApplicantReRegistrationDocs(
+  applicantId: string,
+  reRegistrationDocs: ReRegistrationDocs
+): Promise<void> {
+  const path = `applicants/${applicantId}`;
+  try {
+    await updateDoc(doc(db, 'applicants', applicantId), {
+      reRegistrationDocs: normalizeReRegistrationDocs(reRegistrationDocs),
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

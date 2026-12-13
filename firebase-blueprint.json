@@ -160,6 +160,10 @@
           "maximum": 500000000,
           "description": "Nominal potongan khusus manual (Rp) jika skema Anak Karyawan dipilih oleh Tim TU."
         },
+        "reRegistrationDocs": {
+          "type": "object",
+          "description": "Status ceklis 6 berkas daftar ulang santri (FC KTP kedua orangtua, FC Kartu Keluarga, MOU, FC Kartu NISN, FC Raport 3 semester terakhir, FC Ijazah SD/SMP) yang diperbarui Tim Admisi."
+        },
         "followUpNotes": {
           "type": "string",
           "maxLength": 500,

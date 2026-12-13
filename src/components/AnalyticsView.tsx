@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Download } from 'lucide-react';
 import {
   Applicant,
   computeAnnualFeeSummary,
+  computeReRegistrationDocsProgress,
   DEFAULT_ACADEMIC_YEAR,
   extractPromoDiscountTag,
   formatRupiah,
@@ -143,6 +144,9 @@ export function AnalyticsView({
   const [annualProgressLevel, setAnnualProgressLevel] = useState<
     'ALL' | TargetLevel
   >('ALL');
+  const [docProgressLevel, setDocProgressLevel] = useState<
+    'ALL' | TargetLevel
+  >('ALL');
   const effectiveTariffs = tuTariffs || loadTuTariffs();
 
   const toggleCardExpanded = (key: string) => {
@@ -277,6 +281,34 @@ export function AnalyticsView({
         a.fullName.localeCompare(b.fullName, 'id')
     );
 
+  const docProgressRows = applicants
+    .filter((a) => {
+      if (a.status === 'mengundurkan_diri') return false;
+      if (docProgressLevel !== 'ALL' && a.targetLevel !== docProgressLevel) {
+        return false;
+      }
+      const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      return a.status === 'diterima' || prog.checkedCount > 0;
+    })
+    .map((a) => {
+      const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      return {
+        id: a.id,
+        fullName: a.fullName,
+        targetLevel: a.targetLevel,
+        checkedCount: prog.checkedCount,
+        totalCount: prog.totalCount,
+        progressPct: prog.progressPct,
+        isComplete: prog.isComplete,
+        missingLabels: prog.missingLabels,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.progressPct - a.progressPct ||
+        a.fullName.localeCompare(b.fullName, 'id')
+    );
+
   const handleExportCsv = () => {
     const headers = [
       'Tahun Ajaran',
@@ -300,6 +332,8 @@ export function AnalyticsView({
       'Status Proses',
       'Status Pembayaran',
       'Progres Pembayaran Awal Tahun (%)',
+      'Kelengkapan Berkas Daftar Ulang',
+      'Progres Berkas Daftar Ulang (%)',
       'Kategori Alasan',
       'Rincian Alasan',
       'Jadwal Seleksi',
@@ -309,8 +343,9 @@ export function AnalyticsView({
     const escapeCsv = (val: string) =>
       `"${(val || '').replace(/"/g, '""')}"`;
 
-    const rows = applicants.map((a) =>
-      [
+    const rows = applicants.map((a) => {
+      const docProg = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      return [
         a.academicYear,
         a.registrationCode,
         a.fullName,
@@ -332,14 +367,16 @@ export function AnalyticsView({
         STATUS_LABELS[a.status],
         PAYMENT_STATUS_LABELS[a.paymentStatus],
         `${annualProgressMap.get(a.id) ?? 0}%`,
+        `${docProg.checkedCount}/${docProg.totalCount}`,
+        `${docProg.progressPct}%`,
         a.statusCategoryReason,
         a.statusReason,
         a.selectionSchedule,
         a.registrationDate || resolveApplicantMonthKey(a),
       ]
         .map(escapeCsv)
-        .join(',')
-    );
+        .join(',');
+    });
 
     const csv = [headers.map(escapeCsv).join(','), ...rows].join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -806,6 +843,146 @@ export function AnalyticsView({
                           : `Lihat seluruh ${annualProgressRows.length} santri`}
                       </span>
                       {isAnnualExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Kartu Rekap Progres Daftar Ulang Berkas */}
+      {(() => {
+        const docsCardKey = 'Rekap Progres Daftar Ulang Berkas';
+        const docsDefaultLimit = 8;
+        const isDocsCollapsible = docProgressRows.length > docsDefaultLimit;
+        const isDocsExpanded = Boolean(expandedCards[docsCardKey]);
+        const visibleDocRows =
+          isDocsCollapsible && !isDocsExpanded
+            ? docProgressRows.slice(0, docsDefaultLimit)
+            : docProgressRows;
+        const completeDocsCount = docProgressRows.filter(
+          (r) => r.isComplete
+        ).length;
+
+        return (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Rekap Progres Daftar Ulang Berkas
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  Kelengkapan 6 berkas wajib santri diterima (KTP Ortu, KK, MOU, NISN, Raport 3 Smt, Ijazah) ·{' '}
+                  {completeDocsCount}/{docProgressRows.length} lengkap (100%)
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {isDocsCollapsible && (
+                  <button
+                    type="button"
+                    onClick={() => toggleCardExpanded(docsCardKey)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {isDocsExpanded ? (
+                      <>
+                        <span>Ringkas ({docsDefaultLimit})</span>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        <span>Lihat Semua ({docProgressRows.length})</span>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(['ALL', 'SMP IT', 'SMA IT'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setDocProgressLevel(lvl)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                        docProgressLevel === lvl
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {lvl === 'ALL' ? 'Semua Jenjang' : lvl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {visibleDocRows.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4">
+                Belum ada santri berstatus Diterima untuk dipantau kelengkapan berkasnya.
+              </p>
+            ) : (
+              <>
+                <div className="divide-y divide-slate-100">
+                  {visibleDocRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className="py-3 first:pt-0 last:pb-0 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-slate-900 truncate">
+                            {row.fullName}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                            · {row.targetLevel}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono tabular-nums font-bold shrink-0 ${
+                            row.isComplete
+                              ? 'text-emerald-700'
+                              : 'text-teal-800'
+                          }`}
+                        >
+                          {row.checkedCount}/{row.totalCount} ({row.progressPct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            row.isComplete ? 'bg-emerald-600' : 'bg-teal-600'
+                          }`}
+                          style={{ width: `${row.progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {isDocsCollapsible && (
+                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span className="tabular-nums">
+                      Menampilkan {visibleDocRows.length} dari{' '}
+                      {docProgressRows.length} santri
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleCardExpanded(docsCardKey)}
+                      className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:text-teal-900 hover:underline cursor-pointer"
+                    >
+                      <span>
+                        {isDocsExpanded
+                          ? `Ringkas menjadi ${docsDefaultLimit} santri`
+                          : `Lihat seluruh ${docProgressRows.length} santri`}
+                      </span>
+                      {isDocsExpanded ? (
                         <ChevronUp className="w-3.5 h-3.5" />
                       ) : (
                         <ChevronDown className="w-3.5 h-3.5" />

@@ -79,6 +79,7 @@ import {
   updateLocalApplicant,
   updateLocalApplicantAnnualFeePayments,
   updateLocalApplicantPaymentStatus,
+  updateLocalApplicantReRegistrationDocs,
   updateLocalApplicantStatus,
   updateLocalLead,
 } from './services/localPsbService';
@@ -107,6 +108,7 @@ import {
   updateApplicant,
   updateApplicantAnnualFeePayments,
   updateApplicantPaymentStatus,
+  updateApplicantReRegistrationDocs,
   updateApplicantStatus,
   updateLead,
 } from './services/psbService';
@@ -143,6 +145,7 @@ import {
   PaymentStatus,
   RegistrationStatus,
   RegistrationTrack,
+  ReRegistrationDocs,
   TargetLevel,
 } from './types/psb';
 import {
@@ -693,6 +696,7 @@ function DashboardShell() {
       followUpNotes: string;
       paymentStatus?: PaymentStatus;
       registrationFeeAmount?: number;
+      reRegistrationDocs?: ReRegistrationDocs;
     }
   ) => {
     if (isCloudMode) {
@@ -700,6 +704,18 @@ function DashboardShell() {
       return;
     }
     updateLocalApplicantStatus(applicantId, payload);
+    refreshLocalState();
+  };
+
+  const handleUpdateReRegistrationDocs = async (
+    applicantId: string,
+    docs: ReRegistrationDocs
+  ) => {
+    if (isCloudMode) {
+      await updateApplicantReRegistrationDocs(applicantId, docs);
+      return;
+    }
+    updateLocalApplicantReRegistrationDocs(applicantId, docs);
     refreshLocalState();
   };
 
@@ -1374,6 +1390,7 @@ function DashboardShell() {
                       applicants={scopedApplicants}
                       onChangeStatus={(item) => setStatusTarget(item)}
                       onEdit={handleOpenEditApplicant}
+                      onUpdateReRegistrationDocs={handleUpdateReRegistrationDocs}
                     />
                   )}
 

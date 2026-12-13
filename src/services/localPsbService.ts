@@ -17,10 +17,12 @@ import {
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
   normalizeRegistrationFee,
+  normalizeReRegistrationDocs,
   PaymentStatus,
   PROMO_KELUARGA_JAUH_BENEFIT,
   PROMO_KELUARGA_JAUH_NAME,
   RegistrationStatus,
+  ReRegistrationDocs,
   shouldMigrateApplicantInfoSourceToSibling,
   shouldMigrateKeluargaJauhPromoTo70,
   shouldMigrateLeadInfoSourceToSibling,
@@ -105,6 +107,7 @@ function toApplicant(raw: StoredApplicant): Applicant {
     internalCustomDiscountAmount: normalizeAnnualFeeAmount(
       raw.internalCustomDiscountAmount
     ),
+    reRegistrationDocs: normalizeReRegistrationDocs(raw.reRegistrationDocs),
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
@@ -360,6 +363,7 @@ export function updateLocalApplicantStatus(
     followUpNotes: string;
     paymentStatus?: PaymentStatus;
     registrationFeeAmount?: number;
+    reRegistrationDocs?: ReRegistrationDocs;
   }
 ): void {
   if (
@@ -401,6 +405,32 @@ export function updateLocalApplicantStatus(
                   ),
                 }
               : {}),
+            ...(payload.reRegistrationDocs !== undefined
+              ? {
+                  reRegistrationDocs: normalizeReRegistrationDocs(
+                    payload.reRegistrationDocs
+                  ),
+                }
+              : {}),
+            updatedAtMs: now,
+          }
+        : item
+    )
+  );
+}
+
+export function updateLocalApplicantReRegistrationDocs(
+  applicantId: string,
+  reRegistrationDocs: ReRegistrationDocs
+): void {
+  const current = readStoredApplicants();
+  const now = Date.now();
+  writeStoredApplicants(
+    current.map((item) =>
+      item.id === applicantId
+        ? {
+            ...item,
+            reRegistrationDocs: normalizeReRegistrationDocs(reRegistrationDocs),
             updatedAtMs: now,
           }
         : item

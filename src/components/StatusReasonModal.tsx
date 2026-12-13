@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { CheckSquare, X } from 'lucide-react';
 import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
+  computeReRegistrationDocsProgress,
   DEFAULT_PAYMENT_STATUS,
   DEFAULT_REGISTRATION_FEE,
+  DEFAULT_REREGISTRATION_DOCS,
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
   normalizePaymentStatus,
   normalizeRegistrationFee,
+  normalizeReRegistrationDocs,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_OPTIONS,
   PaymentStatus,
   RegistrationStatus,
+  REREGISTRATION_DOC_ITEMS,
+  ReRegistrationDocKey,
+  ReRegistrationDocs,
   STATUS_LABELS,
   WITHDRAWAL_REASON_CATEGORIES,
 } from '../types/psb';
@@ -30,6 +36,7 @@ interface StatusReasonModalProps {
       followUpNotes: string;
       paymentStatus: PaymentStatus;
       registrationFeeAmount: number;
+      reRegistrationDocs: ReRegistrationDocs;
     }
   ) => Promise<void>;
 }
@@ -49,6 +56,8 @@ export function StatusReasonModal({
   const [feeInput, setFeeInput] = useState<string>(
     String(DEFAULT_REGISTRATION_FEE)
   );
+  const [reRegistrationDocs, setReRegistrationDocs] =
+    useState<ReRegistrationDocs>(DEFAULT_REREGISTRATION_DOCS);
   const [followUpNotes, setFollowUpNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -72,6 +81,9 @@ export function StatusReasonModal({
         applicant.track === 'internal_sma'
           ? '0'
           : String(normalizeRegistrationFee(applicant.registrationFeeAmount))
+      );
+      setReRegistrationDocs(
+        normalizeReRegistrationDocs(applicant.reRegistrationDocs)
       );
       setFollowUpNotes(applicant.followUpNotes || '');
       setError(null);
@@ -117,6 +129,7 @@ export function StatusReasonModal({
         followUpNotes,
         paymentStatus,
         registrationFeeAmount: numericFee,
+        reRegistrationDocs,
       });
       onClose();
     } catch (err) {
@@ -302,6 +315,93 @@ export function StatusReasonModal({
               />
             </div>
           )}
+
+          {(() => {
+            const docProgress =
+              computeReRegistrationDocsProgress(reRegistrationDocs);
+            const showDocsChecklist =
+              status === 'diterima' || docProgress.checkedCount > 0;
+            if (!showDocsChecklist) return null;
+
+            const handleToggleDoc = (key: ReRegistrationDocKey) => {
+              setReRegistrationDocs((prev) => ({
+                ...prev,
+                [key]: !prev[key],
+              }));
+            };
+
+            const handleToggleAllDocs = (checked: boolean) => {
+              setReRegistrationDocs({
+                fc_ktp_ortu: checked,
+                fc_kk: checked,
+                mou: checked,
+                fc_nisn: checked,
+                fc_raport: checked,
+                fc_ijazah: checked,
+              });
+            };
+
+            return (
+              <div className="p-4 bg-teal-50/50 border border-teal-200 rounded-lg space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckSquare className="w-4 h-4 text-teal-700" />
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        Daftar Ulang Berkas Santri
+                      </div>
+                      <div className="text-[11px] text-slate-600 tabular-nums">
+                        {docProgress.checkedCount}/{docProgress.totalCount}{' '}
+                        berkas lengkap ({docProgress.progressPct}%)
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllDocs(!docProgress.isComplete)}
+                      className="text-[11px] font-semibold text-teal-800 hover:underline cursor-pointer"
+                    >
+                      {docProgress.isComplete ? 'Kosongkan' : 'Centang Semua'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="w-full h-1.5 bg-white border border-teal-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      docProgress.isComplete ? 'bg-emerald-600' : 'bg-teal-600'
+                    }`}
+                    style={{ width: `${docProgress.progressPct}%` }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {REREGISTRATION_DOC_ITEMS.map((docItem) => {
+                    const checked = reRegistrationDocs[docItem.key];
+                    return (
+                      <label
+                        key={docItem.key}
+                        className={`flex items-center gap-2.5 p-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-white border-emerald-300 text-slate-900 font-medium'
+                            : 'bg-white/70 border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleDoc(docItem.key)}
+                          className="w-4 h-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600 cursor-pointer shrink-0"
+                        />
+                        <span className="leading-snug">{docItem.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">

@@ -95,6 +95,18 @@ service cloud.firestore {
       return yr is string && yr.size() == 9 && yr.matches('^[0-9]{4}/[0-9]{4}$');
     }
 
+    function isValidReRegistrationDocs(docs) {
+      return docs is map &&
+        docs.keys().hasAll(['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah']) &&
+        docs.keys().hasOnly(['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah']) &&
+        docs.fc_ktp_ortu is bool &&
+        docs.fc_kk is bool &&
+        docs.mou is bool &&
+        docs.fc_nisn is bool &&
+        docs.fc_raport is bool &&
+        docs.fc_ijazah is bool;
+    }
+
     function isValidApplicant(data) {
       return data.keys().hasAll([
         'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
@@ -112,7 +124,7 @@ service cloud.firestore {
         'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
         'statusCategoryReason', 'statusReason', 'selectionSchedule',
         'paymentStatus', 'registrationFeeAmount', 'annualFeePaidAmount', 'annualFeePayments',
-        'internalDiscountScheme', 'internalCustomDiscountAmount',
+        'internalDiscountScheme', 'internalCustomDiscountAmount', 'reRegistrationDocs',
         'followUpNotes', 'linkedLeadId', 'registrationDate', 'createdBy', 'createdByEmail',
         'createdAt', 'updatedAt'
       ]) &&
@@ -161,6 +173,7 @@ service cloud.firestore {
       )) &&
       (!('internalDiscountScheme' in data) || (data.internalDiscountScheme is string && data.internalDiscountScheme in ['none', 'juara_kelas', 'tasmi_7_juz', 'anak_karyawan'])) &&
       (!('internalCustomDiscountAmount' in data) || (data.internalCustomDiscountAmount is number && data.internalCustomDiscountAmount >= 0 && data.internalCustomDiscountAmount <= 500000000)) &&
+      (!('reRegistrationDocs' in data) || isValidReRegistrationDocs(data.reRegistrationDocs)) &&
       data.followUpNotes is string && data.followUpNotes.size() <= 500 &&
       data.linkedLeadId is string && data.linkedLeadId.size() <= 128 &&
       (!('registrationDate' in data) || (data.registrationDate is string && data.registrationDate.size() <= 10 && (data.registrationDate == '' || data.registrationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
@@ -425,8 +438,10 @@ service cloud.firestore {
               incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
             ) &&
             (
-              // Action: Update Registration Status, Reason & Payment
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'updatedAt']) ||
+              // Action: Update Registration Status, Reason, Payment & Re-Registration Docs
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'reRegistrationDocs', 'updatedAt']) ||
+              // Action: Update Re-Registration Document Checklist
+              incoming().diff(existing()).affectedKeys().hasOnly(['reRegistrationDocs', 'updatedAt']) ||
               // Action: Quick Update Registration Payment Status
               incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'registrationFeeAmount', 'updatedAt']) ||
               incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||

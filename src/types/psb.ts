@@ -50,6 +50,23 @@ export interface AnnualFeePaymentEntry {
   recordedBy: string;
 }
 
+export type ReRegistrationDocKey =
+  | 'fc_ktp_ortu'
+  | 'fc_kk'
+  | 'mou'
+  | 'fc_nisn'
+  | 'fc_raport'
+  | 'fc_ijazah';
+
+export interface ReRegistrationDocs {
+  fc_ktp_ortu: boolean;
+  fc_kk: boolean;
+  mou: boolean;
+  fc_nisn: boolean;
+  fc_raport: boolean;
+  fc_ijazah: boolean;
+}
+
 export interface Applicant {
   id: string;
   academicYear: string;
@@ -80,6 +97,7 @@ export interface Applicant {
   annualFeePayments?: AnnualFeePaymentEntry[];
   internalDiscountScheme?: InternalDiscountScheme;
   internalCustomDiscountAmount?: number;
+  reRegistrationDocs?: ReRegistrationDocs;
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate?: string;
@@ -252,6 +270,105 @@ export function normalizeInternalDiscountScheme(
     return value;
   }
   return 'none';
+}
+
+export const REREGISTRATION_DOC_ITEMS: Array<{
+  key: ReRegistrationDocKey;
+  label: string;
+  shortLabel: string;
+}> = [
+  {
+    key: 'fc_ktp_ortu',
+    label: 'FC KTP Kedua Orangtua',
+    shortLabel: 'FC KTP Ortu',
+  },
+  {
+    key: 'fc_kk',
+    label: 'FC Kartu Keluarga',
+    shortLabel: 'FC KK',
+  },
+  {
+    key: 'mou',
+    label: 'MOU',
+    shortLabel: 'MOU',
+  },
+  {
+    key: 'fc_nisn',
+    label: 'FC Kartu NISN',
+    shortLabel: 'FC NISN',
+  },
+  {
+    key: 'fc_raport',
+    label: 'FC Raport 3 Semester Terakhir',
+    shortLabel: 'FC Raport 3 Smt',
+  },
+  {
+    key: 'fc_ijazah',
+    label: 'FC Ijazah SD/SMP',
+    shortLabel: 'FC Ijazah',
+  },
+];
+
+export const DEFAULT_REREGISTRATION_DOCS: ReRegistrationDocs = {
+  fc_ktp_ortu: false,
+  fc_kk: false,
+  mou: false,
+  fc_nisn: false,
+  fc_raport: false,
+  fc_ijazah: false,
+};
+
+export function normalizeReRegistrationDocs(value: unknown): ReRegistrationDocs {
+  if (!value || typeof value !== 'object') {
+    return { ...DEFAULT_REREGISTRATION_DOCS };
+  }
+  const obj = value as Record<string, unknown>;
+  return {
+    fc_ktp_ortu: obj.fc_ktp_ortu === true,
+    fc_kk: obj.fc_kk === true,
+    mou: obj.mou === true,
+    fc_nisn: obj.fc_nisn === true,
+    fc_raport: obj.fc_raport === true,
+    fc_ijazah: obj.fc_ijazah === true,
+  };
+}
+
+export interface ReRegistrationDocsProgress {
+  docs: ReRegistrationDocs;
+  checkedCount: number;
+  totalCount: number;
+  progressPct: number;
+  isComplete: boolean;
+  missingLabels: string[];
+}
+
+export function computeReRegistrationDocsProgress(
+  value?: unknown
+): ReRegistrationDocsProgress {
+  const docs = normalizeReRegistrationDocs(value);
+  const totalCount = REREGISTRATION_DOC_ITEMS.length;
+  const missingLabels: string[] = [];
+  let checkedCount = 0;
+
+  for (const item of REREGISTRATION_DOC_ITEMS) {
+    if (docs[item.key]) {
+      checkedCount += 1;
+    } else {
+      missingLabels.push(item.label);
+    }
+  }
+
+  const progressPct =
+    totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
+
+  return {
+    docs,
+    checkedCount,
+    totalCount,
+    progressPct,
+    isComplete: checkedCount === totalCount,
+    missingLabels,
+  };
 }
 
 export const INITIAL_PAYMENT_STATUS_OPTIONS: PaymentStatus[] = [
