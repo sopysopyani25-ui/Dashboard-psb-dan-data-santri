@@ -12,6 +12,7 @@ import {
   LeadFollowUpStatus,
   LeadFormInput,
   RegistrationTrack,
+  SIBLING_INFO_SOURCE,
 } from '../types/psb';
 import {
   deriveTargetLevel,
@@ -183,7 +184,24 @@ export function LeadFormModal({
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setForm({ ...form, leadCategory: cat })}
+                  onClick={() =>
+                    setForm((prev) => {
+                      const shouldSuggestSibling =
+                        !editingLead &&
+                        cat === 'wali_santri_mendaftar_kembali' &&
+                        (!prev.infoSource ||
+                          prev.infoSource ===
+                            'Media Sosial (IG / TikTok / YouTube)' ||
+                          prev.infoSource === 'Saudara / Kerabat');
+                      return {
+                        ...prev,
+                        leadCategory: cat,
+                        infoSource: shouldSuggestSibling
+                          ? SIBLING_INFO_SOURCE
+                          : prev.infoSource,
+                      };
+                    })
+                  }
                   className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
                     form.leadCategory === cat
                       ? 'bg-teal-50 border-teal-700 text-teal-950'

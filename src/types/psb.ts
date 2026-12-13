@@ -269,10 +269,13 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
   },
 ];
 
+export const SIBLING_INFO_SOURCE = 'Saudara Kandung';
+
 export const INFO_SOURCE_OPTIONS: string[] = [
   'Santri Internal Kelas IX',
   'Website Pesantren',
   'Media Sosial (IG / TikTok / YouTube)',
+  'Saudara Kandung',
   'Saudara / Kerabat',
   'Roadshow / Kunjungan Sekolah',
   'Survey Langsung',
@@ -280,6 +283,92 @@ export const INFO_SOURCE_OPTIONS: string[] = [
   'Brosur / Spanduk',
   'Khidmatul Mujtama',
 ];
+
+const SIBLING_CLUE_REGEX =
+  /\b(adik|kakak|saudara\s+kandung|kandung|santri\s+kelas)\b/i;
+
+export function shouldMigrateApplicantInfoSourceToSibling(raw: {
+  infoSource?: unknown;
+  infoSourceDetail?: unknown;
+  promoName?: unknown;
+  track?: unknown;
+  followUpNotes?: unknown;
+}): boolean {
+  const infoSource =
+    typeof raw.infoSource === 'string' ? raw.infoSource.trim() : '';
+  if (infoSource === SIBLING_INFO_SOURCE) {
+    return false;
+  }
+
+  const promoName =
+    typeof raw.promoName === 'string' ? raw.promoName.trim() : '';
+  const track = typeof raw.track === 'string' ? raw.track.trim() : '';
+  const detail =
+    typeof raw.infoSourceDetail === 'string' ? raw.infoSourceDetail.trim() : '';
+  const notes =
+    typeof raw.followUpNotes === 'string' ? raw.followUpNotes.trim() : '';
+
+  const isBlankOrGeneric =
+    !infoSource ||
+    infoSource === 'Lainnya' ||
+    infoSource === 'Saudara / Kerabat';
+
+  if (promoName === 'Promo Adik Kandung Santri') {
+    return isBlankOrGeneric || track !== 'internal_sma';
+  }
+
+  if (infoSource === 'Saudara / Kerabat') {
+    return SIBLING_CLUE_REGEX.test(`${detail} ${notes}`);
+  }
+
+  return false;
+}
+
+export function shouldMigrateLeadInfoSourceToSibling(raw: {
+  infoSource?: unknown;
+  infoSourceDetail?: unknown;
+  leadCategory?: unknown;
+  existingSantriRef?: unknown;
+  inquirySummary?: unknown;
+  promoInterest?: unknown;
+}): boolean {
+  const infoSource =
+    typeof raw.infoSource === 'string' ? raw.infoSource.trim() : '';
+  if (infoSource === SIBLING_INFO_SOURCE) {
+    return false;
+  }
+
+  const leadCategory =
+    typeof raw.leadCategory === 'string' ? raw.leadCategory.trim() : '';
+  const existingSantriRef =
+    typeof raw.existingSantriRef === 'string'
+      ? raw.existingSantriRef.trim()
+      : '';
+  const detail =
+    typeof raw.infoSourceDetail === 'string' ? raw.infoSourceDetail.trim() : '';
+  const summary =
+    typeof raw.inquirySummary === 'string' ? raw.inquirySummary.trim() : '';
+  const promoInterest =
+    typeof raw.promoInterest === 'string' ? raw.promoInterest.trim() : '';
+
+  const isBlankOrGeneric =
+    !infoSource ||
+    infoSource === 'Lainnya' ||
+    infoSource === 'Saudara / Kerabat';
+
+  if (leadCategory === 'wali_santri_mendaftar_kembali') {
+    return isBlankOrGeneric;
+  }
+
+  if (infoSource === 'Saudara / Kerabat') {
+    return (
+      existingSantriRef.length > 0 ||
+      SIBLING_CLUE_REGEX.test(`${detail} ${summary} ${promoInterest}`)
+    );
+  }
+
+  return false;
+}
 
 export function getInfoSourceDetailHint(source: string): {
   label: string;
@@ -301,10 +390,15 @@ export function getInfoSourceDetailHint(source: string): {
         label: 'Detail Platform & Akun Medsos',
         placeholder: 'Contoh: Instagram @ummulquro / TikTok Reels / YouTube',
       };
+    case 'Saudara Kandung':
+      return {
+        label: 'Nama & Kelas Saudara Kandung di Pesantren',
+        placeholder: 'Contoh: Kakak — Ahmad Fauzan (Kelas 10 SMA IT)',
+      };
     case 'Saudara / Kerabat':
       return {
         label: 'Nama Saudara / Kerabat yang Menginfokan',
-        placeholder: 'Contoh: Paman Budi / Kakak Alumni 2024',
+        placeholder: 'Contoh: Paman Budi / Sepupu / Alumni 2024',
       };
     case 'Roadshow / Kunjungan Sekolah':
       return {

@@ -26,6 +26,9 @@ import {
   Lead,
   LeadFormInput,
   RegistrationStatus,
+  shouldMigrateApplicantInfoSourceToSibling,
+  shouldMigrateLeadInfoSourceToSibling,
+  SIBLING_INFO_SOURCE,
 } from '../types/psb';
 import {
   normalizeLeadFollowUpStatus,
@@ -305,6 +308,7 @@ export async function migrateCloudPsbPromoAndInfoDetail(
   hasTeamAccess: boolean
 ): Promise<number> {
   const migrationKey = `psb_cloud_promo60_v2_${uid}`;
+  const siblingMigrationKey = `psb_cloud_sibling_source_v1_${uid}`;
   const cacheKey = 'psb_last_promo_benefit_v1';
 
   try {
@@ -346,6 +350,8 @@ export async function migrateCloudPsbPromoAndInfoDetail(
     }
 
     const hasRunSweep = localStorage.getItem(migrationKey) === 'true';
+    const hasRunSiblingSweep =
+      localStorage.getItem(siblingMigrationKey) === 'true';
 
     const applicantsQuery = hasTeamAccess
       ? query(collection(db, 'applicants'), limit(500))
@@ -384,8 +390,10 @@ export async function migrateCloudPsbPromoAndInfoDetail(
         isLegacyPromoBenefit(rawPromo) ||
         hasMultiLinePromo ||
         (!hasRunSweep && !isStandardPromoBenefitPreset(rawPromo));
+      const needsSiblingSourceUpdate =
+        !hasRunSiblingSweep && shouldMigrateApplicantInfoSourceToSibling(raw);
 
-      if (needsPromoUpdate || !hasInfoDetailKey) {
+      if (needsPromoUpdate || !hasInfoDetailKey || needsSiblingSourceUpdate) {
         const payload: Record<string, unknown> = {
           updatedAt: serverTimestamp(),
         };
@@ -397,6 +405,9 @@ export async function migrateCloudPsbPromoAndInfoDetail(
         if (!hasInfoDetailKey) {
           payload.infoSourceDetail = '';
         }
+        if (needsSiblingSourceUpdate) {
+          payload.infoSource = SIBLING_INFO_SOURCE;
+        }
         pendingUpdates.push({ ref: d.ref, payload });
       }
     }
@@ -406,13 +417,21 @@ export async function migrateCloudPsbPromoAndInfoDetail(
       const hasInfoDetailKey =
         Object.prototype.hasOwnProperty.call(raw, 'infoSourceDetail') &&
         typeof raw.infoSourceDetail === 'string';
-      if (!hasInfoDetailKey) {
+      const needsSiblingSourceUpdate =
+        !hasRunSiblingSweep && shouldMigrateLeadInfoSourceToSibling(raw);
+      if (!hasInfoDetailKey || needsSiblingSourceUpdate) {
+        const payload: Record<string, unknown> = {
+          updatedAt: serverTimestamp(),
+        };
+        if (!hasInfoDetailKey) {
+          payload.infoSourceDetail = '';
+        }
+        if (needsSiblingSourceUpdate) {
+          payload.infoSource = SIBLING_INFO_SOURCE;
+        }
         pendingUpdates.push({
           ref: d.ref,
-          payload: {
-            infoSourceDetail: '',
-            updatedAt: serverTimestamp(),
-          },
+          payload,
         });
       }
     }
@@ -428,6 +447,7 @@ export async function migrateCloudPsbPromoAndInfoDetail(
     }
 
     localStorage.setItem(migrationKey, 'true');
+    localStorage.setItem(siblingMigrationKey, 'true');
     return pendingUpdates.length;
   } catch {
     return 0;
@@ -610,7 +630,7 @@ export async function seedSamplePsbData(
         originSchoolName: 'MI Pembangunan UIN Jakarta',
         promoName: 'Promo Adik Kandung Santri',
         promoBenefit: DEFAULT_PROMO_BENEFIT,
-        infoSource: 'Saudara / Kerabat',
+        infoSource: 'Saudara Kandung',
         infoSourceDetail: 'Kakak kelas 10 SMA IT',
         parentName: 'Ibu Ratna Dewi',
         parentPhone: '0812-3400-5678',
@@ -687,7 +707,7 @@ export async function seedSamplePsbData(
         track: 'eksternal_smp',
         domicileCity: 'Kota Depok',
         originSchoolName: 'SDIT Nurul Fikri Depok',
-        infoSource: 'Saudara / Kerabat',
+        infoSource: 'Saudara Kandung',
         infoSourceDetail: 'Wali dari M. Farhan Al-Faruq',
         promoInterest: '',
         existingSantriRef: 'Wali dari M. Farhan Al-Faruq (Kelas 9A Putra)',

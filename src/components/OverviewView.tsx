@@ -21,7 +21,6 @@ import {
 } from '../types/psb';
 import { MonthlyRegistrationRecap } from './MonthlyRegistrationRecap';
 import { QuotaTargetModal } from './QuotaTargetModal';
-import { RecapDrilldownModal } from './RecapDrilldownModal';
 import { StatusLabel } from './StatusLabel';
 
 interface OverviewViewProps {
@@ -35,8 +34,6 @@ interface OverviewViewProps {
     track?: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma'
   ) => void;
   onOpenNewLead: () => void;
-  onEditApplicant?: (applicant: Applicant) => void;
-  onChangeStatus?: (applicant: Applicant) => void;
   quotaVersion?: number;
   onQuotaSaved?: () => void;
 }
@@ -91,8 +88,6 @@ export function OverviewView({
   onNavigate,
   onOpenNewApplicant,
   onOpenNewLead,
-  onEditApplicant,
-  onChangeStatus,
   quotaVersion = 0,
   onQuotaSaved,
 }: OverviewViewProps) {
@@ -100,23 +95,6 @@ export function OverviewView({
     loadQuotaTargetsForYear(activeYear, availableYears)
   );
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
-  const [drilldown, setDrilldown] = useState<{
-    title: string;
-    itemIds: string[];
-    trackHint: 'internal' | 'external';
-  } | null>(null);
-
-  const openDrilldown = (
-    title: string,
-    items: Applicant[],
-    trackHint: 'internal' | 'external'
-  ) => {
-    setDrilldown({
-      title,
-      itemIds: items.map((item) => item.id),
-      trackHint,
-    });
-  };
 
   useEffect(() => {
     setTargets(loadQuotaTargetsForYear(activeYear, availableYears));
@@ -643,16 +621,6 @@ export function OverviewView({
                 const sPutri = calcShortage(row.target.putri, row.masuk.putri);
                 const sTotal = calcShortage(row.target.total, row.masuk.total);
                 const isSubtotal = row.key === 'tot_sma';
-                const rowActiveList =
-                  row.key === 'eks_smp'
-                    ? externalSmpList.filter(isActiveSeat)
-                    : row.key === 'int_sma'
-                      ? internalList.filter(isActiveSeat)
-                      : row.key === 'eks_sma'
-                        ? externalSmaList.filter(isActiveSeat)
-                        : [...internalList, ...externalSmaList].filter(isActiveSeat);
-                const rowTrackHint: 'internal' | 'external' =
-                  row.key === 'int_sma' ? 'internal' : 'external';
                 return (
                   <tr
                     key={row.key}
@@ -670,20 +638,7 @@ export function OverviewView({
                       {row.target.putra}
                     </td>
                     <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Masuk Aktif · ${row.label} (Ikhwan)`,
-                            rowActiveList.filter((a) => a.gender === 'Putra'),
-                            rowTrackHint
-                          )
-                        }
-                        className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
-                        title="Klik untuk melihat daftar nama"
-                      >
-                        {row.masuk.putra}
-                      </button>
+                      {row.masuk.putra}
                     </td>
                     <td
                       className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
@@ -699,20 +654,7 @@ export function OverviewView({
                       {row.target.putri}
                     </td>
                     <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Masuk Aktif · ${row.label} (Akhwat)`,
-                            rowActiveList.filter((a) => a.gender === 'Putri'),
-                            rowTrackHint
-                          )
-                        }
-                        className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
-                        title="Klik untuk melihat daftar nama"
-                      >
-                        {row.masuk.putri}
-                      </button>
+                      {row.masuk.putri}
                     </td>
                     <td
                       className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
@@ -728,20 +670,7 @@ export function OverviewView({
                       {row.target.total}
                     </td>
                     <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-800">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Masuk Aktif · ${row.label} (Total)`,
-                            rowActiveList,
-                            rowTrackHint
-                          )
-                        }
-                        className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
-                        title="Klik untuk melihat daftar nama"
-                      >
-                        {row.masuk.total}
-                      </button>
+                      {row.masuk.total}
                     </td>
                     <td
                       className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
@@ -864,8 +793,6 @@ export function OverviewView({
                 .filter((row) => row.status !== 'tes_seleksi')
                 .map((row) => {
                   const list = internalList.filter((a) => a.status === row.status);
-                  const putraList = list.filter((a) => a.gender === 'Putra');
-                  const putriList = list.filter((a) => a.gender === 'Putri');
                   const split = countByGender(list);
                 return (
                   <tr key={row.status} className="hover:bg-slate-50/60">
@@ -877,19 +804,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Internal IX SMP — ${row.internalLabel} (Ikhwan)`,
-                            putraList,
-                            'internal'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          split.putra > 0
-                            ? 'text-teal-700 hover:text-teal-900'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('internal')}
+                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
                       >
                         {split.putra}
                       </button>
@@ -897,19 +813,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Internal IX SMP — ${row.internalLabel} (Akhwat)`,
-                            putriList,
-                            'internal'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          split.putri > 0
-                            ? 'text-teal-700 hover:text-teal-900'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('internal')}
+                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
                       >
                         {split.putri}
                       </button>
@@ -917,19 +822,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Internal IX SMP — ${row.internalLabel} (Semua)`,
-                            list,
-                            'internal'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          split.total > 0
-                            ? 'text-teal-800 hover:text-teal-950'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('internal')}
+                        className="font-mono tabular-nums font-bold text-teal-800 underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
                       >
                         {split.total}
                       </button>
@@ -947,52 +841,13 @@ export function OverviewView({
                   Total Internal
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-4 text-center font-mono tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Internal IX SMP — Ikhwan',
-                        internalList.filter((a) => a.gender === 'Putra'),
-                        'internal'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {internalSummary.putra}
-                  </button>
+                  {internalSummary.putra}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-4 text-center font-mono tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Internal IX SMP — Akhwat',
-                        internalList.filter((a) => a.gender === 'Putri'),
-                        'internal'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {internalSummary.putri}
-                  </button>
+                  {internalSummary.putri}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-4 text-center font-mono tabular-nums text-teal-800">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Seluruh Internal IX SMP',
-                        internalList,
-                        'internal'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {internalSummary.total}
-                  </button>
+                  {internalSummary.total}
                 </td>
                 <td className="py-2.5 px-4 text-center font-mono tabular-nums">
                   {internalSummary.total > 0 ? '100.0%' : '0.0%'}
@@ -1089,19 +944,12 @@ export function OverviewView({
             </thead>
             <tbody>
               {rekapRows.map((row) => {
-                const smpList = externalSmpList.filter(
-                  (a) => a.status === row.status
+                const smpSplit = countByGender(
+                  externalSmpList.filter((a) => a.status === row.status)
                 );
-                const smaList = externalSmaList.filter(
-                  (a) => a.status === row.status
+                const smaSplit = countByGender(
+                  externalSmaList.filter((a) => a.status === row.status)
                 );
-                const smpPutraList = smpList.filter((a) => a.gender === 'Putra');
-                const smpPutriList = smpList.filter((a) => a.gender === 'Putri');
-                const smaPutraList = smaList.filter((a) => a.gender === 'Putra');
-                const smaPutriList = smaList.filter((a) => a.gender === 'Putri');
-                const combinedRowList = [...smpList, ...smaList];
-                const smpSplit = countByGender(smpList);
-                const smaSplit = countByGender(smaList);
                 const rowTotal = smpSplit.total + smaSplit.total;
                 return (
                   <tr key={row.status} className="hover:bg-slate-50/60">
@@ -1113,19 +961,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMP IT — ${row.externalLabel} (Ikhwan)`,
-                            smpPutraList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          smpSplit.putra > 0
-                            ? 'text-teal-700 hover:text-teal-900'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
                       >
                         {smpSplit.putra}
                       </button>
@@ -1133,19 +970,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMP IT — ${row.externalLabel} (Akhwat)`,
-                            smpPutriList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          smpSplit.putri > 0
-                            ? 'text-teal-700 hover:text-teal-900'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
                       >
                         {smpSplit.putri}
                       </button>
@@ -1153,19 +979,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center bg-sky-50/40">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMP IT — ${row.externalLabel} (Jumlah SMP)`,
-                            smpList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          smpSplit.total > 0
-                            ? 'text-sky-900 hover:text-sky-950'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-sky-900 underline decoration-dotted underline-offset-4 hover:text-sky-950 cursor-pointer"
                       >
                         {smpSplit.total}
                       </button>
@@ -1173,19 +988,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMA IT — ${row.externalLabel} (Ikhwan)`,
-                            smaPutraList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          smaSplit.putra > 0
-                            ? 'text-teal-700 hover:text-teal-900'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
                       >
                         {smaSplit.putra}
                       </button>
@@ -1193,19 +997,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMA IT — ${row.externalLabel} (Akhwat)`,
-                            smaPutriList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          smaSplit.putri > 0
-                            ? 'text-teal-700 hover:text-teal-900'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
                       >
                         {smaSplit.putri}
                       </button>
@@ -1213,19 +1006,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center bg-teal-50/40">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMA IT — ${row.externalLabel} (Jumlah SMA)`,
-                            smaList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          smaSplit.total > 0
-                            ? 'text-teal-900 hover:text-teal-950'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-teal-900 underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
                       >
                         {smaSplit.total}
                       </button>
@@ -1233,19 +1015,8 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          openDrilldown(
-                            `Eksternal SMP + SMA — ${row.externalLabel}`,
-                            combinedRowList,
-                            'external'
-                          )
-                        }
-                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
-                          rowTotal > 0
-                            ? 'text-slate-900 hover:text-teal-800'
-                            : 'text-slate-400 hover:text-slate-600'
-                        }`}
-                        title="Klik untuk melihat daftar nama"
+                        onClick={() => onNavigate('external')}
+                        className="font-mono tabular-nums font-bold text-slate-900 underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
                       >
                         {rowTotal}
                       </button>
@@ -1263,116 +1034,25 @@ export function OverviewView({
                   Total Eksternal
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Eksternal SMP IT — Ikhwan',
-                        externalSmpList.filter((a) => a.gender === 'Putra'),
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSmpSummary.putra}
-                  </button>
+                  {externalSmpSummary.putra}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Eksternal SMP IT — Akhwat',
-                        externalSmpList.filter((a) => a.gender === 'Putri'),
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSmpSummary.putri}
-                  </button>
+                  {externalSmpSummary.putri}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums bg-sky-50/70 text-sky-900">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Seluruh Eksternal SMP IT',
-                        externalSmpList,
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-sky-950 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSmpSummary.total}
-                  </button>
+                  {externalSmpSummary.total}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Eksternal SMA IT — Ikhwan',
-                        externalSmaList.filter((a) => a.gender === 'Putra'),
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSmaSummary.putra}
-                  </button>
+                  {externalSmaSummary.putra}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Eksternal SMA IT — Akhwat',
-                        externalSmaList.filter((a) => a.gender === 'Putri'),
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSmaSummary.putri}
-                  </button>
+                  {externalSmaSummary.putri}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums bg-teal-50/70 text-teal-900">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Seluruh Eksternal SMA IT',
-                        externalSmaList,
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSmaSummary.total}
-                  </button>
+                  {externalSmaSummary.total}
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums text-slate-900">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openDrilldown(
-                        'Total Seluruh Pendaftar Eksternal',
-                        externalList,
-                        'external'
-                      )
-                    }
-                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
-                    title="Klik untuk melihat daftar nama"
-                  >
-                    {externalSummary.total}
-                  </button>
+                  {externalSummary.total}
                 </td>
                 <td className="py-2.5 px-3 text-center font-mono tabular-nums">
                   {externalSummary.total > 0 ? '100.0%' : '0.0%'}
@@ -1532,29 +1212,6 @@ export function OverviewView({
         onClose={() => setQuotaModalOpen(false)}
         onSave={handleSaveTargets}
       />
-
-      {(() => {
-        const activeDrillItems = drilldown
-          ? drilldown.itemIds
-              .map((id) => applicants.find((a) => a.id === id))
-              .filter((a): a is Applicant => Boolean(a))
-          : [];
-        return (
-          <RecapDrilldownModal
-            open={Boolean(drilldown)}
-            title={drilldown?.title || ''}
-            subtitle={`${activeDrillItems.length} calon santri · ${
-              activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`
-            }`}
-            items={activeDrillItems}
-            trackHint={drilldown?.trackHint || 'internal'}
-            onClose={() => setDrilldown(null)}
-            onNavigate={onNavigate}
-            onEditApplicant={onEditApplicant}
-            onChangeStatus={onChangeStatus}
-          />
-        );
-      })()}
     </div>
   );
 }

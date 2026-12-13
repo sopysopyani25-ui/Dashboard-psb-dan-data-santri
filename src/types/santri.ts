@@ -130,6 +130,4 @@ export const SIBLING_EDUCATION_OPTIONS: string[] = [
 ];
 
 export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all';
-
-export type AlumniTab = 'all' | 'sma' | 'smp';
-
+export type AlumniActiveTab = 'all' | 'sma' | 'smp';
