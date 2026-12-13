@@ -126,6 +126,7 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
+  getDefaultPromoBenefitForName,
   InternalDiscountScheme,
   Lead,
   LeadCategory,
@@ -710,6 +711,7 @@ function DashboardShell() {
   const handleConvertLeadToApplicant = (lead: Lead) => {
     setEditingApplicant(null);
     setConvertingLeadId(lead.id);
+    const convertedPromoName = lead.promoInterest || 'Reguler / Tanpa Promo';
     setApplicantInitialValues({
       academicYear: lead.academicYear || defaultFormYear,
       fullName: lead.childName,
@@ -717,8 +719,8 @@ function DashboardShell() {
       track: lead.track,
       domicileCity: lead.domicileCity,
       originSchoolName: lead.originSchoolName,
-      promoName: lead.promoInterest || 'Reguler / Tanpa Promo',
-      promoBenefit: DEFAULT_PROMO_BENEFIT,
+      promoName: convertedPromoName,
+      promoBenefit: getDefaultPromoBenefitForName(convertedPromoName),
       infoSource:
         lead.leadCategory === 'wali_santri_mendaftar_kembali' &&
         (!lead.infoSource || lead.infoSource === 'Saudara / Kerabat')

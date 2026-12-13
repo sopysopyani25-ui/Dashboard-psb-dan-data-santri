@@ -535,6 +535,8 @@ export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
 };
 
 export const DEFAULT_PROMO_BENEFIT = 'Potongan 60% uang bangunan';
+export const PROMO_KELUARGA_JAUH_NAME = 'Promo Keluarga Jauh Karyawan';
+export const PROMO_KELUARGA_JAUH_BENEFIT = 'Potongan 70% uang bangunan';
 
 export const PROMO_BENEFIT_PRESETS: string[] = [
   'Potongan 80% uang bangunan',
@@ -575,8 +577,8 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
     benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
-    name: 'Promo Keluarga Jauh Karyawan',
-    benefit: DEFAULT_PROMO_BENEFIT,
+    name: PROMO_KELUARGA_JAUH_NAME,
+    benefit: PROMO_KELUARGA_JAUH_BENEFIT,
   },
   {
     name: 'Promo Anak Karyawan',
@@ -619,6 +621,38 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
     benefit: DEFAULT_PROMO_BENEFIT,
   },
 ];
+
+export function getDefaultPromoBenefitForName(promoName: string): string {
+  const cleanName = (promoName || '').trim().toLowerCase();
+  const matched = PROMO_OPTIONS.find((p) => p.name.toLowerCase() === cleanName);
+  return matched ? matched.benefit : DEFAULT_PROMO_BENEFIT;
+}
+
+export function shouldMigrateKeluargaJauhPromoTo70(
+  promoName: unknown,
+  promoBenefit: unknown
+): boolean {
+  const cleanName =
+    typeof promoName === 'string' ? promoName.trim().toLowerCase() : '';
+  if (cleanName !== PROMO_KELUARGA_JAUH_NAME.toLowerCase()) {
+    return false;
+  }
+  const cleanBenefit =
+    typeof promoBenefit === 'string'
+      ? promoBenefit
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .trim()
+      : '';
+  if (cleanBenefit === PROMO_KELUARGA_JAUH_BENEFIT) {
+    return false;
+  }
+  return (
+    cleanBenefit === '' ||
+    isLegacyPromoBenefit(cleanBenefit) ||
+    parsePromoDiscountPercent(cleanBenefit, promoName as string) === 60
+  );
+}
 
 export const SIBLING_INFO_SOURCE = 'Saudara Kandung Santri';
 

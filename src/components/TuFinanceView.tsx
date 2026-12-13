@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Banknote,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   RotateCcw,
   Save,
@@ -99,6 +101,13 @@ export function TuFinanceView({
   const [listFilter, setListFilter] = useState<TuListFilter>('priority');
   const [levelFilter, setLevelFilter] = useState<'ALL' | TargetLevel>('ALL');
   const [search, setSearch] = useState('');
+
+  // Top & table synced horizontal scrollbars
+  const topScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableElementRef = useRef<HTMLTableElement | null>(null);
+  const syncingScrollRef = useRef<'top' | 'table' | null>(null);
+  const [tableScrollWidth, setTableScrollWidth] = useState(1080);
 
   // Modal Input Pembayaran
   const [selectedApplicantId, setSelectedApplicantId] = useState<string | null>(
@@ -298,6 +307,48 @@ export function TuFinanceView({
       return true;
     });
   }, [enrichedApplicants, listFilter, levelFilter, search]);
+
+  useEffect(() => {
+    const el = tableElementRef.current;
+    if (!el) return;
+    const syncWidth = () => {
+      setTableScrollWidth(el.scrollWidth);
+    };
+    syncWidth();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, [filteredRows.length, listFilter, levelFilter, search]);
+
+  const handleTopScroll = () => {
+    if (syncingScrollRef.current === 'table') {
+      syncingScrollRef.current = null;
+      return;
+    }
+    if (topScrollRef.current && tableScrollRef.current) {
+      syncingScrollRef.current = 'top';
+      tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+    }
+  };
+
+  const handleTableScroll = () => {
+    if (syncingScrollRef.current === 'top') {
+      syncingScrollRef.current = null;
+      return;
+    }
+    if (topScrollRef.current && tableScrollRef.current) {
+      syncingScrollRef.current = 'table';
+      topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    }
+  };
+
+  const nudgeHorizontalScroll = (delta: number) => {
+    if (!tableScrollRef.current) return;
+    tableScrollRef.current.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const kpiStats = useMemo(() => {
     const lunasCount = enrichedApplicants.filter(
@@ -1052,48 +1103,92 @@ export function TuFinanceView({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-separate border-spacing-0">
-              <thead className="bg-slate-50">
-                <tr className="text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap">
-                    Santri &amp; Status PSB
-                  </th>
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap">
-                    Jenjang &amp; Kategori Tarif
-                  </th>
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap">
-                    Promo Digunakan
-                  </th>
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap text-right">
-                    Tagihan Bersih
-                  </th>
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap text-right">
-                    Total Masuk &amp; Sisa
-                  </th>
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap min-w-[200px]">
-                    Progres &amp; Status TU
-                  </th>
-                  <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap text-right">
-                    Aksi
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="text-sm [&_td]:border-b [&_td]:border-slate-100">
-                {filteredRows.map(({ applicant, tariffLabel, summary }) => (
-                  <tr key={applicant.id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-4 align-top">
-                      <div className="font-semibold text-slate-900">
-                        {applicant.fullName}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                        <span className="text-xs text-slate-500 font-mono tabular-nums">
-                          {applicant.registrationCode}
-                        </span>
-                        <span className="text-slate-300">·</span>
-                        <StatusLabel status={applicant.status} />
-                      </div>
-                    </td>
+          <div>
+            {/* Top Table Scroll Bar & Quick Navigation */}
+            <div className="px-4 py-2 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-600 tabular-nums">
+                Geser samping langsung dari sini
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => nudgeHorizontalScroll(-280)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Geser Kiri</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => nudgeHorizontalScroll(280)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Geser Kanan</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={topScrollRef}
+              onScroll={handleTopScroll}
+              className="overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-slate-50/50"
+              aria-label="Penggeser samping tabel tagihan santri"
+            >
+              <div
+                style={{ width: Math.max(tableScrollWidth, 960), height: 1 }}
+              />
+            </div>
+
+            <div
+              ref={tableScrollRef}
+              onScroll={handleTableScroll}
+              className="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <table
+                ref={tableElementRef}
+                className="w-full text-left border-separate border-spacing-0"
+              >
+                <thead className="bg-slate-50">
+                  <tr className="text-xs font-semibold text-slate-600">
+                    <th className="sticky left-0 z-20 bg-slate-50 py-3 px-4 border-b border-slate-200 border-r border-r-slate-200 whitespace-nowrap min-w-[190px] max-w-[220px]">
+                      Santri &amp; Status PSB
+                    </th>
+                    <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap">
+                      Jenjang &amp; Kategori Tarif
+                    </th>
+                    <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap">
+                      Promo Digunakan
+                    </th>
+                    <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap text-right">
+                      Tagihan Bersih
+                    </th>
+                    <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap text-right">
+                      Total Masuk &amp; Sisa
+                    </th>
+                    <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap min-w-[200px]">
+                      Progres &amp; Status TU
+                    </th>
+                    <th className="py-3 px-4 border-b border-slate-200 whitespace-nowrap text-right">
+                      Aksi
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="text-sm [&_td]:border-b [&_td]:border-slate-100">
+                  {filteredRows.map(({ applicant, tariffLabel, summary }) => (
+                    <tr key={applicant.id} className="group hover:bg-slate-50/70">
+                      <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 py-3.5 px-4 align-top min-w-[190px] max-w-[220px] border-r border-r-slate-200">
+                        <div className="font-semibold text-slate-900">
+                          {applicant.fullName}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                          <span className="text-xs text-slate-500 font-mono tabular-nums">
+                            {applicant.registrationCode}
+                          </span>
+                          <span className="text-slate-300">·</span>
+                          <StatusLabel status={applicant.status} />
+                        </div>
+                      </td>
 
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
                       <div className="text-xs font-semibold text-slate-900">
@@ -1194,8 +1289,9 @@ export function TuFinanceView({
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

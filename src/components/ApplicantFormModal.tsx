@@ -11,6 +11,7 @@ import {
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
   Gender,
+  getDefaultPromoBenefitForName,
   getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
   INITIAL_PAYMENT_STATUS_OPTIONS,
@@ -23,9 +24,12 @@ import {
   PAYMENT_STATUS_LABELS,
   PaymentStatus,
   PROMO_BENEFIT_PRESETS,
+  PROMO_KELUARGA_JAUH_BENEFIT,
+  PROMO_KELUARGA_JAUH_NAME,
   PROMO_OPTIONS,
   RegistrationStatus,
   RegistrationTrack,
+  shouldMigrateKeluargaJauhPromoTo70,
   SIBLING_INFO_SOURCE,
   STATUS_LABELS,
   WITHDRAWAL_REASON_CATEGORIES,
@@ -69,7 +73,13 @@ function readPromoBenefitStorage(): PromoBenefitMemory {
     if (parsed.byPromo && typeof parsed.byPromo === 'object') {
       for (const [k, v] of Object.entries(parsed.byPromo)) {
         if (typeof v === 'string' && !isLegacyPromoBenefit(v)) {
-          byPromo[k] = v.trim();
+          byPromo[k] = shouldMigrateKeluargaJauhPromoTo70(k, v)
+            ? PROMO_KELUARGA_JAUH_BENEFIT
+            : v.trim();
+        } else if (
+          k.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+        ) {
+          byPromo[k] = PROMO_KELUARGA_JAUH_BENEFIT;
         }
       }
     }
@@ -153,8 +163,11 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
   }
 
   for (const app of sorted) {
-    const benefit = normalizeSingleLineBenefit(app.promoBenefit);
+    const rawBenefit = normalizeSingleLineBenefit(app.promoBenefit);
     const promo = (app.promoName || '').trim();
+    const benefit = shouldMigrateKeluargaJauhPromoTo70(promo, rawBenefit)
+      ? PROMO_KELUARGA_JAUH_BENEFIT
+      : rawBenefit;
     if (benefit && !isLegacyPromoBenefit(benefit)) {
       pushUnique(benefit);
       if (promo && !byPromo[promo]) {
@@ -163,7 +176,10 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
     }
   }
 
-  for (const [promo, benefit] of Object.entries(stored.byPromo)) {
+  for (const [promo, rawBenefit] of Object.entries(stored.byPromo)) {
+    const benefit = shouldMigrateKeluargaJauhPromoTo70(promo, rawBenefit)
+      ? PROMO_KELUARGA_JAUH_BENEFIT
+      : rawBenefit;
     if (benefit && !isLegacyPromoBenefit(benefit) && !byPromo[promo]) {
       byPromo[promo] = benefit;
     }
@@ -216,9 +232,14 @@ function buildDefaultForm(
       originSchoolLevel: editing.originSchoolLevel,
       originSchoolName: editing.originSchoolName,
       promoName: editing.promoName,
-      promoBenefit: isLegacyPromoBenefit(editing.promoBenefit)
-        ? DEFAULT_PROMO_BENEFIT
-        : normalizeSingleLineBenefit(editing.promoBenefit),
+      promoBenefit: shouldMigrateKeluargaJauhPromoTo70(
+        editing.promoName,
+        editing.promoBenefit
+      )
+        ? PROMO_KELUARGA_JAUH_BENEFIT
+        : isLegacyPromoBenefit(editing.promoBenefit)
+          ? DEFAULT_PROMO_BENEFIT
+          : normalizeSingleLineBenefit(editing.promoBenefit),
       infoSource: normalizeInfoSourceOption(editing.infoSource),
       infoSourceDetail: editing.infoSourceDetail || '',
       parentName: editing.parentName,
@@ -249,13 +270,18 @@ function buildDefaultForm(
   const initialPromo = initial?.promoName || 'Reguler / Tanpa Promo';
   const initialCleanBenefit =
     initial?.promoBenefit && !isLegacyPromoBenefit(initial.promoBenefit)
-      ? normalizeSingleLineBenefit(initial.promoBenefit)
+      ? shouldMigrateKeluargaJauhPromoTo70(initialPromo, initial.promoBenefit)
+        ? PROMO_KELUARGA_JAUH_BENEFIT
+        : normalizeSingleLineBenefit(initial.promoBenefit)
       : '';
+  const matchedInitialDefault = getDefaultPromoBenefitForName(initialPromo);
   const autoPromoBenefit =
     initialCleanBenefit ||
-    memory.byPromo[initialPromo] ||
-    memory.lastOverall ||
-    DEFAULT_PROMO_BENEFIT;
+    (initialPromo.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+      ? PROMO_KELUARGA_JAUH_BENEFIT
+      : memory.byPromo[initialPromo] ||
+        memory.lastOverall ||
+        matchedInitialDefault);
 
   return {
     academicYear: initial?.academicYear || defaultAcademicYear,
@@ -451,9 +477,11 @@ export function ApplicantFormModal({
     const rememberedForPromo = promoMemory.byPromo[promoName];
 
     const nextBenefit =
-      rememberedForPromo ||
-      promoMemory.lastOverall ||
-      (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
+      promoName.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+        ? PROMO_KELUARGA_JAUH_BENEFIT
+        : rememberedForPromo ||
+          promoMemory.lastOverall ||
+          (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
 
     setManualBenefitMode(false);
     setForm((prev) => {

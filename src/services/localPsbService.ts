@@ -18,8 +18,11 @@ import {
   normalizePaymentStatus,
   normalizeRegistrationFee,
   PaymentStatus,
+  PROMO_KELUARGA_JAUH_BENEFIT,
+  PROMO_KELUARGA_JAUH_NAME,
   RegistrationStatus,
   shouldMigrateApplicantInfoSourceToSibling,
+  shouldMigrateKeluargaJauhPromoTo70,
   shouldMigrateLeadInfoSourceToSibling,
   SIBLING_INFO_SOURCE,
 } from '../types/psb';
@@ -37,6 +40,7 @@ const LEADS_KEY = 'psb_pesantren_leads_v1';
 const SEEDED_KEY = 'psb_pesantren_local_seeded_v1';
 const LOCAL_PROMO60_MIGRATED_KEY = 'psb_promo60_migration_v2';
 const LOCAL_SIBLING_MIGRATED_KEY = 'psb_sibling_source_migration_v2';
+const LOCAL_KELUARGA_JAUH_70_KEY = 'psb_keluarga_jauh_70_migration_v1';
 const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
 
 type StoredApplicant = Omit<
@@ -74,10 +78,18 @@ function toApplicant(raw: StoredApplicant): Applicant {
     .replace(/[\r\n]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  const promoBenefit = shouldMigrateKeluargaJauhPromoTo70(
+    raw.promoName,
+    rawPromo
+  )
+    ? PROMO_KELUARGA_JAUH_BENEFIT
+    : isLegacyPromoBenefit(rawPromo)
+      ? DEFAULT_PROMO_BENEFIT
+      : rawPromo;
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
-    promoBenefit: isLegacyPromoBenefit(rawPromo) ? DEFAULT_PROMO_BENEFIT : rawPromo,
+    promoBenefit,
     infoSource: normalizeInfoSourceOption(raw.infoSource),
     infoSourceDetail: raw.infoSourceDetail || '',
     paymentStatus: normalizePaymentStatus(raw.paymentStatus),
@@ -164,7 +176,13 @@ export function ensureLocalPsbDataMigration(): void {
         if (parsed.byPromo && typeof parsed.byPromo === 'object') {
           for (const [k, v] of Object.entries(parsed.byPromo)) {
             if (typeof v === 'string' && !isLegacyPromoBenefit(v)) {
-              cleanByPromo[k] = v.trim();
+              cleanByPromo[k] = shouldMigrateKeluargaJauhPromoTo70(k, v)
+                ? PROMO_KELUARGA_JAUH_BENEFIT
+                : v.trim();
+            } else if (
+              k.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+            ) {
+              cleanByPromo[k] = PROMO_KELUARGA_JAUH_BENEFIT;
             }
           }
         }
@@ -195,7 +213,12 @@ export function ensureLocalPsbDataMigration(): void {
         .replace(/\s{2,}/g, ' ')
         .trim();
       const hasMultiLinePromo = /[\r\n]/.test(rawPromoOriginal);
+      const needsKeluargaJauh70Update = shouldMigrateKeluargaJauhPromoTo70(
+        item.promoName,
+        rawPromo
+      );
       const needsPromoUpdate =
+        needsKeluargaJauh70Update ||
         isLegacyPromoBenefit(rawPromo) ||
         hasMultiLinePromo ||
         (!hasRunSweep && !isStandardPromoBenefitPreset(rawPromo));
@@ -209,9 +232,11 @@ export function ensureLocalPsbDataMigration(): void {
       return {
         ...item,
         promoBenefit: needsPromoUpdate
-          ? isLegacyPromoBenefit(rawPromo)
-            ? DEFAULT_PROMO_BENEFIT
-            : rawPromo.slice(0, 150)
+          ? needsKeluargaJauh70Update
+            ? PROMO_KELUARGA_JAUH_BENEFIT
+            : isLegacyPromoBenefit(rawPromo)
+              ? DEFAULT_PROMO_BENEFIT
+              : rawPromo.slice(0, 150)
           : item.promoBenefit,
         infoSource: needsSiblingSourceUpdate
           ? SIBLING_INFO_SOURCE
@@ -249,6 +274,7 @@ export function ensureLocalPsbDataMigration(): void {
     if (!hasRunSiblingSweep) {
       localStorage.setItem(LOCAL_SIBLING_MIGRATED_KEY, 'true');
     }
+    localStorage.setItem(LOCAL_KELUARGA_JAUH_70_KEY, 'true');
   } catch {
     // Ignore storage errors silently
   }
