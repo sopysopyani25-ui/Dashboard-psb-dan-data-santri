@@ -690,70 +690,134 @@ export function AnalyticsView({
       </div>
 
       {/* Kartu Rekap Progres Pembayaran Awal Tahun (Privasi Nominal: Hanya Persentase) */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Rekap Progres Pembayaran Awal Tahun
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Persentase capaian daftar ulang per santri (diurutkan dari persentase tertinggi · tanpa menampilkan nominal rupiah)
-            </p>
-          </div>
+      {(() => {
+        const annualCardKey = 'Rekap Progres Pembayaran Awal Tahun';
+        const annualDefaultLimit = 8;
+        const isAnnualCollapsible = annualProgressRows.length > annualDefaultLimit;
+        const isAnnualExpanded = Boolean(expandedCards[annualCardKey]);
+        const visibleAnnualRows =
+          isAnnualCollapsible && !isAnnualExpanded
+            ? annualProgressRows.slice(0, annualDefaultLimit)
+            : annualProgressRows;
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            {(['ALL', 'SMP IT', 'SMA IT'] as const).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setAnnualProgressLevel(lvl)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  annualProgressLevel === lvl
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {lvl === 'ALL' ? 'Semua Jenjang' : lvl}
-              </button>
-            ))}
-          </div>
-        </div>
+        return (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Rekap Progres Pembayaran Awal Tahun
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  Persentase capaian daftar ulang per santri ·{' '}
+                  {annualProgressRows.length} santri (diurutkan dari persentase
+                  tertinggi · tanpa menampilkan nominal rupiah)
+                </p>
+              </div>
 
-        {annualProgressRows.length === 0 ? (
-          <p className="text-xs text-slate-500 py-4">
-            Belum ada data santri aktif untuk ditampilkan.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {annualProgressRows.map((row) => (
-              <div
-                key={row.id}
-                className="py-3 first:pt-0 last:pb-0 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-semibold text-slate-900 truncate">
-                      {row.fullName}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500 shrink-0">
-                      · {row.targetLevel}
-                    </span>
-                  </div>
-                  <span className="font-mono tabular-nums font-bold text-emerald-700 shrink-0">
-                    {row.progressPct}%
-                  </span>
-                </div>
-                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-600 rounded-full transition-all"
-                    style={{ width: `${row.progressPct}%` }}
-                  />
+              <div className="flex flex-wrap items-center gap-2">
+                {isAnnualCollapsible && (
+                  <button
+                    type="button"
+                    onClick={() => toggleCardExpanded(annualCardKey)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {isAnnualExpanded ? (
+                      <>
+                        <span>Ringkas ({annualDefaultLimit})</span>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        <span>Lihat Semua ({annualProgressRows.length})</span>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(['ALL', 'SMP IT', 'SMA IT'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setAnnualProgressLevel(lvl)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                        annualProgressLevel === lvl
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {lvl === 'ALL' ? 'Semua Jenjang' : lvl}
+                    </button>
+                  ))}
                 </div>
               </div>
-            ))}
+            </div>
+
+            {visibleAnnualRows.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4">
+                Belum ada data santri aktif untuk ditampilkan.
+              </p>
+            ) : (
+              <>
+                <div className="divide-y divide-slate-100">
+                  {visibleAnnualRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className="py-3 first:pt-0 last:pb-0 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-slate-900 truncate">
+                            {row.fullName}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                            · {row.targetLevel}
+                          </span>
+                        </div>
+                        <span className="font-mono tabular-nums font-bold text-emerald-700 shrink-0">
+                          {row.progressPct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-600 rounded-full transition-all"
+                          style={{ width: `${row.progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {isAnnualCollapsible && (
+                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span className="tabular-nums">
+                      Menampilkan {visibleAnnualRows.length} dari{' '}
+                      {annualProgressRows.length} santri
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleCardExpanded(annualCardKey)}
+                      className="inline-flex items-center gap-1 font-semibold text-teal-700 hover:text-teal-900 hover:underline cursor-pointer"
+                    >
+                      <span>
+                        {isAnnualExpanded
+                          ? `Ringkas menjadi ${annualDefaultLimit} santri`
+                          : `Lihat seluruh ${annualProgressRows.length} santri`}
+                      </span>
+                      {isAnnualExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
-        )}
-      </div>
+        );
+      })()}
     </div>
   );
 }

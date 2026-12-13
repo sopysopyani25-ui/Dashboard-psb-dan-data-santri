@@ -149,6 +149,7 @@ export function TuFinanceView({
   const [tuPinInput, setTuPinInput] = useState<string>('');
   const [verifyingTuPin, setVerifyingTuPin] = useState<boolean>(false);
   const [tuPinError, setTuPinError] = useState<string | null>(null);
+  const [cicilanModalOpen, setCicilanModalOpen] = useState<boolean>(false);
   const [savingPayment, setSavingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
@@ -376,17 +377,26 @@ export function TuFinanceView({
     tableScrollRef.current.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
+  const cicilanEntries = useMemo(() => {
+    return enrichedApplicants
+      .filter(
+        ({ applicant, summary }) =>
+          (applicant.paymentStatus === 'cicilan_daftar_ulang' ||
+            (summary.paidAmount > 0 && summary.progressPct < 100)) &&
+          applicant.paymentStatus !== 'lunas_daftar_ulang'
+      )
+      .sort(
+        (a, b) =>
+          b.summary.progressPct - a.summary.progressPct ||
+          a.applicant.fullName.localeCompare(b.applicant.fullName, 'id')
+      );
+  }, [enrichedApplicants]);
+
   const kpiStats = useMemo(() => {
     const lunasCount = enrichedApplicants.filter(
       ({ applicant, summary }) =>
         applicant.paymentStatus === 'lunas_daftar_ulang' ||
         summary.progressPct >= 100
-    ).length;
-    const cicilanCount = enrichedApplicants.filter(
-      ({ applicant, summary }) =>
-        (applicant.paymentStatus === 'cicilan_daftar_ulang' ||
-          (summary.paidAmount > 0 && summary.progressPct < 100)) &&
-        applicant.paymentStatus !== 'lunas_daftar_ulang'
     ).length;
     const totalCollected = enrichedApplicants.reduce(
       (sum, { summary }) => sum + summary.paidAmount,
@@ -395,10 +405,10 @@ export function TuFinanceView({
     return {
       totalEligible: priorityCount,
       lunasCount,
-      cicilanCount,
+      cicilanCount: cicilanEntries.length,
       totalCollected,
     };
-  }, [enrichedApplicants, priorityCount]);
+  }, [enrichedApplicants, priorityCount, cicilanEntries.length]);
 
   const selectedEntry = useMemo(
     () =>
@@ -1125,15 +1135,29 @@ export function TuFinanceView({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs font-medium text-slate-500">
-            Sedang Proses Cicilan
+        <div className="bg-white border border-slate-200 hover:border-sky-300 rounded-xl p-4 transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium text-slate-500">
+              Sedang Proses Cicilan
+            </div>
+            <button
+              type="button"
+              onClick={() => setCicilanModalOpen(true)}
+              className="text-[11px] font-semibold text-sky-700 hover:text-sky-900 hover:underline cursor-pointer shrink-0"
+            >
+              Lihat daftar
+            </button>
           </div>
-          <div className="text-2xl font-bold text-sky-700 font-mono tabular-nums mt-1">
-            {kpiStats.cicilanCount}
-          </div>
+          <button
+            type="button"
+            onClick={() => setCicilanModalOpen(true)}
+            title="Klik untuk melihat daftar nama & persentase cicilan santri"
+            className="mt-1 inline-flex items-baseline gap-1.5 text-2xl font-bold text-sky-700 hover:text-sky-900 font-mono tabular-nums cursor-pointer rounded px-1.5 -ml-1.5 hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 transition-colors"
+          >
+            <span>{kpiStats.cicilanCount}</span>
+          </button>
           <div className="text-[11px] text-slate-500 mt-0.5">
-            Pembayaran bertahap (&lt;100%)
+            Pembayaran bertahap (&lt;100%) · klik angka untuk lihat nama
           </div>
         </div>
 
@@ -1822,6 +1846,103 @@ export function TuFinanceView({
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Popup Ringkas Daftar Santri Sedang Proses Cicilan */}
+      {cicilanModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50"
+          onClick={() => setCicilanModalOpen(false)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Daftar Santri Sedang Proses Cicilan
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  {cicilanEntries.length} santri dengan pembayaran bertahap
+                  (&lt;100%)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCicilanModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                aria-label="Tutup daftar proses cicilan"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              {cicilanEntries.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  Belum ada santri yang sedang dalam proses cicilan (&lt;100%).
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                  {cicilanEntries.map(
+                    ({ applicant, tariffLabel, summary }, index) => (
+                      <div
+                        key={applicant.id}
+                        className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                              {index + 1}.
+                            </span>
+                            <span className="text-xs font-semibold text-slate-900 truncate">
+                              {applicant.fullName}
+                            </span>
+                            <span className="text-[11px] text-slate-500 shrink-0">
+                              · {applicant.targetLevel} ({tariffLabel})
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-sky-600 rounded-full transition-all"
+                              style={{ width: `${summary.progressPct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="text-xs font-bold font-mono tabular-nums text-sky-700 bg-sky-50 border border-sky-200 px-2 py-1 rounded-md">
+                            {summary.progressPct}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCicilanModalOpen(false);
+                              openPaymentModal(applicant);
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer transition-colors"
+                          >
+                            Input
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/60 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setCicilanModalOpen(false)}
+                className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
