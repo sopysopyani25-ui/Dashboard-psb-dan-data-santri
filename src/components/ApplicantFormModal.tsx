@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
   ApplicantFormInput,
@@ -323,6 +324,9 @@ export function ApplicantFormModal({
     [recentApplicants]
   );
 
+  const promoMemoryRef = useRef(promoMemory);
+  promoMemoryRef.current = promoMemory;
+
   const [form, setForm] = useState<ApplicantFormInput>(() =>
     buildDefaultForm(
       editingApplicant,
@@ -345,12 +349,14 @@ export function ApplicantFormModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const editingApplicantId = editingApplicant?.id ?? null;
+
   useEffect(() => {
     if (open) {
       const nextForm = buildDefaultForm(
         editingApplicant,
         defaultAcademicYear,
-        promoMemory,
+        promoMemoryRef.current,
         initialValues
       );
       setForm(nextForm);
@@ -358,7 +364,9 @@ export function ApplicantFormModal({
       setManualBenefitMode(false);
       setError(null);
     }
-  }, [open, editingApplicant, defaultAcademicYear, promoMemory, initialValues]);
+    // Intentionally re-initialize only when modal opens or target applicant changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingApplicantId, defaultAcademicYear, initialValues]);
 
   if (!open) return null;
 
@@ -485,7 +493,9 @@ export function ApplicantFormModal({
       savePromoBenefitStorage(form.promoName, form.promoBenefit);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan data pendaftar.');
+      setError(
+        formatFirestoreErrorForUi(err, 'Gagal menyimpan data pendaftar.')
+      );
     } finally {
       setSaving(false);
     }
@@ -542,12 +552,13 @@ export function ApplicantFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
-              {error}
-            </div>
-          )}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 overflow-y-auto space-y-6 flex-1">
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
+                {error}
+              </div>
+            )}
 
           {/* Section 1: Jalur Pendaftaran */}
           <div className="space-y-3">
@@ -1097,7 +1108,7 @@ export function ApplicantFormModal({
                   type="number"
                   min={0}
                   max={100000000}
-                  step={1000}
+                  step={1}
                   disabled={form.track === 'internal_sma'}
                   value={form.track === 'internal_sma' ? '0' : feeInput}
                   onChange={(e) => {
@@ -1110,10 +1121,10 @@ export function ApplicantFormModal({
                     const parsed = Math.max(0, Math.round(Number(raw)));
                     if (Number.isFinite(parsed)) {
                       setFeeInput(raw);
-                      setForm({
-                        ...form,
+                      setForm((prev) => ({
+                        ...prev,
                         registrationFeeAmount: Math.min(100000000, parsed),
-                      });
+                      }));
                     }
                   }}
                   placeholder={form.track === 'internal_sma' ? '0' : '300000'}
@@ -1195,26 +1206,34 @@ export function ApplicantFormModal({
               />
             </div>
           </div>
+          </div>
 
-          <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
-            >
-              {saving
-                ? 'Menyimpan...'
-                : editingApplicant
-                  ? 'Simpan Perubahan'
-                  : 'Simpan Pendaftar'}
-            </button>
+          <div className="px-6 py-4 border-t border-slate-200 bg-white space-y-3 shrink-0">
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
+                {error}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
+              >
+                {saving
+                  ? 'Menyimpan...'
+                  : editingApplicant
+                    ? 'Simpan Perubahan'
+                    : 'Simpan Pendaftar'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

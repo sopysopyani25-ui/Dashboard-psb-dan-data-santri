@@ -73,6 +73,42 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirestoreErrorForUi(
+  err: unknown,
+  fallback = 'Terjadi kesalahan saat menyimpan data.'
+): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  let innerError = raw;
+  let operationType = '';
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed === 'object' && typeof parsed.error === 'string') {
+      innerError = parsed.error;
+      operationType = parsed.operationType || '';
+    }
+  } catch {
+    // raw is already plain text
+  }
+
+  const lower = innerError.toLowerCase();
+  if (
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('permission-denied') ||
+    lower.includes('permission_denied')
+  ) {
+    const actionLabel =
+      operationType === 'create'
+        ? 'menambah'
+        : operationType === 'delete'
+          ? 'menghapus'
+          : 'menyimpan perubahan';
+    return `Gagal ${actionLabel} data: ditolak oleh aturan keamanan Firestore (Missing or insufficient permissions). Pastikan file firestore.rules terbaru (yang sudah mendukung kolom Status Pembayaran & Nominal Biaya Pendaftaran) sudah di-Publish di Firebase Console project ${firebaseConfig.projectId}, dan akun Anda memiliki akses Admin/Tim.`;
+  }
+
+  return innerError.trim() || fallback;
+}
+
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

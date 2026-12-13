@@ -20,6 +20,7 @@ import { SantriTableView } from './components/SantriTableView';
 import { Sidebar } from './components/Sidebar';
 import { StatusReasonModal } from './components/StatusReasonModal';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { formatFirestoreErrorForUi } from './firebase';
 import {
   AcademicYearConfig,
   getPairedSantriYear,
@@ -617,9 +618,7 @@ function DashboardShell() {
       refreshLocalState();
     } catch (err) {
       setDataError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memperbarui status pembayaran.'
+        formatFirestoreErrorForUi(err, 'Gagal memperbarui status pembayaran.')
       );
     }
   };

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
   DEFAULT_PAYMENT_STATUS,
@@ -52,6 +53,8 @@ export function StatusReasonModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const applicantId = applicant?.id ?? null;
+
   useEffect(() => {
     if (applicant) {
       const initialStatus =
@@ -73,7 +76,9 @@ export function StatusReasonModal({
       setFollowUpNotes(applicant.followUpNotes || '');
       setError(null);
     }
-  }, [applicant]);
+    // Re-sync only when target applicant changes or modal opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applicantId]);
 
   if (!applicant) return null;
 
@@ -115,7 +120,9 @@ export function StatusReasonModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memperbarui status.');
+      setError(
+        formatFirestoreErrorForUi(err, 'Gagal memperbarui status.')
+      );
     } finally {
       setSaving(false);
     }
@@ -143,12 +150,8 @@ export function StatusReasonModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
-              {error}
-            </div>
-          )}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-6 overflow-y-auto space-y-4 flex-1">
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-2">
@@ -216,7 +219,7 @@ export function StatusReasonModal({
                 type="number"
                 min={0}
                 max={100000000}
-                step={1000}
+                step={1}
                 disabled={isInternalTrack}
                 value={isInternalTrack ? '0' : feeInput}
                 onChange={(e) => {
@@ -308,21 +311,30 @@ export function StatusReasonModal({
             />
           </div>
 
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
-            >
-              {saving ? 'Menyimpan...' : 'Simpan Status'}
-            </button>
+          </div>
+
+          <div className="px-6 py-4 border-t border-slate-200 bg-white space-y-3 shrink-0">
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
+                {error}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Status'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
