@@ -139,6 +139,27 @@
           "maximum": 100000000,
           "description": "Nominal biaya pendaftaran dalam Rupiah (bawaan 300000, dapat diubah untuk tarif promo atau gratis)."
         },
+        "annualFeePaidAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500000000,
+          "description": "Total nominal pembayaran biaya awal tahun (daftar ulang) yang sudah masuk dari Tim TU."
+        },
+        "annualFeePayments": {
+          "type": "array",
+          "description": "Riwayat pembayaran cicilan dan pelunasan biaya awal tahun yang dicatat Tim TU."
+        },
+        "internalDiscountScheme": {
+          "type": "string",
+          "enum": ["none", "juara_kelas", "tasmi_7_juz", "anak_karyawan"],
+          "description": "Pilihan tunggal skema potongan khusus untuk santri internal SMP IT ke SMA IT."
+        },
+        "internalCustomDiscountAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500000000,
+          "description": "Nominal potongan khusus manual (Rp) jika skema Anak Karyawan dipilih oleh Tim TU."
+        },
         "followUpNotes": {
           "type": "string",
           "maxLength": 500,
@@ -561,6 +582,10 @@
         "activeYear": { "type": "string", "minLength": 3, "maxLength": 16 },
         "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "quotasJson": { "type": "string", "maxLength": 4000 },
+        "tuTariffs": {
+          "type": "object",
+          "description": "Pengaturan tarif dasar biaya awal tahun Internal (Ikhwan & Akhwat), Eksternal (Ikhwan & Akhwat), serta nominal dasar Uang Bangunan untuk potongan promo eksternal."
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["yearsJson", "activeYear", "teamName", "quotasJson", "updatedAt"]

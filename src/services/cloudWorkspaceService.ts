@@ -21,6 +21,12 @@ import {
   readAllTargetsMap,
   saveAllTargetsMap,
 } from './quotaService';
+import {
+  loadTuTariffs,
+  sanitizeTuTariffConfig,
+  saveTuTariffs,
+  TuTariffConfig,
+} from './tuFinanceService';
 
 export interface CloudAdminMember {
   uid: string;
@@ -57,7 +63,8 @@ const SHARED_SETTINGS_PATH = 'workspaceSettings/shared';
 export function subscribeCloudWorkspaceSettings(
   onUpdate: (
     taConfig: AcademicYearConfig,
-    quotasMap: Record<string, PsbQuotaTargets>
+    quotasMap: Record<string, PsbQuotaTargets>,
+    tuTariffs: TuTariffConfig
   ) => void
 ) {
   const ref = doc(db, 'workspaceSettings', 'shared');
@@ -70,6 +77,7 @@ export function subscribeCloudWorkspaceSettings(
         activeYear?: string;
         teamName?: string;
         quotasJson?: string;
+        tuTariffs?: Partial<TuTariffConfig>;
       };
       try {
         const parsedYears = data.yearsJson
@@ -99,7 +107,11 @@ export function subscribeCloudWorkspaceSettings(
           quotasMap = saveAllTargetsMap(parsedQuotas);
         }
 
-        onUpdate(savedTa, quotasMap);
+        const tuTariffs = data.tuTariffs
+          ? saveTuTariffs(data.tuTariffs)
+          : loadTuTariffs();
+
+        onUpdate(savedTa, quotasMap, tuTariffs);
       } catch {
         // Ignore malformed JSON gracefully
       }
@@ -112,7 +124,8 @@ export function subscribeCloudWorkspaceSettings(
 
 export async function saveCloudWorkspaceSettings(
   taConfig: AcademicYearConfig,
-  quotasMap?: Record<string, PsbQuotaTargets>
+  quotasMap?: Record<string, PsbQuotaTargets>,
+  tuTariffs?: TuTariffConfig
 ): Promise<void> {
   const cleanYears = sortAcademicYears([
     ...PRESET_ACADEMIC_YEARS,
@@ -128,6 +141,7 @@ export async function saveCloudWorkspaceSettings(
     0,
     4000
   );
+  const cleanTariffs = sanitizeTuTariffConfig(tuTariffs || loadTuTariffs());
 
   try {
     await setDoc(doc(db, 'workspaceSettings', 'shared'), {
@@ -135,6 +149,7 @@ export async function saveCloudWorkspaceSettings(
       activeYear,
       teamName,
       quotasJson,
+      tuTariffs: cleanTariffs,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

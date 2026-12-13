@@ -19,6 +19,7 @@ import { SantriOverviewView } from './components/SantriOverviewView';
 import { SantriTableView } from './components/SantriTableView';
 import { Sidebar } from './components/Sidebar';
 import { StatusReasonModal } from './components/StatusReasonModal';
+import { TuFinanceView } from './components/TuFinanceView';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { formatFirestoreErrorForUi } from './firebase';
 import {
@@ -67,6 +68,7 @@ import {
   loadLocalData,
   markLocalLeadConverted,
   updateLocalApplicant,
+  updateLocalApplicantAnnualFeePayments,
   updateLocalApplicantPaymentStatus,
   updateLocalApplicantStatus,
   updateLocalLead,
@@ -94,6 +96,7 @@ import {
   subscribeApplicants,
   subscribeLeads,
   updateApplicant,
+  updateApplicantAnnualFeePayments,
   updateApplicantPaymentStatus,
   updateApplicantStatus,
   updateLead,
@@ -111,11 +114,19 @@ import {
   updateAlumni,
 } from './services/santriService';
 import {
+  loadTuTariffs,
+  TuTariffConfig,
+  UnitTariffs,
+  updateTuTariffsForYear,
+} from './services/tuFinanceService';
+import {
   ActiveView,
+  AnnualFeePaymentEntry,
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
+  InternalDiscountScheme,
   Lead,
   LeadCategory,
   LeadFormInput,
@@ -148,6 +159,7 @@ const PSB_VIEW_TITLES: Record<ActiveView, string> = {
   external: 'Pendaftar Eksternal SMP IT & SMA IT',
   pipeline: 'Tahap Status Pendaftaran',
   leads: 'Manajemen Kontak Leads PSB',
+  tu_finance: 'Keuangan Awal Tahun (TU)',
   analytics: 'Laporan & Analitik PSB',
 };
 
@@ -189,6 +201,9 @@ function DashboardShell() {
 
   const [taConfig, setTaConfig] = useState<AcademicYearConfig>(() =>
     loadAcademicYearConfig()
+  );
+  const [tuTariffs, setTuTariffs] = useState<TuTariffConfig>(() =>
+    loadTuTariffs()
   );
   const [taModalOpen, setTaModalOpen] = useState(false);
   const [quotaVersion, setQuotaVersion] = useState(0);
@@ -390,10 +405,13 @@ function DashboardShell() {
       }
     );
 
-    const unsubSettings = subscribeCloudWorkspaceSettings((remoteTa) => {
-      setTaConfig(remoteTa);
-      setQuotaVersion((v) => v + 1);
-    });
+    const unsubSettings = subscribeCloudWorkspaceSettings(
+      (remoteTa, _quotas, remoteTariffs) => {
+        setTaConfig(remoteTa);
+        setTuTariffs(remoteTariffs);
+        setQuotaVersion((v) => v + 1);
+      }
+    );
 
     const unsubAdmins = isAdmin
       ? subscribeCloudAdmins((members) => setCloudAdmins(members))
@@ -495,13 +513,30 @@ function DashboardShell() {
     setTaConfig(saved);
     setSantriYearOverride('AUTO');
     if (isCloudMode && hasTeamAccess) {
-      saveCloudWorkspaceSettings(saved).catch(() => {});
+      saveCloudWorkspaceSettings(saved, undefined, tuTariffs).catch(() => {});
     }
   };
 
   const handleQuotaSaved = () => {
     if (isCloudMode && hasTeamAccess) {
-      saveCloudWorkspaceSettings(taConfig).catch(() => {});
+      saveCloudWorkspaceSettings(taConfig, undefined, tuTariffs).catch(
+        () => {}
+      );
+    }
+  };
+
+  const handleSaveTuTariffs = async (
+    academicYear: string,
+    nextUnitTariffs: UnitTariffs
+  ) => {
+    const nextConfig = updateTuTariffsForYear(
+      tuTariffs,
+      academicYear,
+      nextUnitTariffs
+    );
+    setTuTariffs(nextConfig);
+    if (isCloudMode && hasTeamAccess) {
+      await saveCloudWorkspaceSettings(taConfig, undefined, nextConfig);
     }
   };
 
@@ -621,6 +656,24 @@ function DashboardShell() {
         formatFirestoreErrorForUi(err, 'Gagal memperbarui status pembayaran.')
       );
     }
+  };
+
+  const handleSaveAnnualPayments = async (
+    applicantId: string,
+    payload: {
+      annualFeePaidAmount: number;
+      annualFeePayments: AnnualFeePaymentEntry[];
+      paymentStatus: PaymentStatus;
+      internalDiscountScheme?: InternalDiscountScheme;
+      internalCustomDiscountAmount?: number;
+    }
+  ) => {
+    if (isCloudMode) {
+      await updateApplicantAnnualFeePayments(applicantId, payload);
+      return;
+    }
+    updateLocalApplicantAnnualFeePayments(applicantId, payload);
+    refreshLocalState();
   };
 
   // PSB Lead Handlers
@@ -1260,11 +1313,27 @@ function DashboardShell() {
                     />
                   )}
 
+                  {activeView === 'tu_finance' && (
+                    <TuFinanceView
+                      applicants={scopedApplicants}
+                      activeYear={taConfig.activeYear}
+                      tuTariffs={tuTariffs}
+                      currentOperatorLabel={
+                        isCloudMode
+                          ? user?.displayName || user?.email || 'Tim TU'
+                          : taConfig.teamName
+                      }
+                      onSaveTariffs={handleSaveTuTariffs}
+                      onSaveAnnualPayments={handleSaveAnnualPayments}
+                    />
+                  )}
+
                   {activeView === 'analytics' && (
                     <AnalyticsView
                       applicants={scopedApplicants}
                       leads={scopedLeads}
                       activeYear={taConfig.activeYear}
+                      tuTariffs={tuTariffs}
                     />
                   )}
                 </>

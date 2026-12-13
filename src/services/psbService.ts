@@ -17,16 +17,21 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  AnnualFeePaymentEntry,
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
   DEFAULT_REGISTRATION_FEE,
+  InternalDiscountScheme,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
+  normalizeAnnualFeeAmount,
+  normalizeAnnualFeePayments,
   normalizeInfoSourceOption,
+  normalizeInternalDiscountScheme,
   normalizePaymentStatus,
   normalizeRegistrationFee,
   PaymentStatus,
@@ -89,6 +94,14 @@ export function subscribeApplicants(
             data.track === 'internal_sma'
               ? 0
               : normalizeRegistrationFee(data.registrationFeeAmount),
+          annualFeePaidAmount: normalizeAnnualFeeAmount(data.annualFeePaidAmount),
+          annualFeePayments: normalizeAnnualFeePayments(data.annualFeePayments),
+          internalDiscountScheme: normalizeInternalDiscountScheme(
+            data.internalDiscountScheme
+          ),
+          internalCustomDiscountAmount: normalizeAnnualFeeAmount(
+            data.internalCustomDiscountAmount
+          ),
           registrationDate: data.registrationDate || fallbackDate,
         };
       });
@@ -259,6 +272,44 @@ export async function updateApplicantPaymentStatus(
       registrationFeeAmount
     );
   }
+  try {
+    await updateDoc(doc(db, 'applicants', applicantId), updateBody);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateApplicantAnnualFeePayments(
+  applicantId: string,
+  payload: {
+    annualFeePaidAmount: number;
+    annualFeePayments: AnnualFeePaymentEntry[];
+    paymentStatus: PaymentStatus;
+    internalDiscountScheme?: InternalDiscountScheme;
+    internalCustomDiscountAmount?: number;
+  }
+): Promise<void> {
+  const path = `applicants/${applicantId}`;
+  const cleanPayments = normalizeAnnualFeePayments(payload.annualFeePayments);
+  const cleanTotal = normalizeAnnualFeeAmount(payload.annualFeePaidAmount);
+  const updateBody: Record<string, unknown> = {
+    annualFeePaidAmount: cleanTotal,
+    annualFeePayments: cleanPayments,
+    paymentStatus: normalizePaymentStatus(payload.paymentStatus),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (payload.internalDiscountScheme !== undefined) {
+    const scheme = normalizeInternalDiscountScheme(
+      payload.internalDiscountScheme
+    );
+    updateBody.internalDiscountScheme = scheme;
+    updateBody.internalCustomDiscountAmount =
+      scheme === 'anak_karyawan'
+        ? normalizeAnnualFeeAmount(payload.internalCustomDiscountAmount)
+        : 0;
+  }
+
   try {
     await updateDoc(doc(db, 'applicants', applicantId), updateBody);
   } catch (error) {

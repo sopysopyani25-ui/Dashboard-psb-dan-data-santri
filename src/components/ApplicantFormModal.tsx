@@ -13,6 +13,7 @@ import {
   Gender,
   getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
+  INITIAL_PAYMENT_STATUS_OPTIONS,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   normalizeInfoSourceOption,
@@ -20,7 +21,6 @@ import {
   normalizeRegistrationFee,
   OriginSchoolLevel,
   PAYMENT_STATUS_LABELS,
-  PAYMENT_STATUS_OPTIONS,
   PaymentStatus,
   PROMO_BENEFIT_PRESETS,
   PROMO_OPTIONS,
@@ -1124,27 +1124,47 @@ export function ApplicantFormModal({
 
               <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
                 <label className="block text-xs font-semibold text-slate-800 mb-1.5">
-                  Status Pembayaran Biaya Awal Tahun *
+                  Status Pembayaran Pendaftaran *
                 </label>
-                <select
-                  value={form.paymentStatus}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      paymentStatus: e.target.value as PaymentStatus,
-                    })
-                  }
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-                >
-                  {PAYMENT_STATUS_OPTIONS.map((pst) => (
-                    <option key={pst} value={pst}>
-                      {PAYMENT_STATUS_LABELS[pst]}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
-                  Terpisah dari biaya pendaftaran — catat status pembayaran biaya awal tahun (Belum Bayar, Lunas Pendaftaran, Cicilan, atau Lunas Daftar Ulang).
-                </p>
+                {editingApplicant &&
+                (form.paymentStatus === 'cicilan_daftar_ulang' ||
+                  form.paymentStatus === 'lunas_daftar_ulang') ? (
+                  <div className="space-y-1.5">
+                    <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+                      {PAYMENT_STATUS_LABELS[form.paymentStatus]}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-tight">
+                      Cicilan &amp; pelunasan Biaya Awal Tahun dikelola terpisah di menu{' '}
+                      <span className="font-semibold text-slate-700">Keuangan Awal Tahun (TU)</span>.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <select
+                      value={
+                        INITIAL_PAYMENT_STATUS_OPTIONS.includes(form.paymentStatus)
+                          ? form.paymentStatus
+                          : DEFAULT_PAYMENT_STATUS
+                      }
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          paymentStatus: e.target.value as PaymentStatus,
+                        })
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                    >
+                      {INITIAL_PAYMENT_STATUS_OPTIONS.map((pst) => (
+                        <option key={pst} value={pst}>
+                          {PAYMENT_STATUS_LABELS[pst]}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
+                      Opsi awal pendaftaran: Belum Bayar atau Lunas Pendaftaran. Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 

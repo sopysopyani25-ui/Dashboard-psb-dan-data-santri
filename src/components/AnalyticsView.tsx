@@ -2,19 +2,29 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, Download } from 'lucide-react';
 import {
   Applicant,
+  computeAnnualFeeSummary,
+  DEFAULT_ACADEMIC_YEAR,
+  extractPromoDiscountTag,
   formatRupiah,
   Lead,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_OPTIONS,
   STATUS_LABELS,
+  TargetLevel,
   TRACK_LABELS,
 } from '../types/psb';
+import {
+  getApplicantAnnualFeeBasis,
+  loadTuTariffs,
+  TuTariffConfig,
+} from '../services/tuFinanceService';
 import { resolveApplicantMonthKey } from './MonthlyRegistrationRecap';
 
 interface AnalyticsViewProps {
   applicants: Applicant[];
   leads: Lead[];
   activeYear?: string;
+  tuTariffs?: TuTariffConfig;
 }
 
 interface InfoSourceDetailItem {
@@ -87,18 +97,6 @@ function buildInfoSourceBreakdown(applicants: Applicant[]): InfoSourceGroup[] {
     .sort((a, b) => b.count - a.count);
 }
 
-function extractPromoDiscountTag(promoBenefit: string): string {
-  const clean = (promoBenefit || '').trim();
-  if (!clean) return '0%';
-  const pctMatch = clean.match(/(\d+(?:[.,]\d+)?)\s*%/);
-  if (pctMatch) {
-    return `${pctMatch[1]}%`;
-  }
-  if (/gratis/i.test(clean)) return 'Gratis / 100%';
-  if (/tanpa\s*potongan|reguler|standar/i.test(clean)) return '0%';
-  return clean;
-}
-
 function buildPromoDiscountBreakdown(
   applicants: Applicant[]
 ): Array<{ label: string; count: number }> {
@@ -136,11 +134,16 @@ export function AnalyticsView({
   applicants,
   leads,
   activeYear,
+  tuTariffs,
 }: AnalyticsViewProps) {
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({
     'Jenjang & Asal Sekolah': true,
     'Sumber Informasi Pesantren': true,
   });
+  const [annualProgressLevel, setAnnualProgressLevel] = useState<
+    'ALL' | TargetLevel
+  >('ALL');
+  const effectiveTariffs = tuTariffs || loadTuTariffs();
 
   const toggleCardExpanded = (key: string) => {
     setExpandedCards((prev) => ({
@@ -240,6 +243,40 @@ export function AnalyticsView({
   );
   const promoDiscountRows = buildPromoDiscountBreakdown(applicants);
 
+  // Progres Pembayaran Awal Tahun (Privasi Nominal: hanya persentase)
+  const annualProgressMap = new Map<string, number>();
+  applicants.forEach((a) => {
+    const basis = getApplicantAnnualFeeBasis(effectiveTariffs, {
+      track: a.track,
+      gender: a.gender,
+      academicYear: a.academicYear || DEFAULT_ACADEMIC_YEAR,
+    });
+    const summary = computeAnnualFeeSummary(
+      a,
+      basis.baseTariff,
+      basis.uangBangunanBase
+    );
+    annualProgressMap.set(a.id, summary.progressPct);
+  });
+
+  const annualProgressRows = applicants
+    .filter(
+      (a) =>
+        a.status !== 'mengundurkan_diri' &&
+        (annualProgressLevel === 'ALL' || a.targetLevel === annualProgressLevel)
+    )
+    .map((a) => ({
+      id: a.id,
+      fullName: a.fullName,
+      targetLevel: a.targetLevel,
+      progressPct: annualProgressMap.get(a.id) ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.progressPct - a.progressPct ||
+        a.fullName.localeCompare(b.fullName, 'id')
+    );
+
   const handleExportCsv = () => {
     const headers = [
       'Tahun Ajaran',
@@ -262,7 +299,7 @@ export function AnalyticsView({
       'No WA Wali',
       'Status Proses',
       'Status Pembayaran',
-      'Nominal Biaya Pendaftaran (Rp)',
+      'Progres Pembayaran Awal Tahun (%)',
       'Kategori Alasan',
       'Rincian Alasan',
       'Jadwal Seleksi',
@@ -294,7 +331,7 @@ export function AnalyticsView({
         a.parentPhone,
         STATUS_LABELS[a.status],
         PAYMENT_STATUS_LABELS[a.paymentStatus],
-        String(a.registrationFeeAmount),
+        `${annualProgressMap.get(a.id) ?? 0}%`,
         a.statusCategoryReason,
         a.statusReason,
         a.selectionSchedule,
@@ -650,6 +687,72 @@ export function AnalyticsView({
             )
           )}
         </div>
+      </div>
+
+      {/* Kartu Rekap Progres Pembayaran Awal Tahun (Privasi Nominal: Hanya Persentase) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Rekap Progres Pembayaran Awal Tahun
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Persentase capaian daftar ulang per santri (diurutkan dari persentase tertinggi · tanpa menampilkan nominal rupiah)
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            {(['ALL', 'SMP IT', 'SMA IT'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setAnnualProgressLevel(lvl)}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  annualProgressLevel === lvl
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {lvl === 'ALL' ? 'Semua Jenjang' : lvl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {annualProgressRows.length === 0 ? (
+          <p className="text-xs text-slate-500 py-4">
+            Belum ada data santri aktif untuk ditampilkan.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {annualProgressRows.map((row) => (
+              <div
+                key={row.id}
+                className="py-3 first:pt-0 last:pb-0 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-slate-900 truncate">
+                      {row.fullName}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                      · {row.targetLevel}
+                    </span>
+                  </div>
+                  <span className="font-mono tabular-nums font-bold text-emerald-700 shrink-0">
+                    {row.progressPct}%
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 rounded-full transition-all"
+                    style={{ width: `${row.progressPct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

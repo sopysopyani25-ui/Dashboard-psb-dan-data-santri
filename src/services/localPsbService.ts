@@ -1,15 +1,20 @@
 import { Timestamp } from 'firebase/firestore';
 import {
+  AnnualFeePaymentEntry,
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
   DEFAULT_REGISTRATION_FEE,
+  InternalDiscountScheme,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
+  normalizeAnnualFeeAmount,
+  normalizeAnnualFeePayments,
   normalizeInfoSourceOption,
+  normalizeInternalDiscountScheme,
   normalizePaymentStatus,
   normalizeRegistrationFee,
   PaymentStatus,
@@ -80,6 +85,14 @@ function toApplicant(raw: StoredApplicant): Applicant {
       raw.track === 'internal_sma'
         ? 0
         : normalizeRegistrationFee(raw.registrationFeeAmount),
+    annualFeePaidAmount: normalizeAnnualFeeAmount(raw.annualFeePaidAmount),
+    annualFeePayments: normalizeAnnualFeePayments(raw.annualFeePayments),
+    internalDiscountScheme: normalizeInternalDiscountScheme(
+      raw.internalDiscountScheme
+    ),
+    internalCustomDiscountAmount: normalizeAnnualFeeAmount(
+      raw.internalCustomDiscountAmount
+    ),
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
@@ -387,6 +400,50 @@ export function updateLocalApplicantPaymentStatus(
                   registrationFeeAmount: normalizeRegistrationFee(
                     registrationFeeAmount
                   ),
+                }
+              : {}),
+            updatedAtMs: now,
+          }
+        : item
+    )
+  );
+}
+
+export function updateLocalApplicantAnnualFeePayments(
+  applicantId: string,
+  payload: {
+    annualFeePaidAmount: number;
+    annualFeePayments: AnnualFeePaymentEntry[];
+    paymentStatus: PaymentStatus;
+    internalDiscountScheme?: InternalDiscountScheme;
+    internalCustomDiscountAmount?: number;
+  }
+): void {
+  const current = readStoredApplicants();
+  const now = Date.now();
+  const cleanPayments = normalizeAnnualFeePayments(payload.annualFeePayments);
+  const cleanTotal = normalizeAnnualFeeAmount(payload.annualFeePaidAmount);
+  const hasScheme = payload.internalDiscountScheme !== undefined;
+  const cleanScheme = hasScheme
+    ? normalizeInternalDiscountScheme(payload.internalDiscountScheme)
+    : undefined;
+  const cleanCustomDiscount =
+    cleanScheme === 'anak_karyawan'
+      ? normalizeAnnualFeeAmount(payload.internalCustomDiscountAmount)
+      : 0;
+
+  writeStoredApplicants(
+    current.map((item) =>
+      item.id === applicantId
+        ? {
+            ...item,
+            annualFeePaidAmount: cleanTotal,
+            annualFeePayments: cleanPayments,
+            paymentStatus: normalizePaymentStatus(payload.paymentStatus),
+            ...(hasScheme
+              ? {
+                  internalDiscountScheme: cleanScheme,
+                  internalCustomDiscountAmount: cleanCustomDiscount,
                 }
               : {}),
             updatedAtMs: now,

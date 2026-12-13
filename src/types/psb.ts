@@ -36,6 +36,20 @@ export type LeadFollowUpStatus =
   | 'dikonversi'
   | 'tidak_lanjut';
 
+export type InternalDiscountScheme =
+  | 'none'
+  | 'juara_kelas'
+  | 'tasmi_7_juz'
+  | 'anak_karyawan';
+
+export interface AnnualFeePaymentEntry {
+  id: string;
+  amount: number;
+  date: string;
+  note: string;
+  recordedBy: string;
+}
+
 export interface Applicant {
   id: string;
   academicYear: string;
@@ -62,6 +76,10 @@ export interface Applicant {
   selectionSchedule: string;
   paymentStatus: PaymentStatus;
   registrationFeeAmount: number;
+  annualFeePaidAmount?: number;
+  annualFeePayments?: AnnualFeePaymentEntry[];
+  internalDiscountScheme?: InternalDiscountScheme;
+  internalCustomDiscountAmount?: number;
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate?: string;
@@ -164,6 +182,7 @@ export type ActiveView =
   | 'external'
   | 'pipeline'
   | 'leads'
+  | 'tu_finance'
   | 'analytics';
 
 export const TRACK_LABELS: Record<RegistrationTrack, string> = {
@@ -182,6 +201,63 @@ export const STATUS_LABELS: Record<RegistrationStatus, string> = {
 
 export const DEFAULT_PAYMENT_STATUS: PaymentStatus = 'belum_bayar';
 export const DEFAULT_REGISTRATION_FEE = 300000;
+export const DEFAULT_UANG_BANGUNAN_BASE = 6000000;
+export const INTERNAL_FIXED_DISCOUNT_AMOUNT = 1000000;
+
+export const INTERNAL_DISCOUNT_SCHEME_OPTIONS: Array<{
+  id: InternalDiscountScheme;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'none',
+    label: 'Tanpa Potongan',
+    description: 'Potongan Rp 0 · membayar penuh sesuai Tarif Dasar Internal',
+  },
+  {
+    id: 'juara_kelas',
+    label: 'Juara 1, 2, atau 3 di Kelas',
+    description: 'Otomatis potong Rp 1.000.000 (hanya satu jenis potongan)',
+  },
+  {
+    id: 'tasmi_7_juz',
+    label: "Tasmi' 7 Juz Sekali Duduk",
+    description: 'Otomatis potong Rp 1.000.000 (hanya satu jenis potongan)',
+  },
+  {
+    id: 'anak_karyawan',
+    label: 'Anak Karyawan',
+    description: 'Isi manual Nominal Potongan Khusus (Rp) · tanpa potongan Rp 1 jt / promo %',
+  },
+];
+
+export const INTERNAL_DISCOUNT_SCHEME_LABELS: Record<
+  InternalDiscountScheme,
+  string
+> = {
+  none: 'Tanpa Potongan',
+  juara_kelas: 'Juara 1, 2, atau 3 di Kelas',
+  tasmi_7_juz: "Tasmi' 7 Juz Sekali Duduk",
+  anak_karyawan: 'Anak Karyawan',
+};
+
+export function normalizeInternalDiscountScheme(
+  value: unknown
+): InternalDiscountScheme {
+  if (
+    value === 'juara_kelas' ||
+    value === 'tasmi_7_juz' ||
+    value === 'anak_karyawan'
+  ) {
+    return value;
+  }
+  return 'none';
+}
+
+export const INITIAL_PAYMENT_STATUS_OPTIONS: PaymentStatus[] = [
+  'belum_bayar',
+  'lunas_pendaftaran',
+];
 
 export const PAYMENT_STATUS_OPTIONS: PaymentStatus[] = [
   'belum_bayar',
@@ -220,6 +296,224 @@ export function normalizeRegistrationFee(value: unknown): number {
     }
   }
   return DEFAULT_REGISTRATION_FEE;
+}
+
+export function normalizeAnnualFeeAmount(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.min(500000000, Math.max(0, Math.round(value)));
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed)) {
+      return Math.min(500000000, Math.max(0, Math.round(parsed)));
+    }
+  }
+  return 0;
+}
+
+export function normalizeAnnualFeePayments(
+  value: unknown
+): AnnualFeePaymentEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === 'object'
+    )
+    .slice(0, 50)
+    .map((item, idx) => ({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim().slice(0, 64)
+          : `pay_${idx + 1}`,
+      amount: normalizeAnnualFeeAmount(item.amount),
+      date:
+        typeof item.date === 'string' && item.date.trim()
+          ? item.date.trim().slice(0, 20)
+          : '',
+      note:
+        typeof item.note === 'string'
+          ? item.note.trim().slice(0, 200)
+          : '',
+      recordedBy:
+        typeof item.recordedBy === 'string'
+          ? item.recordedBy.trim().slice(0, 150)
+          : '',
+    }))
+    .filter((entry) => entry.amount > 0 || entry.note.length > 0);
+}
+
+export function extractPromoDiscountTag(promoBenefit: string): string {
+  const clean = (promoBenefit || '').trim();
+  if (!clean) return '0%';
+  const pctMatch = clean.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (pctMatch) {
+    return `${pctMatch[1]}%`;
+  }
+  if (/gratis/i.test(clean)) return 'Gratis / 100%';
+  if (/tanpa\s*potongan|reguler|standar/i.test(clean)) return '0%';
+  return clean;
+}
+
+export function parsePromoDiscountPercent(
+  promoBenefit: string,
+  promoName = ''
+): number {
+  const cleanBenefit = (promoBenefit || '').trim();
+  const pctMatch = cleanBenefit.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (pctMatch) {
+    const val = Number(pctMatch[1].replace(',', '.'));
+    if (Number.isFinite(val)) {
+      return Math.min(100, Math.max(0, val));
+    }
+  }
+  if (/\bgratis\b/i.test(cleanBenefit)) {
+    return 100;
+  }
+  if (/tanpa\s*potongan|tidak\s*ada\s*potongan/i.test(cleanBenefit)) {
+    return 0;
+  }
+  const cleanPromo = (promoName || '').trim();
+  const namePctMatch = cleanPromo.match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (namePctMatch) {
+    const val = Number(namePctMatch[1].replace(',', '.'));
+    if (Number.isFinite(val)) {
+      return Math.min(100, Math.max(0, val));
+    }
+  }
+  return 0;
+}
+
+export interface AnnualFeeSummary {
+  baseTariff: number;
+  uangBangunanBase: number;
+  isExternalTrack: boolean;
+  internalDiscountScheme: InternalDiscountScheme;
+  discountPct: number;
+  discountAmount: number;
+  netBill: number;
+  paidAmount: number;
+  remainingAmount: number;
+  progressPct: number;
+  recommendedStatus: PaymentStatus;
+  tariffConfigured: boolean;
+}
+
+export function computeAnnualFeeSummary(
+  applicant: Pick<
+    Applicant,
+    | 'promoBenefit'
+    | 'promoName'
+    | 'annualFeePaidAmount'
+    | 'annualFeePayments'
+    | 'internalDiscountScheme'
+    | 'internalCustomDiscountAmount'
+    | 'paymentStatus'
+    | 'track'
+    | 'registrationFeeAmount'
+  >,
+  baseTariffInput: number,
+  uangBangunanBaseInput = DEFAULT_UANG_BANGUNAN_BASE
+): AnnualFeeSummary {
+  const baseTariff = normalizeAnnualFeeAmount(baseTariffInput);
+  const uangBangunanBase = normalizeAnnualFeeAmount(uangBangunanBaseInput);
+  const isExternalTrack = applicant.track !== 'internal_sma';
+  const internalDiscountScheme = normalizeInternalDiscountScheme(
+    applicant.internalDiscountScheme
+  );
+
+  let discountPct = 0;
+  let discountAmount = 0;
+
+  if (isExternalTrack) {
+    // Eksternal: persentase promo memotong Uang Bangunan (Rp 6.000.000)
+    discountPct = parsePromoDiscountPercent(
+      applicant.promoBenefit,
+      applicant.promoName
+    );
+    const discountEligibleBase = Math.min(baseTariff, uangBangunanBase);
+    discountAmount = Math.round((discountEligibleBase * discountPct) / 100);
+  } else {
+    // Internal: hanya boleh memilih 1 skema potongan tunggal (anti double promo & tanpa diskon %)
+    let rawInternalDiscount = 0;
+    if (
+      internalDiscountScheme === 'juara_kelas' ||
+      internalDiscountScheme === 'tasmi_7_juz'
+    ) {
+      rawInternalDiscount = INTERNAL_FIXED_DISCOUNT_AMOUNT;
+    } else if (internalDiscountScheme === 'anak_karyawan') {
+      rawInternalDiscount = normalizeAnnualFeeAmount(
+        applicant.internalCustomDiscountAmount
+      );
+    }
+    discountAmount = baseTariff > 0 ? Math.min(baseTariff, rawInternalDiscount) : 0;
+  }
+
+  const netBill = Math.max(0, baseTariff - discountAmount);
+
+  const paymentsSum = Array.isArray(applicant.annualFeePayments)
+    ? applicant.annualFeePayments.reduce(
+        (sum, p) => sum + normalizeAnnualFeeAmount(p.amount),
+        0
+      )
+    : 0;
+  const rawPaid =
+    applicant.annualFeePaidAmount !== undefined
+      ? normalizeAnnualFeeAmount(applicant.annualFeePaidAmount)
+      : paymentsSum;
+  const paidAmount = Math.max(rawPaid, paymentsSum);
+
+  const remainingAmount = Math.max(0, netBill - paidAmount);
+
+  let progressPct = 0;
+  if (baseTariff > 0) {
+    if (netBill === 0) {
+      progressPct =
+        paidAmount > 0 || applicant.paymentStatus === 'lunas_daftar_ulang'
+          ? 100
+          : 0;
+    } else if (paidAmount >= netBill) {
+      progressPct = 100;
+    } else if (paidAmount > 0) {
+      progressPct = Math.min(99, Math.floor((paidAmount / netBill) * 100));
+    } else if (applicant.paymentStatus === 'lunas_daftar_ulang') {
+      progressPct = 100;
+    }
+  } else if (applicant.paymentStatus === 'lunas_daftar_ulang') {
+    progressPct = 100;
+  }
+
+  let recommendedStatus: PaymentStatus = applicant.paymentStatus;
+  if (baseTariff > 0) {
+    if (progressPct >= 100) {
+      recommendedStatus = 'lunas_daftar_ulang';
+    } else if (paidAmount > 0) {
+      recommendedStatus = 'cicilan_daftar_ulang';
+    } else if (
+      applicant.paymentStatus === 'cicilan_daftar_ulang' ||
+      applicant.paymentStatus === 'lunas_daftar_ulang'
+    ) {
+      recommendedStatus =
+        applicant.track === 'internal_sma' || applicant.registrationFeeAmount > 0
+          ? 'lunas_pendaftaran'
+          : 'belum_bayar';
+    }
+  }
+
+  return {
+    baseTariff,
+    uangBangunanBase,
+    isExternalTrack,
+    internalDiscountScheme,
+    discountPct,
+    discountAmount,
+    netBill,
+    paidAmount,
+    remainingAmount,
+    progressPct,
+    recommendedStatus,
+    tariffConfigured: baseTariff > 0,
+  };
 }
 
 export function formatRupiah(amount: number): string {

@@ -12,6 +12,7 @@ import {
   PhoneCall,
   School,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -118,6 +119,7 @@ export function Sidebar({
       count: psbCounts.leadsTotal,
       Icon: PhoneCall,
     },
+    { id: 'tu_finance', label: 'Keuangan Awal Tahun', Icon: Wallet },
     { id: 'analytics', label: 'Laporan & Analitik', Icon: BarChart3 },
   ];
 
