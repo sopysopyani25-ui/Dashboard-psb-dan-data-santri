@@ -58,6 +58,8 @@ interface MonthBucket {
   eksternalSma: number;
   total: number;
   diterima: number;
+  ragu: number;
+  proses: number;
   mengundurkanDiri: number;
   netActive: number;
 }
@@ -195,6 +197,8 @@ export function MonthlyRegistrationRecap({
       let eksternalSmp = 0;
       let eksternalSma = 0;
       let diterima = 0;
+      let ragu = 0;
+      let proses = 0;
       let mengundurkanDiri = 0;
       for (const a of items) {
         if (a.track === 'internal_sma') internalSma += 1;
@@ -202,7 +206,9 @@ export function MonthlyRegistrationRecap({
         else eksternalSma += 1;
 
         if (a.status === 'diterima') diterima += 1;
-        if (a.status === 'mengundurkan_diri') mengundurkanDiri += 1;
+        else if (a.status === 'ragu') ragu += 1;
+        else if (a.status === 'mengundurkan_diri') mengundurkanDiri += 1;
+        else proses += 1;
       }
       const total = items.length;
       return {
@@ -214,6 +220,8 @@ export function MonthlyRegistrationRecap({
         eksternalSma,
         total,
         diterima,
+        ragu,
+        proses,
         mengundurkanDiri,
         netActive: total - mengundurkanDiri,
       };
@@ -226,6 +234,8 @@ export function MonthlyRegistrationRecap({
     let eksSmp = 0;
     let eksSma = 0;
     let diterima = 0;
+    let ragu = 0;
+    let proses = 0;
     let mundur = 0;
     let activeMonths = 0;
     let peak: MonthBucket | null = null;
@@ -236,6 +246,8 @@ export function MonthlyRegistrationRecap({
       eksSmp += b.eksternalSmp;
       eksSma += b.eksternalSma;
       diterima += b.diterima;
+      ragu += b.ragu;
+      proses += b.proses;
       mundur += b.mengundurkanDiri;
       if (b.total > 0) activeMonths += 1;
       if (!peak || b.total > peak.total) {
@@ -249,6 +261,8 @@ export function MonthlyRegistrationRecap({
       eksSmp,
       eksSma,
       diterima,
+      ragu,
+      proses,
       mundur,
       netActive: total - mundur,
       avg,
@@ -298,8 +312,11 @@ export function MonthlyRegistrationRecap({
           <div className="text-xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
             {periodSummary.total}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            Netto aktif: {periodSummary.netActive}
+          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+            Aktif: {periodSummary.netActive}
+            {periodSummary.ragu > 0 ? ` · ${periodSummary.ragu} ragu` : ''}
+            {periodSummary.proses > 0 ? ` · ${periodSummary.proses} proses` : ''}
+            {periodSummary.mundur > 0 ? ` · ${periodSummary.mundur} mundur` : ''}
           </div>
         </div>
 
@@ -336,8 +353,10 @@ export function MonthlyRegistrationRecap({
           <div className="text-xl font-bold text-emerald-900 font-mono tabular-nums mt-0.5">
             {periodSummary.diterima}
           </div>
-          <div className="text-[11px] text-emerald-700 mt-0.5">
-            Siap masuk kelas 7 / 10
+          <div className="text-[11px] text-emerald-700 mt-0.5 tabular-nums">
+            {periodSummary.netActive === periodSummary.diterima
+              ? 'Semua pendaftar aktif sudah diterima'
+              : `Dari ${periodSummary.netActive} aktif (${periodSummary.ragu > 0 ? `${periodSummary.ragu} ragu` : ''}${periodSummary.ragu > 0 && periodSummary.proses > 0 ? ', ' : ''}${periodSummary.proses > 0 ? `${periodSummary.proses} proses` : ''})`}
           </div>
         </div>
       </div>

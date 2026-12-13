@@ -1924,21 +1924,9 @@ export function TuFinanceView({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <span className="text-xs font-bold font-mono tabular-nums text-sky-700 bg-sky-50 border border-sky-200 px-2 py-1 rounded-md">
-                            {summary.progressPct}%
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCicilanModalOpen(false);
-                              openPaymentModal(applicant);
-                            }}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer transition-colors"
-                          >
-                            Input
-                          </button>
-                        </div>
+                        <span className="text-xs font-bold font-mono tabular-nums text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-md shrink-0">
+                          {summary.progressPct}%
+                        </span>
                       </div>
                     )
                   )}

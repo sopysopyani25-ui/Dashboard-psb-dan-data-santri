@@ -81,6 +81,19 @@ function calcShortage(target: number, current: number): {
   };
 }
 
+const MASUK_BASIS_STORAGE_KEY = 'psb_masuk_basis_v1';
+type MasukBasis = 'all_active' | 'exclude_ragu' | 'diterima_only';
+
+function loadMasukBasis(): MasukBasis {
+  try {
+    const val = localStorage.getItem(MASUK_BASIS_STORAGE_KEY);
+    if (val === 'exclude_ragu' || val === 'diterima_only') return val;
+  } catch {
+    // ignore storage errors
+  }
+  return 'all_active';
+}
+
 export function OverviewView({
   applicants,
   leads,
@@ -96,6 +109,7 @@ export function OverviewView({
   const [targets, setTargets] = useState<PsbQuotaTargets>(() =>
     loadQuotaTargetsForYear(activeYear, availableYears)
   );
+  const [masukBasis, setMasukBasis] = useState<MasukBasis>(loadMasukBasis);
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [rekapShortcut, setRekapShortcut] = useState<{
     title: string;
@@ -103,6 +117,15 @@ export function OverviewView({
     navigateTo: 'internal' | 'external';
     items: Applicant[];
   } | null>(null);
+
+  const handleChangeMasukBasis = (next: MasukBasis) => {
+    setMasukBasis(next);
+    try {
+      localStorage.setItem(MASUK_BASIS_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     setTargets(loadQuotaTargetsForYear(activeYear, availableYears));
@@ -126,8 +149,30 @@ export function OverviewView({
   const externalSmpList = applicants.filter((a) => a.track === 'eksternal_smp');
   const externalSmaList = applicants.filter((a) => a.track === 'eksternal_sma');
 
-  // Active incoming count (exclude mengundurkan_diri so quota tracking reflects real seats filled)
-  const isActiveSeat = (a: Applicant) => a.status !== 'mengundurkan_diri';
+  // Active incoming count based on selected Masuk calculation mode
+  const isActiveSeat = (a: Applicant) => {
+    if (masukBasis === 'diterima_only') {
+      return a.status === 'diterima';
+    }
+    if (masukBasis === 'exclude_ragu') {
+      return a.status !== 'mengundurkan_diri' && a.status !== 'ragu';
+    }
+    return a.status !== 'mengundurkan_diri';
+  };
+
+  const countAllActive = applicants.filter(
+    (a) => a.status !== 'mengundurkan_diri'
+  ).length;
+  const countExcludeRagu = applicants.filter(
+    (a) => a.status !== 'mengundurkan_diri' && a.status !== 'ragu'
+  ).length;
+  const countDiterimaOnly = applicants.filter(
+    (a) => a.status === 'diterima'
+  ).length;
+  const countRaguOnly = applicants.filter((a) => a.status === 'ragu').length;
+  const countProsesOnly = applicants.filter(
+    (a) => a.status === 'mendaftar' || a.status === 'tes_seleksi'
+  ).length;
 
   const activeInternal = countByGender(internalList.filter(isActiveSeat));
   const activeEksSmp = countByGender(externalSmpList.filter(isActiveSeat));
@@ -317,6 +362,57 @@ export function OverviewView({
         </div>
       )}
 
+      {/* BASIS HITUNG MASUK TOGGLE (agar konsisten dengan angka Diterima / Ragu) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+        <div className="text-xs text-slate-600">
+          <span className="font-semibold text-slate-800">
+            Aturan Hitung Angka Masuk:
+          </span>{' '}
+          <span className="text-slate-500">
+            {masukBasis === 'all_active'
+              ? 'Semua pendaftar aktif (termasuk Ragu & Proses, kecuali Mundur)'
+              : masukBasis === 'exclude_ragu'
+                ? 'Hanya yang mantap / lanjut (tidak menghitung Ragu & Mundur)'
+                : 'Hanya santri berstatus Diterima (sama persis dengan kartu Berstatus Diterima)'}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <button
+            type="button"
+            onClick={() => handleChangeMasukBasis('all_active')}
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              masukBasis === 'all_active'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Semua Aktif ({countAllActive})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleChangeMasukBasis('exclude_ragu')}
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              masukBasis === 'exclude_ragu'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Kecuali Ragu ({countExcludeRagu})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleChangeMasukBasis('diterima_only')}
+            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              masukBasis === 'diterima_only'
+                ? 'bg-white text-teal-800 shadow-sm font-semibold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Hanya Diterima ({countDiterimaOnly})
+          </button>
+        </div>
+      </div>
+
       {/* COMPACT DISPLAY-ONLY TARGET SUMMARY STRIP */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {/* Card 1: Target & Masuk Seluruh (Distinct Dark Executive Summary) */}
@@ -370,6 +466,16 @@ export function OverviewView({
                 Pi: {activeAll.putri}/{targetAllPutri} ({allShortagePutri.label})
               </span>
             </div>
+            {masukBasis !== 'diterima_only' &&
+              activeAll.total !== countDiterimaOnly && (
+                <div className="text-[10.5px] text-slate-300 border-t border-slate-800 pt-1 tabular-nums">
+                  Rincian Masuk: <span className="text-emerald-300 font-semibold">{countDiterimaOnly} Diterima</span>
+                  {masukBasis === 'all_active' && countRaguOnly > 0
+                    ? ` · ${countRaguOnly} Ragu`
+                    : ''}
+                  {countProsesOnly > 0 ? ` · ${countProsesOnly} Proses` : ''}
+                </div>
+              )}
           </div>
         </div>
 
@@ -496,7 +602,12 @@ export function OverviewView({
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Rincian target per jenjang &amp; gender dikurangi pendaftar aktif masuk (tidak termasuk mengundurkan diri) · Baris Total SMA IT adalah subtotal dari 2 jalur SMA di atasnya
+              {masukBasis === 'diterima_only'
+                ? 'Rincian target per jenjang & gender dikurangi santri berstatus Diterima'
+                : masukBasis === 'exclude_ragu'
+                  ? 'Rincian target per jenjang & gender dikurangi pendaftar aktif (tidak termasuk Ragu & Mengundurkan Diri)'
+                  : 'Rincian target per jenjang & gender dikurangi pendaftar aktif masuk (termasuk Ragu & Proses, tidak termasuk Mengundurkan Diri)'}{' '}
+              · Baris Subtotal SMA IT adalah gabungan dari 2 jalur SMA di atasnya
             </p>
           </div>
           {activeYear !== 'ALL' && (
