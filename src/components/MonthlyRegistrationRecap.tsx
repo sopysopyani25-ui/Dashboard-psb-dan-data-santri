@@ -220,11 +220,6 @@ export function MonthlyRegistrationRecap({
     });
   }, [applicants, effectiveMode]);
 
-  const maxTotal = useMemo(
-    () => Math.max(1, ...buckets.map((b) => b.total)),
-    [buckets]
-  );
-
   const periodSummary = useMemo(() => {
     let total = 0;
     let internal = 0;
@@ -268,7 +263,7 @@ export function MonthlyRegistrationRecap({
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-teal-700" />
             <h2 className="text-sm font-bold tracking-wide text-slate-800 uppercase">
-              Rekap & Grafik Pendaftaran Per Bulan ·{' '}
+              Rekap Pendaftaran Per Bulan ·{' '}
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
           </div>
@@ -347,96 +342,13 @@ export function MonthlyRegistrationRecap({
         </div>
       </div>
 
-      {/* Bar Chart */}
+      {/* Monthly Table Breakdown */}
       {buckets.length === 0 ? (
         <div className="p-8 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs text-slate-500">
-          Belum ada data pendaftaran yang tercatat untuk ditampilkan pada grafik bulanan.
+          Belum ada data pendaftaran yang tercatat untuk ditampilkan pada rekap bulanan.
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="border border-slate-200 rounded-xl p-4 sm:p-5 bg-slate-50/50">
-            {/* Legend */}
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div className="text-xs font-bold text-slate-700">
-                Grafik Jumlah Pendaftar Per Bulan
-              </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block" />
-                  Internal IX → SMA
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-600 inline-block" />
-                  Eksternal SMP IT
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-teal-600 inline-block" />
-                  Eksternal SMA IT
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <div className="min-w-[480px] sm:min-w-0 h-48 flex items-end gap-1.5 sm:gap-2.5 pt-6 pb-1 px-1 border-b border-slate-200">
-                {buckets.map((b) => {
-                  const totalPct =
-                    b.total > 0 ? Math.max(8, Math.round((b.total / maxTotal) * 100)) : 0;
-                  const intPct =
-                    b.total > 0 ? (b.internalSma / b.total) * 100 : 0;
-                  const smpPct =
-                    b.total > 0 ? (b.eksternalSmp / b.total) * 100 : 0;
-                  const smaPct =
-                    b.total > 0 ? (b.eksternalSma / b.total) * 100 : 0;
-
-                  return (
-                    <div
-                      key={b.monthKey}
-                      className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group"
-                      title={`${b.longLabel}: ${b.total} pendaftar (Internal: ${b.internalSma}, Eks SMP: ${b.eksternalSmp}, Eks SMA: ${b.eksternalSma})`}
-                    >
-                      <div className="text-[11px] font-mono font-bold text-slate-800 tabular-nums">
-                        {b.total > 0 ? b.total : '0'}
-                      </div>
-                      <div className="w-full max-w-[38px] flex-1 flex items-end">
-                        {b.total > 0 ? (
-                          <div
-                            className="w-full rounded-t-md overflow-hidden flex flex-col-reverse shadow-xs transition-all group-hover:opacity-90"
-                            style={{ height: `${totalPct}%` }}
-                          >
-                            {b.internalSma > 0 && (
-                              <div
-                                className="w-full bg-emerald-600"
-                                style={{ height: `${intPct}%` }}
-                              />
-                            )}
-                            {b.eksternalSmp > 0 && (
-                              <div
-                                className="w-full bg-sky-600"
-                                style={{ height: `${smpPct}%` }}
-                              />
-                            )}
-                            {b.eksternalSma > 0 && (
-                              <div
-                                className="w-full bg-teal-600"
-                                style={{ height: `${smaPct}%` }}
-                              />
-                            )}
-                          </div>
-                        ) : (
-                          <div className="w-full h-1 bg-slate-200 rounded-t-sm" />
-                        )}
-                      </div>
-                      <div className="text-[11px] font-mono font-semibold text-slate-600 whitespace-nowrap pt-1">
-                        {b.shortLabel}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Monthly Table Breakdown */}
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
             <table className="w-full border-separate border-spacing-0 text-xs sm:text-sm">
               <thead>
