@@ -4,6 +4,7 @@ import {
   Plus,
   SlidersHorizontal,
   UserPlus,
+  X,
 } from 'lucide-react';
 import {
   loadQuotaTargetsForYear,
@@ -14,6 +15,7 @@ import {
   ActiveView,
   Applicant,
   DEFAULT_ACADEMIC_YEAR,
+  formatRupiah,
   LEAD_CATEGORY_LABELS,
   Lead,
   LeadCategory,
@@ -21,7 +23,7 @@ import {
 } from '../types/psb';
 import { MonthlyRegistrationRecap } from './MonthlyRegistrationRecap';
 import { QuotaTargetModal } from './QuotaTargetModal';
-import { StatusLabel } from './StatusLabel';
+import { PaymentStatusBadge, StatusLabel } from './StatusLabel';
 
 interface OverviewViewProps {
   applicants: Applicant[];
@@ -95,6 +97,12 @@ export function OverviewView({
     loadQuotaTargetsForYear(activeYear, availableYears)
   );
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
+  const [rekapShortcut, setRekapShortcut] = useState<{
+    title: string;
+    subtitle: string;
+    navigateTo: 'internal' | 'external';
+    items: Applicant[];
+  } | null>(null);
 
   useEffect(() => {
     setTargets(loadQuotaTargetsForYear(activeYear, availableYears));
@@ -311,50 +319,50 @@ export function OverviewView({
 
       {/* COMPACT DISPLAY-ONLY TARGET SUMMARY STRIP */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {/* Card 1: Target & Masuk Seluruh */}
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-3 py-1.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold tracking-wide text-teal-800 uppercase">
-              Target Seluruh PSB
+        {/* Card 1: Target & Masuk Seluruh (Distinct Dark Executive Summary) */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-hidden flex flex-col text-white shadow-sm">
+          <div className="px-3 py-1.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-wide text-teal-300 uppercase">
+              Target Seluruh PSB (Gabungan)
             </span>
-            <span className="text-[11px] font-mono tabular-nums font-bold text-teal-800">
+            <span className="text-[11px] font-mono tabular-nums font-bold text-emerald-300">
               {formatPercent(activeAll.total, targetAllTotal)}
             </span>
           </div>
           <div className="p-2.5 space-y-1.5">
-            <div className="grid grid-cols-3 border border-slate-200 rounded-md overflow-hidden text-center">
-              <div className="py-1 px-1.5 bg-slate-50 border-r border-slate-200">
-                <div className="text-[10px] font-semibold text-slate-500 uppercase">
+            <div className="grid grid-cols-3 border border-slate-700 rounded-md overflow-hidden text-center">
+              <div className="py-1 px-1.5 bg-slate-800/80 border-r border-slate-700">
+                <div className="text-[10px] font-semibold text-slate-300 uppercase">
                   Target
                 </div>
-                <div className="text-sm sm:text-base font-bold text-slate-900 font-mono tabular-nums leading-tight">
+                <div className="text-sm sm:text-base font-bold text-white font-mono tabular-nums leading-tight">
                   {targetAllTotal}
                 </div>
               </div>
-              <div className="py-1 px-1.5 bg-emerald-50/70 border-r border-slate-200">
-                <div className="text-[10px] font-semibold text-emerald-700 uppercase">
+              <div className="py-1 px-1.5 bg-emerald-950/60 border-r border-slate-700">
+                <div className="text-[10px] font-semibold text-emerald-300 uppercase">
                   Masuk
                 </div>
-                <div className="text-sm sm:text-base font-bold text-emerald-700 font-mono tabular-nums leading-tight">
+                <div className="text-sm sm:text-base font-bold text-emerald-300 font-mono tabular-nums leading-tight">
                   {activeAll.total}
                 </div>
               </div>
-              <div className="py-1 px-1.5 bg-amber-50/70">
-                <div className="text-[10px] font-semibold text-amber-800 uppercase">
+              <div className="py-1 px-1.5 bg-slate-800/60">
+                <div className="text-[10px] font-semibold text-amber-300 uppercase">
                   Kurang
                 </div>
                 <div
                   className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight ${
                     allShortageTotal.fulfilled
-                      ? 'text-emerald-700'
-                      : 'text-red-700'
+                      ? 'text-emerald-300'
+                      : 'text-rose-300'
                   }`}
                 >
                   {allShortageTotal.label}
                 </div>
               </div>
             </div>
-            <div className="text-[11px] text-slate-600 font-mono tabular-nums flex items-center justify-between">
+            <div className="text-[11px] text-slate-300 font-mono tabular-nums flex items-center justify-between">
               <span>
                 P: {activeAll.putra}/{targetAllPutra} ({allShortagePutra.label})
               </span>
@@ -846,8 +854,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('internal')}
-                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Internal IX SMP · ${row.internalLabel} (Ikhwan)`,
+                            subtitle: `${split.putra} santri putra kelas 9 berstatus ${row.internalLabel}`,
+                            navigateTo: 'internal',
+                            items: list.filter((a) => a.gender === 'Putra'),
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          split.putra > 0
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {split.putra}
                       </button>
@@ -855,8 +874,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('internal')}
-                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Internal IX SMP · ${row.internalLabel} (Akhwat)`,
+                            subtitle: `${split.putri} santri putri kelas 9 berstatus ${row.internalLabel}`,
+                            navigateTo: 'internal',
+                            items: list.filter((a) => a.gender === 'Putri'),
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          split.putri > 0
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {split.putri}
                       </button>
@@ -864,8 +894,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('internal')}
-                        className="font-mono tabular-nums font-bold text-teal-800 underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Internal IX SMP · ${row.internalLabel} (Semua Gender)`,
+                            subtitle: `${split.total} santri kelas 9 berstatus ${row.internalLabel}`,
+                            navigateTo: 'internal',
+                            items: list,
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          split.total > 0
+                            ? 'text-teal-800 hover:text-teal-950'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {split.total}
                       </button>
@@ -883,13 +924,52 @@ export function OverviewView({
                   Total Internal
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-4 text-center font-mono tabular-nums">
-                  {internalSummary.putra}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Internal IX SMP (Ikhwan)',
+                        subtitle: `${internalSummary.putra} santri putra jalur internal`,
+                        navigateTo: 'internal',
+                        items: internalList.filter((a) => a.gender === 'Putra'),
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {internalSummary.putra}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-4 text-center font-mono tabular-nums">
-                  {internalSummary.putri}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Internal IX SMP (Akhwat)',
+                        subtitle: `${internalSummary.putri} santri putri jalur internal`,
+                        navigateTo: 'internal',
+                        items: internalList.filter((a) => a.gender === 'Putri'),
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {internalSummary.putri}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-4 text-center font-mono tabular-nums text-teal-800">
-                  {internalSummary.total}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Seluruh Pendaftar Internal IX SMP',
+                        subtitle: `${internalSummary.total} santri jalur internal kelas 9`,
+                        navigateTo: 'internal',
+                        items: internalList,
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
+                  >
+                    {internalSummary.total}
+                  </button>
                 </td>
                 <td className="py-2.5 px-4 text-center font-mono tabular-nums">
                   {internalSummary.total > 0 ? '100.0%' : '0.0%'}
@@ -986,13 +1066,16 @@ export function OverviewView({
             </thead>
             <tbody>
               {rekapRows.map((row) => {
-                const smpSplit = countByGender(
-                  externalSmpList.filter((a) => a.status === row.status)
+                const smpByStatus = externalSmpList.filter(
+                  (a) => a.status === row.status
                 );
-                const smaSplit = countByGender(
-                  externalSmaList.filter((a) => a.status === row.status)
+                const smaByStatus = externalSmaList.filter(
+                  (a) => a.status === row.status
                 );
-                const rowTotal = smpSplit.total + smaSplit.total;
+                const smpSplit = countByGender(smpByStatus);
+                const smaSplit = countByGender(smaByStatus);
+                const rowAllItems = [...smpByStatus, ...smaByStatus];
+                const rowTotal = rowAllItems.length;
                 return (
                   <tr key={row.status} className="hover:bg-slate-50/60">
                     <td
@@ -1003,8 +1086,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal SMP IT · ${row.externalLabel} (Ikhwan)`,
+                            subtitle: `${smpSplit.putra} pendaftar putra SMP IT berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: smpByStatus.filter((a) => a.gender === 'Putra'),
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          smpSplit.putra > 0
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {smpSplit.putra}
                       </button>
@@ -1012,8 +1106,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal SMP IT · ${row.externalLabel} (Akhwat)`,
+                            subtitle: `${smpSplit.putri} pendaftar putri SMP IT berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: smpByStatus.filter((a) => a.gender === 'Putri'),
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          smpSplit.putri > 0
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {smpSplit.putri}
                       </button>
@@ -1021,8 +1126,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center bg-sky-50/40">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-sky-900 underline decoration-dotted underline-offset-4 hover:text-sky-950 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal SMP IT · ${row.externalLabel} (Jumlah SMP)`,
+                            subtitle: `${smpSplit.total} pendaftar SMP IT berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: smpByStatus,
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          smpSplit.total > 0
+                            ? 'text-sky-900 hover:text-sky-950'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {smpSplit.total}
                       </button>
@@ -1030,8 +1146,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal SMA IT · ${row.externalLabel} (Ikhwan)`,
+                            subtitle: `${smaSplit.putra} pendaftar putra SMA IT berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: smaByStatus.filter((a) => a.gender === 'Putra'),
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          smaSplit.putra > 0
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {smaSplit.putra}
                       </button>
@@ -1039,8 +1166,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-teal-700 underline decoration-dotted underline-offset-4 hover:text-teal-900 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal SMA IT · ${row.externalLabel} (Akhwat)`,
+                            subtitle: `${smaSplit.putri} pendaftar putri SMA IT berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: smaByStatus.filter((a) => a.gender === 'Putri'),
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          smaSplit.putri > 0
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {smaSplit.putri}
                       </button>
@@ -1048,8 +1186,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center bg-teal-50/40">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-teal-900 underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal SMA IT · ${row.externalLabel} (Jumlah SMA)`,
+                            subtitle: `${smaSplit.total} pendaftar SMA IT berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: smaByStatus,
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          smaSplit.total > 0
+                            ? 'text-teal-900 hover:text-teal-950'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {smaSplit.total}
                       </button>
@@ -1057,8 +1206,19 @@ export function OverviewView({
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
                         type="button"
-                        onClick={() => onNavigate('external')}
-                        className="font-mono tabular-nums font-bold text-slate-900 underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                        onClick={() =>
+                          setRekapShortcut({
+                            title: `Eksternal · ${row.externalLabel} (Semua Jenjang)`,
+                            subtitle: `${rowTotal} pendaftar eksternal berstatus ${row.externalLabel}`,
+                            navigateTo: 'external',
+                            items: rowAllItems,
+                          })
+                        }
+                        className={`font-mono tabular-nums font-bold underline decoration-dotted underline-offset-4 cursor-pointer ${
+                          rowTotal > 0
+                            ? 'text-slate-900 hover:text-teal-800'
+                            : 'text-slate-400 hover:text-slate-600'
+                        }`}
                       >
                         {rowTotal}
                       </button>
@@ -1076,25 +1236,116 @@ export function OverviewView({
                   Total Eksternal
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  {externalSmpSummary.putra}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Eksternal SMP IT (Ikhwan)',
+                        subtitle: `${externalSmpSummary.putra} pendaftar putra SMP IT`,
+                        navigateTo: 'external',
+                        items: externalSmpList.filter((a) => a.gender === 'Putra'),
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {externalSmpSummary.putra}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  {externalSmpSummary.putri}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Eksternal SMP IT (Akhwat)',
+                        subtitle: `${externalSmpSummary.putri} pendaftar putri SMP IT`,
+                        navigateTo: 'external',
+                        items: externalSmpList.filter((a) => a.gender === 'Putri'),
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {externalSmpSummary.putri}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums bg-sky-50/70 text-sky-900">
-                  {externalSmpSummary.total}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Eksternal SMP IT (Semua Gender)',
+                        subtitle: `${externalSmpSummary.total} pendaftar SMP IT`,
+                        navigateTo: 'external',
+                        items: externalSmpList,
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-sky-950 cursor-pointer"
+                  >
+                    {externalSmpSummary.total}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  {externalSmaSummary.putra}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Eksternal SMA IT (Ikhwan)',
+                        subtitle: `${externalSmaSummary.putra} pendaftar putra SMA IT`,
+                        navigateTo: 'external',
+                        items: externalSmaList.filter((a) => a.gender === 'Putra'),
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {externalSmaSummary.putra}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums">
-                  {externalSmaSummary.putri}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Eksternal SMA IT (Akhwat)',
+                        subtitle: `${externalSmaSummary.putri} pendaftar putri SMA IT`,
+                        navigateTo: 'external',
+                        items: externalSmaList.filter((a) => a.gender === 'Putri'),
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {externalSmaSummary.putri}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums bg-teal-50/70 text-teal-900">
-                  {externalSmaSummary.total}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Eksternal SMA IT (Semua Gender)',
+                        subtitle: `${externalSmaSummary.total} pendaftar SMA IT`,
+                        navigateTo: 'external',
+                        items: externalSmaList,
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-950 cursor-pointer"
+                  >
+                    {externalSmaSummary.total}
+                  </button>
                 </td>
                 <td className="border-r border-slate-200 py-2.5 px-3 text-center font-mono tabular-nums text-slate-900">
-                  {externalSummary.total}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRekapShortcut({
+                        title: 'Total Seluruh Pendaftar Eksternal',
+                        subtitle: `${externalSummary.total} pendaftar eksternal SMP & SMA`,
+                        navigateTo: 'external',
+                        items: externalList,
+                      })
+                    }
+                    className="underline decoration-dotted underline-offset-4 hover:text-teal-800 cursor-pointer"
+                  >
+                    {externalSummary.total}
+                  </button>
                 </td>
                 <td className="py-2.5 px-3 text-center font-mono tabular-nums">
                   {externalSummary.total > 0 ? '100.0%' : '0.0%'}
@@ -1290,6 +1541,121 @@ export function OverviewView({
         onClose={() => setQuotaModalOpen(false)}
         onSave={handleSaveTargets}
       />
+
+      {rekapShortcut && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50"
+          onClick={() => setRekapShortcut(null)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                  {rekapShortcut.title}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  {rekapShortcut.subtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRekapShortcut(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                aria-label="Tutup daftar singkat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 divide-y divide-slate-100">
+              {rekapShortcut.items.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  Belum ada nama pendaftar pada kelompok status dan gender ini.
+                </div>
+              ) : (
+                rekapShortcut.items.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-slate-50/70"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-mono tabular-nums text-slate-400">
+                          {idx + 1}.
+                        </span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {item.fullName}
+                        </span>
+                        <span className="text-xs font-mono tabular-nums text-slate-500">
+                          {item.registrationCode} · {item.gender}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-600 pl-5">
+                        {item.targetLevel}
+                        {item.track === 'internal_sma' && item.originClass !== '-'
+                          ? ` (${item.originClass})`
+                          : ` · ${item.originSchoolName}`}
+                        {' · '}
+                        Wali: {item.parentName} ({item.parentPhone})
+                      </div>
+                      {(item.status === 'ragu' ||
+                        item.status === 'mengundurkan_diri') &&
+                        item.statusReason && (
+                          <div className="text-[11px] text-slate-500 pl-5">
+                            Alasan:{' '}
+                            {item.statusCategoryReason
+                              ? `${item.statusCategoryReason} — `
+                              : ''}
+                            {item.statusReason}
+                          </div>
+                        )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pl-5 sm:pl-0 shrink-0">
+                      <StatusLabel status={item.status} />
+                      <PaymentStatusBadge status={item.paymentStatus} />
+                      <span className="text-[11px] font-mono tabular-nums text-slate-600">
+                        {item.track === 'internal_sma'
+                          ? 'Rp 0'
+                          : formatRupiah(item.registrationFeeAmount)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setRekapShortcut(null)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rekapShortcut.navigateTo;
+                  setRekapShortcut(null);
+                  onNavigate(target);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 cursor-pointer"
+              >
+                <span>
+                  Buka Daftar{' '}
+                  {rekapShortcut.navigateTo === 'internal'
+                    ? 'Internal'
+                    : 'Eksternal'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

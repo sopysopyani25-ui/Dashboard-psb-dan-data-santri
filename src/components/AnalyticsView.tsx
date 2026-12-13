@@ -1,4 +1,5 @@
-import { Download } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Download } from 'lucide-react';
 import {
   Applicant,
   formatRupiah,
@@ -16,6 +17,18 @@ interface AnalyticsViewProps {
   activeYear?: string;
 }
 
+interface InfoSourceDetailItem {
+  label: string;
+  count: number;
+}
+
+interface InfoSourceGroup {
+  label: string;
+  count: number;
+  details: InfoSourceDetailItem[];
+  unspecifiedCount: number;
+}
+
 function groupAndCount(items: string[]): Array<{ label: string; count: number }> {
   const map = new Map<string, number>();
   items.forEach((raw) => {
@@ -24,6 +37,53 @@ function groupAndCount(items: string[]): Array<{ label: string; count: number }>
   });
   return Array.from(map.entries())
     .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+function buildInfoSourceBreakdown(applicants: Applicant[]): InfoSourceGroup[] {
+  const sourceMap = new Map<
+    string,
+    {
+      count: number;
+      detailMap: Map<string, { label: string; count: number }>;
+      unspecifiedCount: number;
+    }
+  >();
+
+  applicants.forEach((a) => {
+    const source = (a.infoSource || '').trim() || 'Tidak Diisi';
+    const rawDetail = (a.infoSourceDetail || '').trim();
+    const entry = sourceMap.get(source) || {
+      count: 0,
+      detailMap: new Map<string, { label: string; count: number }>(),
+      unspecifiedCount: 0,
+    };
+
+    entry.count += 1;
+    if (rawDetail) {
+      const normalizedKey = rawDetail.toLowerCase();
+      const existingDetail = entry.detailMap.get(normalizedKey);
+      if (existingDetail) {
+        existingDetail.count += 1;
+      } else {
+        entry.detailMap.set(normalizedKey, { label: rawDetail, count: 1 });
+      }
+    } else {
+      entry.unspecifiedCount += 1;
+    }
+
+    sourceMap.set(source, entry);
+  });
+
+  return Array.from(sourceMap.entries())
+    .map(([label, entry]) => ({
+      label,
+      count: entry.count,
+      unspecifiedCount: entry.unspecifiedCount,
+      details: Array.from(entry.detailMap.values()).sort(
+        (a, b) => b.count - a.count || a.label.localeCompare(b.label)
+      ),
+    }))
     .sort((a, b) => b.count - a.count);
 }
 
@@ -77,13 +137,25 @@ export function AnalyticsView({
   leads,
   activeYear,
 }: AnalyticsViewProps) {
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({
+    'Jenjang & Asal Sekolah': true,
+    'Sumber Informasi Pesantren': true,
+  });
+
+  const toggleCardExpanded = (key: string) => {
+    setExpandedCards((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
   const domicileBreakdown = groupAndCount(
     applicants.map((a) => `${a.domicileCity}, ${a.domicileProvince}`)
   );
   const schoolBreakdown = groupAndCount(
     applicants.map((a) => `${a.originSchoolLevel} — ${a.originSchoolName}`)
   );
-  const infoSourceBreakdown = groupAndCount(applicants.map((a) => a.infoSource));
+  const infoSourceGroups = buildInfoSourceBreakdown(applicants);
   const reasonBreakdown = groupAndCount(
     applicants
       .filter((a) => a.status === 'ragu' || a.status === 'mengundurkan_diri')
@@ -93,7 +165,7 @@ export function AnalyticsView({
       )
   );
 
-  // Kartu 1: Corong Konversi Pendaftaran
+  // Kartu 1: Rekap Tahapan PSB
   const funnelRows = [
     { label: 'Kontak Leads', count: leads.length },
     { label: 'Mengisi Formulir', count: applicants.length },
@@ -284,15 +356,50 @@ export function AnalyticsView({
     subtitle: string,
     rows: Array<{ label: string; count: number }>,
     total: number,
-    options?: { limit?: number; barColorClass?: string }
+    options?: {
+      limit?: number;
+      barColorClass?: string;
+      collapsible?: boolean;
+      countUnit?: string;
+    }
   ) => {
+    const defaultLimit = options?.limit ?? 8;
+    const isCollapsible = options?.collapsible !== false && rows.length > defaultLimit;
+    const isExpanded = Boolean(expandedCards[title]);
     const visibleRows =
-      options?.limit === undefined ? rows.slice(0, 8) : rows.slice(0, options.limit);
+      isCollapsible && isExpanded ? rows : rows.slice(0, defaultLimit);
+
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-          <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {subtitle}
+              {rows.length > 0 && options?.countUnit
+                ? ` · ${rows.length} ${options.countUnit}`
+                : ''}
+            </p>
+          </div>
+          {isCollapsible && (
+            <button
+              type="button"
+              onClick={() => toggleCardExpanded(title)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {isExpanded ? (
+                <>
+                  <span>Ringkas ({defaultLimit})</span>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  <span>Lihat Semua ({rows.length})</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          )}
         </div>
         {visibleRows.length === 0 ? (
           <p className="text-xs text-slate-500 py-4">Belum ada data tersedia.</p>
@@ -306,6 +413,13 @@ export function AnalyticsView({
       </div>
     );
   };
+
+  const infoSourceCardTitle = 'Sumber Informasi Pesantren';
+  const isInfoSourceExpanded = Boolean(expandedCards[infoSourceCardTitle]);
+  const visibleInfoSources =
+    infoSourceGroups.length > 8 && !isInfoSourceExpanded
+      ? infoSourceGroups.slice(0, 8)
+      : infoSourceGroups;
 
   return (
     <div className="space-y-6">
@@ -332,24 +446,124 @@ export function AnalyticsView({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {renderRankingCard(
           'Sebaran Domisili Pendaftar',
           'Kota / Kabupaten dan Provinsi asal calon santri',
           domicileBreakdown,
-          applicants.length
+          applicants.length,
+          { countUnit: 'wilayah tercatat' }
         )}
-        {renderRankingCard(
-          'Sumber Informasi Pesantren',
-          'Kanal informasi yang membawa calon wali santri mendaftar',
-          infoSourceBreakdown,
-          applicants.length
-        )}
+
+        {/* Kartu Sumber Informasi Pesantren + Rincian Detail per Sumber */}
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {infoSourceCardTitle}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Kanal informasi beserta rincian detail per sumber yang diisi pendaftar
+                {infoSourceGroups.length > 0
+                  ? ` · ${infoSourceGroups.length} sumber`
+                  : ''}
+              </p>
+            </div>
+            {infoSourceGroups.length > 8 && (
+              <button
+                type="button"
+                onClick={() => toggleCardExpanded(infoSourceCardTitle)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {isInfoSourceExpanded ? (
+                  <>
+                    <span>Ringkas (8)</span>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>Lihat Semua ({infoSourceGroups.length})</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          {visibleInfoSources.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4">Belum ada data tersedia.</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {visibleInfoSources.map((group) => {
+                const pct =
+                  applicants.length > 0
+                    ? Math.min(
+                        100,
+                        Math.round((group.count / applicants.length) * 100)
+                      )
+                    : 0;
+                return (
+                  <div
+                    key={group.label}
+                    className="py-3 first:pt-0 last:pb-0 space-y-2"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="text-slate-900 font-semibold truncate">
+                          {group.label}
+                        </span>
+                        <span className="font-mono tabular-nums text-slate-700 font-semibold shrink-0">
+                          {group.count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-teal-600 rounded-full"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {group.details.length > 0 ? (
+                      <div className="pl-3 space-y-1">
+                        {group.details.map((d) => (
+                          <div
+                            key={`${group.label}-${d.label}`}
+                            className="flex items-baseline justify-between gap-3 text-[11px] text-slate-600"
+                          >
+                            <span className="truncate">· {d.label}</span>
+                            <span className="font-mono tabular-nums text-slate-500 shrink-0">
+                              {d.count} pendaftar
+                            </span>
+                          </div>
+                        ))}
+                        {group.unspecifiedCount > 0 && (
+                          <div className="flex items-baseline justify-between gap-3 text-[11px] text-slate-400">
+                            <span>· Tanpa rincian detail</span>
+                            <span className="font-mono tabular-nums shrink-0">
+                              {group.unspecifiedCount} pendaftar
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="pl-3 text-[11px] text-slate-400">
+                        Belum ada rincian detail sumber diisi ({group.count} pendaftar)
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         {renderRankingCard(
           'Jenjang & Asal Sekolah',
-          'Asal sekolah pendaftar internal maupun eksternal',
+          'Menampilkan seluruh asal sekolah pendaftar internal maupun eksternal',
           schoolBreakdown,
-          applicants.length
+          applicants.length,
+          { countUnit: 'asal sekolah tercatat' }
         )}
         {renderRankingCard(
           'Rekap Kategori Alasan Ragu & Mengundurkan Diri',
@@ -361,14 +575,18 @@ export function AnalyticsView({
         )}
       </div>
 
-      {/* 3 Kartu Analitik Baru */}
+      {/* Rekap Tahapan & Komposisi Jenjang */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {renderRankingCard(
           'Rekap Tahapan PSB',
           'Tahapan mulai dari kontak leads hingga resmi daftar ulang',
           funnelRows,
           funnelTotal,
-          { limit: funnelRows.length, barColorClass: 'bg-emerald-600' }
+          {
+            limit: funnelRows.length,
+            barColorClass: 'bg-emerald-600',
+            collapsible: false,
+          }
         )}
 
         {renderRankingCard(
@@ -376,11 +594,15 @@ export function AnalyticsView({
           'Sebaran pendaftar berdasarkan jenjang tujuan dan jenis kelamin',
           levelGenderRows,
           applicants.length,
-          { limit: levelGenderRows.length, barColorClass: 'bg-emerald-600' }
+          {
+            limit: levelGenderRows.length,
+            barColorClass: 'bg-emerald-600',
+            collapsible: false,
+          }
         )}
       </div>
 
-      {/* Kartu 3: Status Pembayaran & Distribusi Promo */}
+      {/* Kartu Status Pembayaran & Distribusi Promo */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
         <div>
           <h3 className="text-sm font-bold text-slate-900">
