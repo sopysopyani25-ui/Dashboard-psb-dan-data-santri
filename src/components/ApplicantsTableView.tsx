@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Edit3,
   Plus,
   RefreshCw,
@@ -50,6 +52,11 @@ export function ApplicantsTableView({
   const [statusFilter, setStatusFilter] = useState<'ALL' | RegistrationStatus>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
   const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null);
+  const [tableScrollWidth, setTableScrollWidth] = useState(0);
+  const topScrollRef = useRef<HTMLDivElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const tableElementRef = useRef<HTMLTableElement>(null);
+  const syncingScrollRef = useRef<'top' | 'table' | null>(null);
 
   const scopedApplicants = useMemo(() => {
     return applicants.filter((item) => {
@@ -102,6 +109,48 @@ export function ApplicantsTableView({
   const putriCount = baseList.filter((a) => a.gender === 'Putri').length;
   const smpCount = baseList.filter((a) => a.targetLevel === 'SMP IT').length;
   const smaCount = baseList.filter((a) => a.targetLevel === 'SMA IT').length;
+
+  useEffect(() => {
+    const el = tableElementRef.current;
+    if (!el) return;
+    const syncWidth = () => {
+      setTableScrollWidth(el.scrollWidth);
+    };
+    syncWidth();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncWidth);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, [scopedApplicants.length, mode]);
+
+  const handleTopScroll = () => {
+    if (syncingScrollRef.current === 'table') {
+      syncingScrollRef.current = null;
+      return;
+    }
+    if (topScrollRef.current && tableScrollRef.current) {
+      syncingScrollRef.current = 'top';
+      tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+    }
+  };
+
+  const handleTableScroll = () => {
+    if (syncingScrollRef.current === 'top') {
+      syncingScrollRef.current = null;
+      return;
+    }
+    if (topScrollRef.current && tableScrollRef.current) {
+      syncingScrollRef.current = 'table';
+      topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    }
+  };
+
+  const nudgeHorizontalScroll = (delta: number) => {
+    if (!tableScrollRef.current) return;
+    tableScrollRef.current.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   return (
     <div className="space-y-5">
@@ -276,26 +325,70 @@ export function ApplicantsTableView({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4">Santri & Kode</th>
-                  <th className="py-3 px-4">
-                    {mode === 'internal' ? 'Asal Kelas 9 & Tujuan' : 'Jenjang & Asal Sekolah'}
-                  </th>
-                  <th className="py-3 px-4">Domisili</th>
-                  <th className="py-3 px-4">Promo & Info Pesantren</th>
-                  <th className="py-3 px-4">Wali Santri</th>
-                  <th className="py-3 px-4">Pembayaran Biaya Awal Tahun</th>
-                  <th className="py-3 px-4">Status & Alasan</th>
-                  <th className="py-3 px-4 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+          <div>
+            {/* Top Table Scroll Bar & Quick Navigation */}
+            <div className="px-4 py-2 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-600 tabular-nums">
+                Menampilkan {scopedApplicants.length} dari {baseList.length} pendaftar · Geser samping langsung dari sini
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => nudgeHorizontalScroll(-280)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Geser Kiri</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => nudgeHorizontalScroll(280)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Geser Kanan</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={topScrollRef}
+              onScroll={handleTopScroll}
+              className="overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-slate-50/50"
+              aria-label="Penggeser samping tabel pendaftar"
+            >
+              <div
+                style={{ width: Math.max(tableScrollWidth, 960), height: 1 }}
+              />
+            </div>
+
+            <div
+              ref={tableScrollRef}
+              onScroll={handleTableScroll}
+              className="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <table ref={tableElementRef} className="w-full text-left border-separate border-spacing-0">
+                <thead className="bg-slate-50">
+                  <tr className="text-xs font-semibold text-slate-600">
+                    <th className="sticky left-0 z-20 bg-slate-50 py-3 px-4 whitespace-nowrap min-w-[190px] max-w-[220px] border-b border-slate-200 border-r border-r-slate-200">
+                      Santri &amp; Kode
+                    </th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">
+                      {mode === 'internal' ? 'Asal Kelas 9 & Tujuan' : 'Jenjang & Asal Sekolah'}
+                    </th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">Domisili</th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">Promo &amp; Info Pesantren</th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">Wali Santri</th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">Biaya Pendaftaran</th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">Pembayaran Biaya Awal Tahun</th>
+                    <th className="py-3 px-4 whitespace-nowrap border-b border-slate-200 bg-slate-50">Status &amp; Alasan</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap border-b border-slate-200 bg-slate-50">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="text-sm [&_td]:border-b [&_td]:border-slate-100">
                 {scopedApplicants.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-4 align-top">
+                  <tr key={item.id} className="group hover:bg-slate-50">
+                    <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 py-3.5 px-4 align-top min-w-[190px] max-w-[220px] border-r border-r-slate-200">
                       <div className="font-semibold text-slate-900">
                         {item.fullName}
                       </div>
@@ -366,9 +459,24 @@ export function ApplicantsTableView({
                     </td>
 
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                      <div className="text-xs font-semibold text-slate-900 font-mono tabular-nums">
+                        {item.track === 'internal_sma'
+                          ? 'Rp 0'
+                          : formatRupiah(item.registrationFeeAmount)}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {item.track === 'internal_sma'
+                          ? 'Gratis Internal'
+                          : item.registrationFeeAmount === 0
+                            ? 'Gratis · Lunas'
+                            : 'Lunas Pendaftaran'}
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 align-top whitespace-nowrap">
                       {onChangePaymentStatus ? (
                         <select
-                          aria-label={`Status pembayaran ${item.fullName}`}
+                          aria-label={`Status pembayaran biaya awal tahun ${item.fullName}`}
                           value={item.paymentStatus}
                           disabled={updatingPaymentId === item.id}
                           onChange={async (e) => {
@@ -396,11 +504,6 @@ export function ApplicantsTableView({
                       ) : (
                         <PaymentStatusBadge status={item.paymentStatus} />
                       )}
-                      <div className="text-[11px] text-slate-600 font-mono tabular-nums mt-1">
-                        {item.track === 'internal_sma'
-                          ? 'Rp 0 (Gratis Internal)'
-                          : `${formatRupiah(item.registrationFeeAmount)}${item.registrationFeeAmount === 0 ? ' (Gratis)' : ''}`}
-                      </div>
                     </td>
 
                     <td className="py-3.5 px-4 align-top max-w-[230px]">
@@ -451,7 +554,8 @@ export function ApplicantsTableView({
                   </tr>
                 ))}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
         )}
       </div>

@@ -1065,45 +1065,23 @@ export function ApplicantFormModal({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Status Pembayaran Biaya Awal Tahun *
-                </label>
-                <select
-                  value={form.paymentStatus}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      paymentStatus: e.target.value as PaymentStatus,
-                    })
-                  }
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-                >
-                  {PAYMENT_STATUS_OPTIONS.map((pst) => (
-                    <option key={pst} value={pst}>
-                      {PAYMENT_STATUS_LABELS[pst]}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                  {form.track === 'internal_sma'
-                    ? 'Untuk status pembayaran biaya awal tahun (bukan pilihan status biaya pendaftaran).'
-                    : 'Untuk status pembayaran biaya awal tahun (bukan hanya biaya pendaftaran): Belum Bayar → Lunas Pendaftaran → Cicilan → Lunas Daftar Ulang.'}
-                </p>
-              </div>
-
-              <div>
-                <label
-                  className={`block text-xs font-medium mb-1 ${
-                    form.track === 'internal_sma'
-                      ? 'text-slate-400'
-                      : 'text-slate-700'
-                  }`}
-                >
-                  Nominal Biaya Pendaftaran (Rp){' '}
-                  {form.track === 'internal_sma' ? '(Tidak Berbayar)' : '*'}
-                </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    className={`block text-xs font-semibold ${
+                      form.track === 'internal_sma'
+                        ? 'text-slate-500'
+                        : 'text-slate-800'
+                    }`}
+                  >
+                    Nominal Biaya Pendaftaran (Rp){' '}
+                    {form.track === 'internal_sma' ? '(Tidak Berbayar)' : '*'}
+                  </label>
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    {form.track === 'internal_sma' ? 'Gratis Internal' : 'Lunas Daftar'}
+                  </span>
+                </div>
                 <input
                   type="number"
                   min={0}
@@ -1131,16 +1109,41 @@ export function ApplicantFormModal({
                   className={`w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none ${
                     form.track === 'internal_sma'
                       ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                      : 'border-slate-200 focus:border-teal-700'
+                      : 'bg-white border-slate-200 focus:border-teal-700'
                   }`}
                   required={form.track !== 'internal_sma'}
                 />
-                <p className="text-[11px] text-slate-500 mt-1 leading-tight tabular-nums">
+                <p className="text-[11px] text-slate-500 mt-1.5 leading-tight tabular-nums">
                   {form.track === 'internal_sma'
                     ? 'Nonaktif — seluruh pendaftar internal tidak berbayar (Rp 0).'
                     : feeInput.trim() === ''
                       ? 'Isi 0 jika gratis biaya pendaftaran'
-                      : `Terbaca: ${formatRupiah(form.registrationFeeAmount)}${form.registrationFeeAmount === 0 ? ' (Gratis)' : ''} · Default Rp 300.000`}
+                      : `Terbaca: ${formatRupiah(form.registrationFeeAmount)}${form.registrationFeeAmount === 0 ? ' (Gratis)' : ''} · Standar Rp 300.000 (ubah jika promo)`}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
+                <label className="block text-xs font-semibold text-slate-800 mb-1.5">
+                  Status Pembayaran Biaya Awal Tahun *
+                </label>
+                <select
+                  value={form.paymentStatus}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      paymentStatus: e.target.value as PaymentStatus,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                >
+                  {PAYMENT_STATUS_OPTIONS.map((pst) => (
+                    <option key={pst} value={pst}>
+                      {PAYMENT_STATUS_LABELS[pst]}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
+                  Terpisah dari biaya pendaftaran — catat status pembayaran biaya awal tahun (Belum Bayar, Lunas Pendaftaran, Cicilan, atau Lunas Daftar Ulang).
                 </p>
               </div>
             </div>

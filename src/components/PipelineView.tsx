@@ -177,10 +177,16 @@ export function PipelineView({
                   </span>
                   <span className="text-xs text-slate-400">·</span>
                   <StatusLabel status={item.status} />
-                  <PaymentStatusBadge status={item.paymentStatus} />
-                  <span className="text-[11px] text-slate-500 font-mono tabular-nums">
-                    {formatRupiah(item.registrationFeeAmount)}
+                  <span className="text-xs text-slate-400">·</span>
+                  <span className="text-[11px] text-slate-600 font-mono tabular-nums">
+                    Biaya Daftar:{' '}
+                    {item.track === 'internal_sma'
+                      ? 'Rp 0 (Gratis Internal)'
+                      : formatRupiah(item.registrationFeeAmount)}
                   </span>
+                  <span className="text-xs text-slate-400">·</span>
+                  <span className="text-[11px] text-slate-500">Biaya Awal Tahun:</span>
+                  <PaymentStatusBadge status={item.paymentStatus} />
                 </div>
 
                 <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">

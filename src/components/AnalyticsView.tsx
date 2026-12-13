@@ -364,8 +364,8 @@ export function AnalyticsView({
       {/* 3 Kartu Analitik Baru */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {renderRankingCard(
-          'Corong Konversi Pendaftaran',
-          'Tahapan konversi mulai dari kontak leads hingga resmi daftar ulang',
+          'Rekap Tahapan PSB',
+          'Tahapan mulai dari kontak leads hingga resmi daftar ulang',
           funnelRows,
           funnelTotal,
           { limit: funnelRows.length, barColorClass: 'bg-emerald-600' }
