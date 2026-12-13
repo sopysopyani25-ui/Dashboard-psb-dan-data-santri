@@ -377,13 +377,25 @@ export function TuFinanceView({
     tableScrollRef.current.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
+  const isTuPriority = (
+    applicant: Applicant,
+    paidAmount: number
+  ): boolean =>
+    applicant.status === 'diterima' ||
+    applicant.paymentStatus === 'lunas_pendaftaran' ||
+    applicant.paymentStatus === 'cicilan_daftar_ulang' ||
+    applicant.paymentStatus === 'lunas_daftar_ulang' ||
+    paidAmount > 0;
+
+  const isTuLunas = (applicant: Applicant, progressPct: number): boolean =>
+    applicant.paymentStatus === 'lunas_daftar_ulang' || progressPct >= 100;
+
   const cicilanEntries = useMemo(() => {
     return enrichedApplicants
       .filter(
         ({ applicant, summary }) =>
-          (applicant.paymentStatus === 'cicilan_daftar_ulang' ||
-            (summary.paidAmount > 0 && summary.progressPct < 100)) &&
-          applicant.paymentStatus !== 'lunas_daftar_ulang'
+          isTuPriority(applicant, summary.paidAmount) &&
+          !isTuLunas(applicant, summary.progressPct)
       )
       .sort(
         (a, b) =>
@@ -395,8 +407,8 @@ export function TuFinanceView({
   const kpiStats = useMemo(() => {
     const lunasCount = enrichedApplicants.filter(
       ({ applicant, summary }) =>
-        applicant.paymentStatus === 'lunas_daftar_ulang' ||
-        summary.progressPct >= 100
+        isTuPriority(applicant, summary.paidAmount) &&
+        isTuLunas(applicant, summary.progressPct)
     ).length;
     const totalCollected = enrichedApplicants.reduce(
       (sum, { summary }) => sum + summary.paidAmount,
@@ -1157,7 +1169,7 @@ export function TuFinanceView({
             <span>{kpiStats.cicilanCount}</span>
           </button>
           <div className="text-[11px] text-slate-500 mt-0.5">
-            Pembayaran bertahap (&lt;100%) · klik angka untuk lihat nama
+            Belum lunas daftar ulang (&lt;100%) · klik angka untuk lihat nama
           </div>
         </div>
 
@@ -1865,7 +1877,7 @@ export function TuFinanceView({
                   Daftar Santri Sedang Proses Cicilan
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                  {cicilanEntries.length} santri dengan pembayaran bertahap
+                  {cicilanEntries.length} santri belum lunas daftar ulang
                   (&lt;100%)
                 </p>
               </div>
@@ -1882,7 +1894,7 @@ export function TuFinanceView({
             <div className="p-5 overflow-y-auto flex-1">
               {cicilanEntries.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">
-                  Belum ada santri yang sedang dalam proses cicilan (&lt;100%).
+                  Semua santri siap tagihan sudah lunas daftar ulang (100%).
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
