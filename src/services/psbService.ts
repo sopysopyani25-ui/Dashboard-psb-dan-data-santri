@@ -25,6 +25,7 @@ import {
   isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
+  normalizeInfoSourceOption,
   RegistrationStatus,
   shouldMigrateApplicantInfoSourceToSibling,
   shouldMigrateLeadInfoSourceToSibling,
@@ -77,6 +78,7 @@ export function subscribeApplicants(
           promoBenefit: isLegacyPromoBenefit(rawPromo)
             ? DEFAULT_PROMO_BENEFIT
             : rawPromo,
+          infoSource: normalizeInfoSourceOption(data.infoSource),
           infoSourceDetail: data.infoSourceDetail || '',
           registrationDate: data.registrationDate || fallbackDate,
         };
@@ -113,6 +115,7 @@ export function subscribeLeads(
           id: d.id,
           ...data,
           academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+          infoSource: normalizeInfoSourceOption(data.infoSource),
           infoSourceDetail: data.infoSourceDetail || '',
           followUpStatus: normalizeLeadFollowUpStatus(data.followUpStatus),
           nextFollowUpDate: data.nextFollowUpDate || '',
@@ -308,7 +311,7 @@ export async function migrateCloudPsbPromoAndInfoDetail(
   hasTeamAccess: boolean
 ): Promise<number> {
   const migrationKey = `psb_cloud_promo60_v2_${uid}`;
-  const siblingMigrationKey = `psb_cloud_sibling_source_v1_${uid}`;
+  const siblingMigrationKey = `psb_cloud_sibling_source_v2_${uid}`;
   const cacheKey = 'psb_last_promo_benefit_v1';
 
   try {
@@ -630,7 +633,7 @@ export async function seedSamplePsbData(
         originSchoolName: 'MI Pembangunan UIN Jakarta',
         promoName: 'Promo Adik Kandung Santri',
         promoBenefit: DEFAULT_PROMO_BENEFIT,
-        infoSource: 'Saudara Kandung',
+        infoSource: 'Saudara Kandung Santri',
         infoSourceDetail: 'Kakak kelas 10 SMA IT',
         parentName: 'Ibu Ratna Dewi',
         parentPhone: '0812-3400-5678',
@@ -707,7 +710,7 @@ export async function seedSamplePsbData(
         track: 'eksternal_smp',
         domicileCity: 'Kota Depok',
         originSchoolName: 'SDIT Nurul Fikri Depok',
-        infoSource: 'Saudara Kandung',
+        infoSource: 'Saudara Kandung Santri',
         infoSourceDetail: 'Wali dari M. Farhan Al-Faruq',
         promoInterest: '',
         existingSantriRef: 'Wali dari M. Farhan Al-Faruq (Kelas 9A Putra)',

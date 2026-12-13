@@ -644,7 +644,7 @@ function DashboardShell() {
       infoSource:
         lead.leadCategory === 'wali_santri_mendaftar_kembali' &&
         (!lead.infoSource || lead.infoSource === 'Saudara / Kerabat')
-          ? 'Saudara Kandung'
+          ? 'Saudara Kandung Santri'
           : lead.infoSource || 'Media Sosial (IG / TikTok / YouTube)',
       infoSourceDetail: lead.infoSourceDetail || lead.existingSantriRef || '',
       parentName: lead.contactName,

@@ -11,6 +11,7 @@ import {
   INFO_SOURCE_OPTIONS,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
+  normalizeInfoSourceOption,
   OriginSchoolLevel,
   PROMO_BENEFIT_PRESETS,
   PROMO_OPTIONS,
@@ -209,7 +210,7 @@ function buildDefaultForm(
       promoBenefit: isLegacyPromoBenefit(editing.promoBenefit)
         ? DEFAULT_PROMO_BENEFIT
         : normalizeSingleLineBenefit(editing.promoBenefit),
-      infoSource: editing.infoSource,
+      infoSource: normalizeInfoSourceOption(editing.infoSource),
       infoSourceDetail: editing.infoSourceDetail || '',
       parentName: editing.parentName,
       parentPhone: editing.parentPhone,

@@ -11,6 +11,7 @@ import {
   LeadCategory,
   LeadFollowUpStatus,
   LeadFormInput,
+  normalizeInfoSourceOption,
   RegistrationTrack,
   SIBLING_INFO_SOURCE,
 } from '../types/psb';
@@ -47,7 +48,7 @@ function buildDefaultLead(
       track: editing.track,
       domicileCity: editing.domicileCity,
       originSchoolName: editing.originSchoolName,
-      infoSource: editing.infoSource,
+      infoSource: normalizeInfoSourceOption(editing.infoSource),
       infoSourceDetail: editing.infoSourceDetail || '',
       promoInterest: editing.promoInterest || '',
       existingSantriRef: editing.existingSantriRef,

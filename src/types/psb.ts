@@ -269,13 +269,13 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
   },
 ];
 
-export const SIBLING_INFO_SOURCE = 'Saudara Kandung';
+export const SIBLING_INFO_SOURCE = 'Saudara Kandung Santri';
 
 export const INFO_SOURCE_OPTIONS: string[] = [
   'Santri Internal Kelas IX',
   'Website Pesantren',
   'Media Sosial (IG / TikTok / YouTube)',
-  'Saudara Kandung',
+  'Saudara Kandung Santri',
   'Saudara / Kerabat',
   'Roadshow / Kunjungan Sekolah',
   'Survey Langsung',
@@ -283,6 +283,28 @@ export const INFO_SOURCE_OPTIONS: string[] = [
   'Brosur / Spanduk',
   'Khidmatul Mujtama',
 ];
+
+const SIBLING_EXACT_ALIASES = new Set([
+  'saudara kandung',
+  'saudara kandung santri',
+  'adik kandung',
+  'adik kandung santri',
+  'kakak kandung',
+  'kakak kandung santri',
+]);
+
+export function normalizeInfoSourceOption(raw: unknown): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  if (SIBLING_EXACT_ALIASES.has(lower)) {
+    return SIBLING_INFO_SOURCE;
+  }
+  const canonicalMatch = INFO_SOURCE_OPTIONS.find(
+    (opt) => opt.toLowerCase() === lower
+  );
+  return canonicalMatch || trimmed;
+}
 
 const SIBLING_CLUE_REGEX =
   /\b(adik|kakak|saudara\s+kandung|kandung|santri\s+kelas)\b/i;
@@ -298,6 +320,9 @@ export function shouldMigrateApplicantInfoSourceToSibling(raw: {
     typeof raw.infoSource === 'string' ? raw.infoSource.trim() : '';
   if (infoSource === SIBLING_INFO_SOURCE) {
     return false;
+  }
+  if (SIBLING_EXACT_ALIASES.has(infoSource.toLowerCase().replace(/\s+/g, ' '))) {
+    return true;
   }
 
   const promoName =
@@ -337,6 +362,9 @@ export function shouldMigrateLeadInfoSourceToSibling(raw: {
   if (infoSource === SIBLING_INFO_SOURCE) {
     return false;
   }
+  if (SIBLING_EXACT_ALIASES.has(infoSource.toLowerCase().replace(/\s+/g, ' '))) {
+    return true;
+  }
 
   const leadCategory =
     typeof raw.leadCategory === 'string' ? raw.leadCategory.trim() : '';
@@ -374,7 +402,7 @@ export function getInfoSourceDetailHint(source: string): {
   label: string;
   placeholder: string;
 } {
-  switch (source) {
+  switch (normalizeInfoSourceOption(source)) {
     case 'Santri Internal Kelas IX':
       return {
         label: 'Detail Santri Internal / Kelas',
@@ -390,7 +418,7 @@ export function getInfoSourceDetailHint(source: string): {
         label: 'Detail Platform & Akun Medsos',
         placeholder: 'Contoh: Instagram @ummulquro / TikTok Reels / YouTube',
       };
-    case 'Saudara Kandung':
+    case 'Saudara Kandung Santri':
       return {
         label: 'Nama & Kelas Saudara Kandung di Pesantren',
         placeholder: 'Contoh: Kakak — Ahmad Fauzan (Kelas 10 SMA IT)',

@@ -8,6 +8,7 @@ import {
   isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
+  normalizeInfoSourceOption,
   RegistrationStatus,
   shouldMigrateApplicantInfoSourceToSibling,
   shouldMigrateLeadInfoSourceToSibling,
@@ -26,7 +27,7 @@ const APPLICANTS_KEY = 'psb_pesantren_applicants_v1';
 const LEADS_KEY = 'psb_pesantren_leads_v1';
 const SEEDED_KEY = 'psb_pesantren_local_seeded_v1';
 const LOCAL_PROMO60_MIGRATED_KEY = 'psb_promo60_migration_v2';
-const LOCAL_SIBLING_MIGRATED_KEY = 'psb_sibling_source_migration_v1';
+const LOCAL_SIBLING_MIGRATED_KEY = 'psb_sibling_source_migration_v2';
 const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
 
 type StoredApplicant = Omit<Applicant, 'createdAt' | 'updatedAt' | 'academicYear'> & {
@@ -63,6 +64,7 @@ function toApplicant(raw: StoredApplicant): Applicant {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
     promoBenefit: isLegacyPromoBenefit(rawPromo) ? DEFAULT_PROMO_BENEFIT : rawPromo,
+    infoSource: normalizeInfoSourceOption(raw.infoSource),
     infoSourceDetail: raw.infoSourceDetail || '',
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
@@ -74,6 +76,7 @@ function toLead(raw: StoredLead): Lead {
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    infoSource: normalizeInfoSourceOption(raw.infoSource),
     infoSourceDetail: raw.infoSourceDetail || '',
     followUpStatus: normalizeLeadFollowUpStatus(raw.followUpStatus),
     nextFollowUpDate: raw.nextFollowUpDate || '',
@@ -672,7 +675,7 @@ export function seedLocalSampleData(
       originSchoolName: 'MI Pembangunan UIN Jakarta',
       promoName: 'Promo Adik Kandung Santri',
       promoBenefit: DEFAULT_PROMO_BENEFIT,
-      infoSource: 'Saudara Kandung',
+      infoSource: 'Saudara Kandung Santri',
       parentName: 'Ibu Ratna Dewi',
       parentPhone: '0812-3400-5678',
       status: 'tes_seleksi',
@@ -753,7 +756,7 @@ export function seedLocalSampleData(
       track: 'eksternal_smp',
       domicileCity: 'Kota Depok',
       originSchoolName: 'SDIT Nurul Fikri Depok',
-      infoSource: 'Saudara Kandung',
+      infoSource: 'Saudara Kandung Santri',
       promoInterest: '',
       existingSantriRef: 'Wali dari M. Farhan Al-Faruq (Kelas 9A Putra)',
       inquirySummary:
