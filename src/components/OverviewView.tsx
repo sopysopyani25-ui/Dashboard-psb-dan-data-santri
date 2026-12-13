@@ -534,11 +534,11 @@ export function OverviewView({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <h2 className="text-xs sm:text-sm font-bold tracking-wide text-slate-800 uppercase">
-              Target Kuota, Jumlah Masuk & Sisa Kurang PSB ·{' '}
+              Target Kuota, Jumlah Masuk &amp; Sisa Kurang PSB ·{' '}
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Rincian target per jenjang & gender dikurangi pendaftar aktif masuk (tidak termasuk mengundurkan diri)
+              Rincian target per jenjang &amp; gender dikurangi pendaftar aktif masuk (tidak termasuk mengundurkan diri) · Baris Total SMA IT adalah subtotal dari 2 jalur SMA di atasnya
             </p>
           </div>
           {activeYear !== 'ALL' && (
@@ -559,7 +559,7 @@ export function OverviewView({
               <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-700 uppercase">
                 <th
                   rowSpan={2}
-                  className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 py-1.5 px-2.5 text-center min-w-[125px] sm:min-w-[155px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]"
+                  className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 py-1.5 px-2.5 text-center min-w-[135px] sm:min-w-[175px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]"
                 >
                   Jenjang / Jalur
                 </th>
@@ -571,15 +571,15 @@ export function OverviewView({
                 </th>
                 <th
                   colSpan={3}
-                  className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center bg-purple-50/70 text-purple-900"
+                  className="border-b border-r-2 border-r-slate-300 border-slate-200 py-1.5 px-1.5 text-center bg-purple-50/70 text-purple-900"
                 >
                   Akhwat (Putri)
                 </th>
                 <th
                   colSpan={4}
-                  className="border-b border-slate-200 py-1.5 px-1.5 text-center bg-slate-100 text-slate-900"
+                  className="border-b border-slate-700 py-1.5 px-1.5 text-center bg-slate-800 text-white"
                 >
-                  Keseluruhan
+                  Keseluruhan (Ikhwan + Akhwat)
                 </th>
               </tr>
               <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-600 uppercase">
@@ -598,19 +598,19 @@ export function OverviewView({
                 <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
                   Msk
                 </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                <th className="border-b border-r-2 border-r-slate-300 border-slate-200 py-1 px-1.5 text-center">
                   Krg
                 </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
                   Tgt
                 </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
                   Msk
                 </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
                   Krg
                 </th>
-                <th className="border-b border-slate-200 py-1 px-1.5 text-center">
+                <th className="border-b border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
                   %
                 </th>
               </tr>
@@ -621,67 +621,156 @@ export function OverviewView({
                 const sPutri = calcShortage(row.target.putri, row.masuk.putri);
                 const sTotal = calcShortage(row.target.total, row.masuk.total);
                 const isSubtotal = row.key === 'tot_sma';
+                const isSmaBranch =
+                  row.key === 'int_sma' || row.key === 'eks_sma';
+
                 return (
                   <tr
                     key={row.key}
                     className={
-                      isSubtotal ? 'bg-indigo-50/25 font-semibold' : 'hover:bg-slate-50/60'
+                      isSubtotal
+                        ? 'bg-indigo-50/75 font-semibold'
+                        : 'hover:bg-slate-50/60'
                     }
                   >
                     <td
-                      className={`sticky left-0 z-10 border-b border-r border-slate-200 py-1.5 px-2.5 text-center text-[11px] font-bold uppercase tracking-wide shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${row.cellStyle}`}
+                      className={`sticky left-0 z-10 border-r border-slate-200 py-1.5 px-2.5 text-center shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${
+                        isSubtotal
+                          ? 'bg-indigo-100/90 text-indigo-950 border-t border-t-indigo-200 border-b-2 border-b-slate-300'
+                          : `border-b ${row.cellStyle}`
+                      }`}
                     >
-                      {row.label}
+                      <div
+                        className={`text-[11px] font-bold uppercase tracking-wide ${
+                          isSmaBranch ? 'pl-1' : ''
+                        }`}
+                      >
+                        {isSubtotal ? 'Subtotal SMA IT' : row.label}
+                      </div>
+                      {isSubtotal && (
+                        <div className="text-[10px] font-medium text-indigo-700 leading-tight mt-0.5">
+                          Gabungan 2 baris SMA di atas
+                        </div>
+                      )}
                     </td>
+
                     {/* Ikhwan */}
-                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums text-slate-700">
+                    <td
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-indigo-950 font-semibold'
+                          : 'border-b text-slate-700'
+                      }`}
+                    >
                       {row.target.putra}
                     </td>
-                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
+                    <td
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-teal-800'
+                          : 'border-b text-teal-700'
+                      }`}
+                    >
                       {row.masuk.putra}
                     </td>
                     <td
-                      className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        sPutra.fulfilled
-                          ? 'bg-emerald-50/60 text-emerald-700'
-                          : 'bg-amber-50/60 text-red-700'
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
+                              sPutra.fulfilled
+                                ? 'bg-indigo-50/85 text-emerald-700'
+                                : 'bg-indigo-50/85 text-red-700'
+                            }`
+                          : `border-b ${
+                              sPutra.fulfilled
+                                ? 'bg-emerald-50/60 text-emerald-700'
+                                : 'bg-amber-50/60 text-red-700'
+                            }`
                       }`}
                     >
                       {sPutra.label}
                     </td>
+
                     {/* Akhwat */}
-                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums text-slate-700">
+                    <td
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-indigo-950 font-semibold'
+                          : 'border-b text-slate-700'
+                      }`}
+                    >
                       {row.target.putri}
                     </td>
-                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
+                    <td
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-teal-800'
+                          : 'border-b text-teal-700'
+                      }`}
+                    >
                       {row.masuk.putri}
                     </td>
                     <td
-                      className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        sPutri.fulfilled
-                          ? 'bg-emerald-50/60 text-emerald-700'
-                          : 'bg-amber-50/60 text-red-700'
+                      className={`border-r-2 border-r-slate-300 border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
+                              sPutri.fulfilled
+                                ? 'bg-indigo-50/85 text-emerald-700'
+                                : 'bg-indigo-50/85 text-red-700'
+                            }`
+                          : `border-b ${
+                              sPutri.fulfilled
+                                ? 'bg-emerald-50/60 text-emerald-700'
+                                : 'bg-amber-50/60 text-red-700'
+                            }`
                       }`}
                     >
                       {sPutri.label}
                     </td>
-                    {/* Total */}
-                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-semibold text-slate-800">
+
+                    {/* Keseluruhan (Distinct Cool Slate Zone) */}
+                    <td
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-indigo-950'
+                          : 'border-b bg-slate-100/80 text-slate-900'
+                      }`}
+                    >
                       {row.target.total}
                     </td>
-                    <td className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-800">
+                    <td
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-teal-900'
+                          : 'border-b bg-slate-100/80 text-teal-800'
+                      }`}
+                    >
                       {row.masuk.total}
                     </td>
                     <td
-                      className={`border-b border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        sTotal.fulfilled
-                          ? 'bg-emerald-50 text-emerald-800'
-                          : 'bg-red-50/70 text-red-700'
+                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
+                              sTotal.fulfilled
+                                ? 'bg-indigo-100/90 text-emerald-800'
+                                : 'bg-indigo-100/90 text-red-700'
+                            }`
+                          : `border-b ${
+                              sTotal.fulfilled
+                                ? 'bg-emerald-100/70 text-emerald-800'
+                                : 'bg-red-100/60 text-red-700'
+                            }`
                       }`}
                     >
                       {sTotal.label}
                     </td>
-                    <td className="border-b border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold text-teal-700">
+                    <td
+                      className={`py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                        isSubtotal
+                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-indigo-900'
+                          : 'border-b border-slate-200 bg-slate-100/80 text-slate-800'
+                      }`}
+                    >
                       {formatPercent(row.masuk.total, row.target.total)}
                     </td>
                   </tr>
@@ -690,8 +779,11 @@ export function OverviewView({
             </tbody>
             <tfoot>
               <tr className="bg-slate-900 text-white text-[11px] font-bold">
-                <td className="sticky left-0 z-10 bg-slate-900 border-r border-slate-700 py-2 px-2.5 text-center uppercase tracking-wide shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
-                  Total Seluruh
+                <td className="sticky left-0 z-10 bg-slate-900 border-r border-slate-700 py-2 px-2.5 text-center shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
+                  <div className="uppercase tracking-wide">Total Seluruh</div>
+                  <div className="text-[9.5px] font-normal text-slate-300 mt-0.5">
+                    SMP IT + Subtotal SMA IT
+                  </div>
                 </td>
                 <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
                   {targetAllPutra}
@@ -708,19 +800,19 @@ export function OverviewView({
                 <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
                   {activeAll.putri}
                 </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
+                <td className="border-r-2 border-r-slate-500 border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
                   {allShortagePutri.label}
                 </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
+                <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
                   {targetAllTotal}
                 </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
+                <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
                   {activeAll.total}
                 </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
+                <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
                   {allShortageTotal.label}
                 </td>
-                <td className="py-2 px-1.5 text-center font-mono tabular-nums text-teal-300">
+                <td className="bg-slate-950 py-2 px-1.5 text-center font-mono tabular-nums text-teal-300">
                   {formatPercent(activeAll.total, targetAllTotal)}
                 </td>
               </tr>
