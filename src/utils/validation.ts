@@ -2,6 +2,9 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   LeadFormInput,
+  normalizePaymentStatus,
+  normalizeRegistrationFee,
+  PAYMENT_STATUS_OPTIONS,
   RegistrationTrack,
 } from '../types/psb';
 
@@ -70,6 +73,17 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
   if (regDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(regDate)) {
     return 'Format Tanggal Pendaftaran harus YYYY-MM-DD.';
   }
+  if (!PAYMENT_STATUS_OPTIONS.includes(input.paymentStatus)) {
+    return 'Status Pembayaran tidak valid.';
+  }
+  if (
+    typeof input.registrationFeeAmount !== 'number' ||
+    !Number.isFinite(input.registrationFeeAmount) ||
+    input.registrationFeeAmount < 0 ||
+    input.registrationFeeAmount > 100000000
+  ) {
+    return 'Nominal Biaya Pendaftaran harus berupa angka 0 s.d. 100.000.000.';
+  }
   return null;
 }
 
@@ -114,6 +128,11 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
         : '',
     selectionSchedule:
       input.track === 'internal_sma' ? '' : clamp(input.selectionSchedule, 80),
+    paymentStatus: normalizePaymentStatus(input.paymentStatus),
+    registrationFeeAmount:
+      input.track === 'internal_sma'
+        ? 0
+        : normalizeRegistrationFee(input.registrationFeeAmount),
     followUpNotes: clamp(input.followUpNotes, 500),
     linkedLeadId: clamp(input.linkedLeadId, 128),
     registrationDate: /^\d{4}-\d{2}-\d{2}$/.test(

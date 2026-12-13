@@ -94,6 +94,7 @@ service cloud.firestore {
         'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
         'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
         'statusCategoryReason', 'statusReason', 'selectionSchedule',
+        'paymentStatus', 'registrationFeeAmount',
         'followUpNotes', 'linkedLeadId', 'registrationDate', 'createdBy', 'createdByEmail',
         'createdAt', 'updatedAt'
       ]) &&
@@ -120,6 +121,8 @@ service cloud.firestore {
       data.statusReason is string && data.statusReason.size() <= 500 &&
       isValidApplicantStatusAndReason(data) &&
       data.selectionSchedule is string && data.selectionSchedule.size() <= 80 &&
+      (!('paymentStatus' in data) || (data.paymentStatus is string && data.paymentStatus in ['belum_bayar', 'lunas_pendaftaran', 'cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
+      (!('registrationFeeAmount' in data) || (data.registrationFeeAmount is number && data.registrationFeeAmount >= 0 && data.registrationFeeAmount <= 100000000)) &&
       data.followUpNotes is string && data.followUpNotes.size() <= 500 &&
       data.linkedLeadId is string && data.linkedLeadId.size() <= 128 &&
       (!('registrationDate' in data) || (data.registrationDate is string && data.registrationDate.size() <= 10 && (data.registrationDate == '' || data.registrationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
@@ -331,8 +334,11 @@ service cloud.firestore {
         (hasTeamAccess() || (isOwner(existing()) && existing().status != 'mengundurkan_diri')) &&
         (
           hasTeamAccess() ||
-          // Action: Update Registration Status & Reason
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'followUpNotes', 'updatedAt']) ||
+          // Action: Update Registration Status, Reason & Payment
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'updatedAt']) ||
+          // Action: Quick Update Payment Status
+          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'registrationFeeAmount', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
           // Action: Edit Applicant Profile & Details
           incoming().diff(existing()).affectedKeys().hasOnly([
             'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
@@ -340,6 +346,7 @@ service cloud.firestore {
             'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
             'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
             'statusCategoryReason', 'statusReason', 'selectionSchedule',
+            'paymentStatus', 'registrationFeeAmount',
             'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
           ])
         );

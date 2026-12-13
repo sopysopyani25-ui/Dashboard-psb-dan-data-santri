@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   Applicant,
+  DEFAULT_PAYMENT_STATUS,
+  DEFAULT_REGISTRATION_FEE,
   DOUBT_REASON_CATEGORIES,
+  formatRupiah,
+  normalizePaymentStatus,
+  normalizeRegistrationFee,
+  PAYMENT_STATUS_LABELS,
+  PAYMENT_STATUS_OPTIONS,
+  PaymentStatus,
   RegistrationStatus,
   STATUS_LABELS,
   WITHDRAWAL_REASON_CATEGORIES,
@@ -19,6 +27,8 @@ interface StatusReasonModalProps {
       statusReason: string;
       selectionSchedule: string;
       followUpNotes: string;
+      paymentStatus: PaymentStatus;
+      registrationFeeAmount: number;
     }
   ) => Promise<void>;
 }
@@ -32,6 +42,12 @@ export function StatusReasonModal({
   const [statusCategoryReason, setStatusCategoryReason] = useState('');
   const [statusReason, setStatusReason] = useState('');
   const [selectionSchedule, setSelectionSchedule] = useState('');
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(
+    DEFAULT_PAYMENT_STATUS
+  );
+  const [feeInput, setFeeInput] = useState<string>(
+    String(DEFAULT_REGISTRATION_FEE)
+  );
   const [followUpNotes, setFollowUpNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -48,6 +64,12 @@ export function StatusReasonModal({
       setSelectionSchedule(
         applicant.track === 'internal_sma' ? '' : applicant.selectionSchedule || ''
       );
+      setPaymentStatus(normalizePaymentStatus(applicant.paymentStatus));
+      setFeeInput(
+        applicant.track === 'internal_sma'
+          ? '0'
+          : String(normalizeRegistrationFee(applicant.registrationFeeAmount))
+      );
       setFollowUpNotes(applicant.followUpNotes || '');
       setError(null);
     }
@@ -59,6 +81,10 @@ export function StatusReasonModal({
   const needsReason = status === 'ragu' || status === 'mengundurkan_diri';
   const categories =
     status === 'ragu' ? DOUBT_REASON_CATEGORIES : WITHDRAWAL_REASON_CATEGORIES;
+  const numericFee =
+    feeInput.trim() === ''
+      ? null
+      : Math.min(100000000, Math.max(0, Math.round(Number(feeInput))));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +94,10 @@ export function StatusReasonModal({
           ? 'Mohon isi penjelasan alasan ragu-ragu minimal 3 karakter.'
           : 'Mohon isi penjelasan alasan mengundurkan diri minimal 3 karakter.'
       );
+      return;
+    }
+    if (numericFee === null || !Number.isFinite(numericFee)) {
+      setError('Nominal biaya pendaftaran wajib diisi (isi 0 jika gratis).');
       return;
     }
 
@@ -80,6 +110,8 @@ export function StatusReasonModal({
         statusReason,
         selectionSchedule,
         followUpNotes,
+        paymentStatus,
+        registrationFeeAmount: numericFee,
       });
       onClose();
     } catch (err) {
@@ -91,11 +123,11 @@ export function StatusReasonModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Perbarui Status Pendaftaran
+              Perbarui Status &amp; Pembayaran
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {applicant.fullName} · {applicant.registrationCode}
@@ -111,7 +143,7 @@ export function StatusReasonModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
               {error}
@@ -147,6 +179,63 @@ export function StatusReasonModal({
                   {STATUS_LABELS[st]}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Status Pembayaran Biaya Awal Tahun
+              </label>
+              <select
+                value={paymentStatus}
+                onChange={(e) =>
+                  setPaymentStatus(e.target.value as PaymentStatus)
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+              >
+                {PAYMENT_STATUS_OPTIONS.map((pst) => (
+                  <option key={pst} value={pst}>
+                    {PAYMENT_STATUS_LABELS[pst]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                Untuk status pembayaran biaya awal tahun (bukan biaya pendaftaran)
+              </p>
+            </div>
+            <div>
+              <label
+                className={`block text-xs font-medium mb-1 ${
+                  isInternalTrack ? 'text-slate-400' : 'text-slate-700'
+                }`}
+              >
+                Nominal Biaya Pendaftaran (Rp)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100000000}
+                step={1000}
+                disabled={isInternalTrack}
+                value={isInternalTrack ? '0' : feeInput}
+                onChange={(e) => {
+                  if (isInternalTrack) return;
+                  setFeeInput(e.target.value);
+                }}
+                className={`w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none ${
+                  isInternalTrack
+                    ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                    : 'border-slate-200 focus:border-teal-700'
+                }`}
+              />
+              <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                {isInternalTrack
+                  ? 'Nonaktif — internal tidak berbayar (Rp 0)'
+                  : numericFee !== null
+                    ? formatRupiah(numericFee)
+                    : 'Isi 0 jika gratis'}
+              </p>
             </div>
           </div>
 

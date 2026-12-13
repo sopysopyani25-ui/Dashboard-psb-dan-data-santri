@@ -252,8 +252,8 @@ export function OverviewView({
   if (loading) {
     return (
       <div className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((i) => (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {[1, 2, 3].map((i) => (
             <div
               key={i}
               className="h-28 bg-white border border-slate-200 rounded-xl p-4 animate-pulse"
@@ -310,7 +310,7 @@ export function OverviewView({
       )}
 
       {/* COMPACT DISPLAY-ONLY TARGET SUMMARY STRIP */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {/* Card 1: Target & Masuk Seluruh */}
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
           <div className="px-3 py-1.5 bg-teal-50 border-b border-teal-100 flex items-center justify-between gap-2">
@@ -477,56 +477,6 @@ export function OverviewView({
           </div>
         </div>
 
-        {/* Card 4: Kontak Leads Masuk */}
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-          <div className="px-3 py-1.5 bg-purple-50 border-b border-purple-100 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold tracking-wide text-purple-800 uppercase">
-              Kontak Leads Masuk
-            </span>
-            <button
-              type="button"
-              onClick={() => onNavigate('leads')}
-              className="text-[11px] font-bold text-purple-800 hover:text-purple-950 cursor-pointer"
-            >
-              Buka →
-            </button>
-          </div>
-          <div className="p-2.5 space-y-1.5">
-            <div className="grid grid-cols-3 border border-slate-200 rounded-md overflow-hidden text-center">
-              <div className="py-1 px-1.5 bg-emerald-50/70 border-r border-slate-200">
-                <div className="text-[10px] font-semibold text-emerald-700 uppercase">
-                  Baru
-                </div>
-                <div className="text-sm sm:text-base font-bold text-emerald-700 font-mono tabular-nums leading-tight">
-                  {leadCounts.kontak_baru}
-                </div>
-              </div>
-              <div className="py-1 px-1.5 bg-amber-50/70 border-r border-slate-200">
-                <div className="text-[10px] font-semibold text-amber-800 uppercase">
-                  Lama
-                </div>
-                <div className="text-sm sm:text-base font-bold text-amber-800 font-mono tabular-nums leading-tight">
-                  {leadCounts.kontak_lama_bertanya}
-                </div>
-              </div>
-              <div className="py-1 px-1.5 bg-sky-50/70">
-                <div className="text-[10px] font-semibold text-sky-800 uppercase">
-                  Wali Lagi
-                </div>
-                <div className="text-sm sm:text-base font-bold text-sky-800 font-mono tabular-nums leading-tight">
-                  {leadCounts.wali_santri_mendaftar_kembali}
-                </div>
-              </div>
-            </div>
-            <div className="text-[11px] text-slate-600 font-mono tabular-nums flex items-center justify-between">
-              <span>Total: {leads.length}</span>
-              <span>
-                Jadi Pendaftar:{' '}
-                {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
-              </span>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* COMPACT TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX */}
@@ -1227,12 +1177,12 @@ export function OverviewView({
           )}
         </div>
 
-        {/* Rekap Kategori Kontak Leads */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-5">
+        {/* Kontak Leads Masuk & Rekap Kategori */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Rekap Kategori Kontak Leads
+                Kontak Leads Masuk &amp; Rekap Kategori
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Prospek wali santri sebelum registrasi resmi
@@ -1248,7 +1198,43 @@ export function OverviewView({
             </button>
           </div>
 
-          <div className="divide-y divide-slate-100">
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden text-center">
+              <div className="py-2 px-2 bg-emerald-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-emerald-700 uppercase">
+                  Baru
+                </div>
+                <div className="text-base font-bold text-emerald-700 font-mono tabular-nums leading-tight mt-0.5">
+                  {leadCounts.kontak_baru}
+                </div>
+              </div>
+              <div className="py-2 px-2 bg-amber-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-amber-800 uppercase">
+                  Lama
+                </div>
+                <div className="text-base font-bold text-amber-800 font-mono tabular-nums leading-tight mt-0.5">
+                  {leadCounts.kontak_lama_bertanya}
+                </div>
+              </div>
+              <div className="py-2 px-2 bg-sky-50/70">
+                <div className="text-[10px] font-semibold text-sky-800 uppercase">
+                  Wali Lagi
+                </div>
+                <div className="text-base font-bold text-sky-800 font-mono tabular-nums leading-tight mt-0.5">
+                  {leadCounts.wali_santri_mendaftar_kembali}
+                </div>
+              </div>
+            </div>
+            <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between px-0.5">
+              <span>Total Kontak Leads: {leads.length}</span>
+              <span>
+                Jadi Pendaftar:{' '}
+                {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
+              </span>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100 border-t border-slate-100 pt-3">
             {leadCategories.map((cat) => {
               const count = leadCounts[cat];
               const pct =
@@ -1256,7 +1242,7 @@ export function OverviewView({
               return (
                 <div
                   key={cat}
-                  className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-800">

@@ -8,11 +8,19 @@ import {
 } from 'lucide-react';
 import {
   Applicant,
+  formatRupiah,
   Gender,
+  PAYMENT_STATUS_LABELS,
+  PAYMENT_STATUS_OPTIONS,
+  PaymentStatus,
   RegistrationStatus,
   STATUS_LABELS,
 } from '../types/psb';
-import { StatusLabel } from './StatusLabel';
+import {
+  PAYMENT_STATUS_BADGE_STYLES,
+  PaymentStatusBadge,
+  StatusLabel,
+} from './StatusLabel';
 
 interface ApplicantsTableViewProps {
   mode: 'internal' | 'external';
@@ -20,6 +28,10 @@ interface ApplicantsTableViewProps {
   onAddNew: (defaultTrack: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma') => void;
   onEdit: (applicant: Applicant) => void;
   onChangeStatus: (applicant: Applicant) => void;
+  onChangePaymentStatus?: (
+    applicant: Applicant,
+    paymentStatus: PaymentStatus
+  ) => Promise<void> | void;
   onDelete: (applicant: Applicant) => void;
 }
 
@@ -29,12 +41,15 @@ export function ApplicantsTableView({
   onAddNew,
   onEdit,
   onChangeStatus,
+  onChangePaymentStatus,
   onDelete,
 }: ApplicantsTableViewProps) {
   const [search, setSearch] = useState('');
   const [genderFilter, setGenderFilter] = useState<'ALL' | Gender>('ALL');
   const [levelFilter, setLevelFilter] = useState<'ALL' | 'SMP IT' | 'SMA IT'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | RegistrationStatus>('ALL');
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentStatus>('ALL');
+  const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null);
 
   const scopedApplicants = useMemo(() => {
     return applicants.filter((item) => {
@@ -45,6 +60,7 @@ export function ApplicantsTableView({
         return false;
       }
       if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (paymentFilter !== 'ALL' && item.paymentStatus !== paymentFilter) return false;
 
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -62,6 +78,7 @@ export function ApplicantsTableView({
           item.parentName,
           item.parentPhone,
           item.statusReason,
+          PAYMENT_STATUS_LABELS[item.paymentStatus],
         ]
           .join(' ')
           .toLowerCase();
@@ -69,7 +86,7 @@ export function ApplicantsTableView({
       }
       return true;
     });
-  }, [applicants, mode, genderFilter, levelFilter, statusFilter, search]);
+  }, [applicants, mode, genderFilter, levelFilter, statusFilter, paymentFilter, search]);
 
   const baseList = useMemo(
     () =>
@@ -189,43 +206,61 @@ export function ApplicantsTableView({
           </div>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('ALL')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              statusFilter === 'ALL'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Semua Status
-          </button>
-          {(
-            [
-              'mendaftar',
-              'ragu',
-              'tes_seleksi',
-              'diterima',
-              'mengundurkan_diri',
-            ] as RegistrationStatus[]
-          )
-            .filter((st) => !(mode === 'internal' && st === 'tes_seleksi'))
-            .map((st) => (
+        {/* Status & Payment Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
             <button
-              key={st}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => setStatusFilter('ALL')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                statusFilter === st
+                statusFilter === 'ALL'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {STATUS_LABELS[st]}
+              Semua Status
             </button>
-          ))}
+            {(
+              [
+                'mendaftar',
+                'ragu',
+                'tes_seleksi',
+                'diterima',
+                'mengundurkan_diri',
+              ] as RegistrationStatus[]
+            )
+              .filter((st) => !(mode === 'internal' && st === 'tes_seleksi'))
+              .map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  statusFilter === st
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {STATUS_LABELS[st]}
+              </button>
+            ))}
+          </div>
+
+          <select
+            aria-label="Filter Status Pembayaran Biaya Awal Tahun"
+            value={paymentFilter}
+            onChange={(e) =>
+              setPaymentFilter(e.target.value as 'ALL' | PaymentStatus)
+            }
+            className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-teal-700 cursor-pointer"
+          >
+            <option value="ALL">Semua Pembayaran Biaya Awal Tahun</option>
+            {PAYMENT_STATUS_OPTIONS.map((pst) => (
+              <option key={pst} value={pst}>
+                {PAYMENT_STATUS_LABELS[pst]}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -252,6 +287,7 @@ export function ApplicantsTableView({
                   <th className="py-3 px-4">Domisili</th>
                   <th className="py-3 px-4">Promo & Info Pesantren</th>
                   <th className="py-3 px-4">Wali Santri</th>
+                  <th className="py-3 px-4">Pembayaran Biaya Awal Tahun</th>
                   <th className="py-3 px-4">Status & Alasan</th>
                   <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
@@ -326,6 +362,44 @@ export function ApplicantsTableView({
                       </div>
                       <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
                         {item.parentPhone}
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                      {onChangePaymentStatus ? (
+                        <select
+                          aria-label={`Status pembayaran ${item.fullName}`}
+                          value={item.paymentStatus}
+                          disabled={updatingPaymentId === item.id}
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value as PaymentStatus;
+                            if (nextStatus === item.paymentStatus) return;
+                            setUpdatingPaymentId(item.id);
+                            try {
+                              await onChangePaymentStatus(item, nextStatus);
+                            } finally {
+                              setUpdatingPaymentId(null);
+                            }
+                          }}
+                          className={`px-2 py-1 text-[11px] font-semibold border rounded-md cursor-pointer focus:outline-none disabled:opacity-60 ${PAYMENT_STATUS_BADGE_STYLES[item.paymentStatus]}`}
+                        >
+                          {PAYMENT_STATUS_OPTIONS.map((pst) => (
+                            <option
+                              key={pst}
+                              value={pst}
+                              className="bg-white text-slate-800"
+                            >
+                              {PAYMENT_STATUS_LABELS[pst]}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <PaymentStatusBadge status={item.paymentStatus} />
+                      )}
+                      <div className="text-[11px] text-slate-600 font-mono tabular-nums mt-1">
+                        {item.track === 'internal_sma'
+                          ? 'Rp 0 (Gratis Internal)'
+                          : `${formatRupiah(item.registrationFeeAmount)}${item.registrationFeeAmount === 0 ? ' (Gratis)' : ''}`}
                       </div>
                     </td>
 

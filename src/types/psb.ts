@@ -19,6 +19,12 @@ export type RegistrationStatus =
   | 'diterima'
   | 'mengundurkan_diri';
 
+export type PaymentStatus =
+  | 'belum_bayar'
+  | 'lunas_pendaftaran'
+  | 'cicilan_daftar_ulang'
+  | 'lunas_daftar_ulang';
+
 export type LeadCategory =
   | 'kontak_baru'
   | 'kontak_lama_bertanya'
@@ -54,6 +60,8 @@ export interface Applicant {
   statusCategoryReason: string;
   statusReason: string;
   selectionSchedule: string;
+  paymentStatus: PaymentStatus;
+  registrationFeeAmount: number;
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate?: string;
@@ -86,6 +94,8 @@ export interface ApplicantFormInput {
   statusCategoryReason: string;
   statusReason: string;
   selectionSchedule: string;
+  paymentStatus: PaymentStatus;
+  registrationFeeAmount: number;
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate: string;
@@ -169,6 +179,53 @@ export const STATUS_LABELS: Record<RegistrationStatus, string> = {
   diterima: 'Diterima',
   mengundurkan_diri: 'Mengundurkan Diri',
 };
+
+export const DEFAULT_PAYMENT_STATUS: PaymentStatus = 'belum_bayar';
+export const DEFAULT_REGISTRATION_FEE = 300000;
+
+export const PAYMENT_STATUS_OPTIONS: PaymentStatus[] = [
+  'belum_bayar',
+  'lunas_pendaftaran',
+  'cicilan_daftar_ulang',
+  'lunas_daftar_ulang',
+];
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  belum_bayar: 'Belum Bayar',
+  lunas_pendaftaran: 'Lunas Pendaftaran',
+  cicilan_daftar_ulang: 'Cicilan Daftar Ulang',
+  lunas_daftar_ulang: 'Lunas Daftar Ulang',
+};
+
+export function normalizePaymentStatus(value: unknown): PaymentStatus {
+  if (
+    value === 'belum_bayar' ||
+    value === 'lunas_pendaftaran' ||
+    value === 'cicilan_daftar_ulang' ||
+    value === 'lunas_daftar_ulang'
+  ) {
+    return value;
+  }
+  return DEFAULT_PAYMENT_STATUS;
+}
+
+export function normalizeRegistrationFee(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.min(100000000, Math.max(0, Math.round(value)));
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed)) {
+      return Math.min(100000000, Math.max(0, Math.round(parsed)));
+    }
+  }
+  return DEFAULT_REGISTRATION_FEE;
+}
+
+export function formatRupiah(amount: number): string {
+  const safeAmount = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  return `Rp ${safeAmount.toLocaleString('id-ID')}`;
+}
 
 export const LEAD_CATEGORY_LABELS: Record<LeadCategory, string> = {
   kontak_baru: 'Kontak Baru',

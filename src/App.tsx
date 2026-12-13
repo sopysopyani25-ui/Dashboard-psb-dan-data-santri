@@ -66,6 +66,7 @@ import {
   loadLocalData,
   markLocalLeadConverted,
   updateLocalApplicant,
+  updateLocalApplicantPaymentStatus,
   updateLocalApplicantStatus,
   updateLocalLead,
 } from './services/localPsbService';
@@ -92,6 +93,7 @@ import {
   subscribeApplicants,
   subscribeLeads,
   updateApplicant,
+  updateApplicantPaymentStatus,
   updateApplicantStatus,
   updateLead,
 } from './services/psbService';
@@ -116,6 +118,7 @@ import {
   Lead,
   LeadCategory,
   LeadFormInput,
+  PaymentStatus,
   RegistrationStatus,
   RegistrationTrack,
   TargetLevel,
@@ -588,6 +591,8 @@ function DashboardShell() {
       statusReason: string;
       selectionSchedule: string;
       followUpNotes: string;
+      paymentStatus?: PaymentStatus;
+      registrationFeeAmount?: number;
     }
   ) => {
     if (isCloudMode) {
@@ -596,6 +601,27 @@ function DashboardShell() {
     }
     updateLocalApplicantStatus(applicantId, payload);
     refreshLocalState();
+  };
+
+  const handleChangePaymentStatus = async (
+    applicant: Applicant,
+    paymentStatus: PaymentStatus
+  ) => {
+    setDataError(null);
+    try {
+      if (isCloudMode) {
+        await updateApplicantPaymentStatus(applicant.id, paymentStatus);
+        return;
+      }
+      updateLocalApplicantPaymentStatus(applicant.id, paymentStatus);
+      refreshLocalState();
+    } catch (err) {
+      setDataError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui status pembayaran.'
+      );
+    }
   };
 
   // PSB Lead Handlers
@@ -1196,6 +1222,7 @@ function DashboardShell() {
                       onAddNew={handleOpenNewApplicant}
                       onEdit={handleOpenEditApplicant}
                       onChangeStatus={(item) => setStatusTarget(item)}
+                      onChangePaymentStatus={handleChangePaymentStatus}
                       onDelete={(item) =>
                         setDeleteTarget({ type: 'applicant', item })
                       }
@@ -1209,6 +1236,7 @@ function DashboardShell() {
                       onAddNew={handleOpenNewApplicant}
                       onEdit={handleOpenEditApplicant}
                       onChangeStatus={(item) => setStatusTarget(item)}
+                      onChangePaymentStatus={handleChangePaymentStatus}
                       onDelete={(item) =>
                         setDeleteTarget({ type: 'applicant', item })
                       }
@@ -1237,6 +1265,7 @@ function DashboardShell() {
                     <AnalyticsView
                       applicants={scopedApplicants}
                       leads={scopedLeads}
+                      activeYear={taConfig.activeYear}
                     />
                   )}
                 </>

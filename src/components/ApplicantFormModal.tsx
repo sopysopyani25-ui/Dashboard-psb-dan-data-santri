@@ -4,15 +4,23 @@ import {
   Applicant,
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_PAYMENT_STATUS,
   DEFAULT_PROMO_BENEFIT,
+  DEFAULT_REGISTRATION_FEE,
   DOUBT_REASON_CATEGORIES,
+  formatRupiah,
   Gender,
   getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   normalizeInfoSourceOption,
+  normalizePaymentStatus,
+  normalizeRegistrationFee,
   OriginSchoolLevel,
+  PAYMENT_STATUS_LABELS,
+  PAYMENT_STATUS_OPTIONS,
+  PaymentStatus,
   PROMO_BENEFIT_PRESETS,
   PROMO_OPTIONS,
   RegistrationStatus,
@@ -218,6 +226,11 @@ function buildDefaultForm(
       statusCategoryReason: editing.statusCategoryReason,
       statusReason: editing.statusReason,
       selectionSchedule: editing.selectionSchedule,
+      paymentStatus: normalizePaymentStatus(editing.paymentStatus),
+      registrationFeeAmount:
+        editing.track === 'internal_sma'
+          ? 0
+          : normalizeRegistrationFee(editing.registrationFeeAmount),
       followUpNotes: editing.followUpNotes,
       linkedLeadId: editing.linkedLeadId,
       registrationDate:
@@ -279,6 +292,15 @@ function buildDefaultForm(
     statusCategoryReason: initial?.statusCategoryReason || '',
     statusReason: initial?.statusReason || '',
     selectionSchedule: initial?.selectionSchedule || '',
+    paymentStatus: initial?.paymentStatus
+      ? normalizePaymentStatus(initial.paymentStatus)
+      : DEFAULT_PAYMENT_STATUS,
+    registrationFeeAmount:
+      track === 'internal_sma'
+        ? 0
+        : initial?.registrationFeeAmount !== undefined
+          ? normalizeRegistrationFee(initial.registrationFeeAmount)
+          : DEFAULT_REGISTRATION_FEE,
     followUpNotes: initial?.followUpNotes || '',
     linkedLeadId: initial?.linkedLeadId || '',
     registrationDate:
@@ -309,20 +331,30 @@ export function ApplicantFormModal({
       initialValues
     )
   );
+  const [feeInput, setFeeInput] = useState<string>(() =>
+    String(
+      buildDefaultForm(
+        editingApplicant,
+        defaultAcademicYear,
+        promoMemory,
+        initialValues
+      ).registrationFeeAmount
+    )
+  );
   const [manualBenefitMode, setManualBenefitMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setForm(
-        buildDefaultForm(
-          editingApplicant,
-          defaultAcademicYear,
-          promoMemory,
-          initialValues
-        )
+      const nextForm = buildDefaultForm(
+        editingApplicant,
+        defaultAcademicYear,
+        promoMemory,
+        initialValues
       );
+      setForm(nextForm);
+      setFeeInput(String(nextForm.registrationFeeAmount));
       setManualBenefitMode(false);
       setError(null);
     }
@@ -385,8 +417,25 @@ export function ApplicantFormModal({
             : prev.status,
         selectionSchedule:
           track === 'internal_sma' ? '' : prev.selectionSchedule,
+        registrationFeeAmount:
+          track === 'internal_sma'
+            ? 0
+            : prev.track === 'internal_sma'
+              ? editingApplicant && editingApplicant.track !== 'internal_sma'
+                ? normalizeRegistrationFee(editingApplicant.registrationFeeAmount)
+                : DEFAULT_REGISTRATION_FEE
+              : prev.registrationFeeAmount,
       };
     });
+    if (track === 'internal_sma') {
+      setFeeInput('0');
+    } else if (form.track === 'internal_sma') {
+      const restored =
+        editingApplicant && editingApplicant.track !== 'internal_sma'
+          ? normalizeRegistrationFee(editingApplicant.registrationFeeAmount)
+          : DEFAULT_REGISTRATION_FEE;
+      setFeeInput(String(restored));
+    }
   };
 
   const handlePromoSelect = (promoName: string) => {
@@ -420,6 +469,10 @@ export function ApplicantFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (feeInput.trim() === '') {
+      setError('Nominal Biaya Pendaftaran wajib diisi (isi 0 jika gratis).');
+      return;
+    }
     const validationErr = validateApplicantInput(form);
     if (validationErr) {
       setError(validationErr);
@@ -999,6 +1052,86 @@ export function ApplicantFormModal({
                   />
                 </div>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Status Pembayaran Biaya Awal Tahun *
+                </label>
+                <select
+                  value={form.paymentStatus}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      paymentStatus: e.target.value as PaymentStatus,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                >
+                  {PAYMENT_STATUS_OPTIONS.map((pst) => (
+                    <option key={pst} value={pst}>
+                      {PAYMENT_STATUS_LABELS[pst]}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                  {form.track === 'internal_sma'
+                    ? 'Untuk status pembayaran biaya awal tahun (bukan pilihan status biaya pendaftaran).'
+                    : 'Untuk status pembayaran biaya awal tahun (bukan hanya biaya pendaftaran): Belum Bayar → Lunas Pendaftaran → Cicilan → Lunas Daftar Ulang.'}
+                </p>
+              </div>
+
+              <div>
+                <label
+                  className={`block text-xs font-medium mb-1 ${
+                    form.track === 'internal_sma'
+                      ? 'text-slate-400'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  Nominal Biaya Pendaftaran (Rp){' '}
+                  {form.track === 'internal_sma' ? '(Tidak Berbayar)' : '*'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  step={1000}
+                  disabled={form.track === 'internal_sma'}
+                  value={form.track === 'internal_sma' ? '0' : feeInput}
+                  onChange={(e) => {
+                    if (form.track === 'internal_sma') return;
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setFeeInput('');
+                      return;
+                    }
+                    const parsed = Math.max(0, Math.round(Number(raw)));
+                    if (Number.isFinite(parsed)) {
+                      setFeeInput(raw);
+                      setForm({
+                        ...form,
+                        registrationFeeAmount: Math.min(100000000, parsed),
+                      });
+                    }
+                  }}
+                  placeholder={form.track === 'internal_sma' ? '0' : '300000'}
+                  className={`w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none ${
+                    form.track === 'internal_sma'
+                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                      : 'border-slate-200 focus:border-teal-700'
+                  }`}
+                  required={form.track !== 'internal_sma'}
+                />
+                <p className="text-[11px] text-slate-500 mt-1 leading-tight tabular-nums">
+                  {form.track === 'internal_sma'
+                    ? 'Nonaktif — seluruh pendaftar internal tidak berbayar (Rp 0).'
+                    : feeInput.trim() === ''
+                      ? 'Isi 0 jika gratis biaya pendaftaran'
+                      : `Terbaca: ${formatRupiah(form.registrationFeeAmount)}${form.registrationFeeAmount === 0 ? ' (Gratis)' : ''} · Default Rp 300.000`}
+                </p>
+              </div>
             </div>
 
             {needsReason && (

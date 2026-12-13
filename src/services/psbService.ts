@@ -21,11 +21,15 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
+  DEFAULT_REGISTRATION_FEE,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
   normalizeInfoSourceOption,
+  normalizePaymentStatus,
+  normalizeRegistrationFee,
+  PaymentStatus,
   RegistrationStatus,
   shouldMigrateApplicantInfoSourceToSibling,
   shouldMigrateLeadInfoSourceToSibling,
@@ -80,6 +84,11 @@ export function subscribeApplicants(
             : rawPromo,
           infoSource: normalizeInfoSourceOption(data.infoSource),
           infoSourceDetail: data.infoSourceDetail || '',
+          paymentStatus: normalizePaymentStatus(data.paymentStatus),
+          registrationFeeAmount:
+            data.track === 'internal_sma'
+              ? 0
+              : normalizeRegistrationFee(data.registrationFeeAmount),
           registrationDate: data.registrationDate || fallbackDate,
         };
       });
@@ -189,6 +198,8 @@ export async function updateApplicantStatus(
     statusReason: string;
     selectionSchedule: string;
     followUpNotes: string;
+    paymentStatus?: PaymentStatus;
+    registrationFeeAmount?: number;
   }
 ): Promise<void> {
   if (
@@ -203,21 +214,53 @@ export async function updateApplicantStatus(
   }
 
   const path = `applicants/${applicantId}`;
+  const updateBody: Record<string, unknown> = {
+    status: payload.status,
+    statusCategoryReason:
+      payload.status === 'ragu' || payload.status === 'mengundurkan_diri'
+        ? payload.statusCategoryReason.trim().slice(0, 100)
+        : '',
+    statusReason:
+      payload.status === 'ragu' || payload.status === 'mengundurkan_diri'
+        ? payload.statusReason.trim().slice(0, 500)
+        : '',
+    selectionSchedule: payload.selectionSchedule.trim().slice(0, 80),
+    followUpNotes: payload.followUpNotes.trim().slice(0, 500),
+    updatedAt: serverTimestamp(),
+  };
+  if (payload.paymentStatus !== undefined) {
+    updateBody.paymentStatus = normalizePaymentStatus(payload.paymentStatus);
+  }
+  if (payload.registrationFeeAmount !== undefined) {
+    updateBody.registrationFeeAmount = normalizeRegistrationFee(
+      payload.registrationFeeAmount
+    );
+  }
+
   try {
-    await updateDoc(doc(db, 'applicants', applicantId), {
-      status: payload.status,
-      statusCategoryReason:
-        payload.status === 'ragu' || payload.status === 'mengundurkan_diri'
-          ? payload.statusCategoryReason.trim().slice(0, 100)
-          : '',
-      statusReason:
-        payload.status === 'ragu' || payload.status === 'mengundurkan_diri'
-          ? payload.statusReason.trim().slice(0, 500)
-          : '',
-      selectionSchedule: payload.selectionSchedule.trim().slice(0, 80),
-      followUpNotes: payload.followUpNotes.trim().slice(0, 500),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'applicants', applicantId), updateBody);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateApplicantPaymentStatus(
+  applicantId: string,
+  paymentStatus: PaymentStatus,
+  registrationFeeAmount?: number
+): Promise<void> {
+  const path = `applicants/${applicantId}`;
+  const updateBody: Record<string, unknown> = {
+    paymentStatus: normalizePaymentStatus(paymentStatus),
+    updatedAt: serverTimestamp(),
+  };
+  if (registrationFeeAmount !== undefined) {
+    updateBody.registrationFeeAmount = normalizeRegistrationFee(
+      registrationFeeAmount
+    );
+  }
+  try {
+    await updateDoc(doc(db, 'applicants', applicantId), updateBody);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -506,6 +549,8 @@ export async function seedSamplePsbData(
         statusCategoryReason: '',
         statusReason: '',
         selectionSchedule: '',
+        paymentStatus: 'lunas_pendaftaran',
+        registrationFeeAmount: 0,
         followUpNotes: 'Berkas rapor kelas 7-8 sudah lengkap, siap lanjut ke SMA IT.',
         linkedLeadId: '',
         registrationDate: '2026-09-12',
@@ -533,6 +578,8 @@ export async function seedSamplePsbData(
         statusCategoryReason: 'Menunggu Diskusi Keluarga Besar',
         statusReason: 'Orang tua masih mendiskusikan pilihan peminatan saintek di SMA IT atau program khusus tahfidz.',
         selectionSchedule: '',
+        paymentStatus: 'belum_bayar',
+        registrationFeeAmount: 0,
         followUpNotes: 'Dijadwalkan konsultasi kurikulum SMA IT dengan Wakil Kurikulum pekan ini.',
         linkedLeadId: '',
         registrationDate: '2026-10-08',
@@ -560,6 +607,8 @@ export async function seedSamplePsbData(
         statusCategoryReason: '',
         statusReason: '',
         selectionSchedule: 'Lulus Seleksi Gelombang 1',
+        paymentStatus: 'lunas_daftar_ulang',
+        registrationFeeAmount: 0,
         followUpNotes: 'Hafalan 8 juz terverifikasi, sudah konfirmasi daftar ulang.',
         linkedLeadId: '',
         registrationDate: '2026-10-21',
@@ -587,6 +636,8 @@ export async function seedSamplePsbData(
         statusCategoryReason: '',
         statusReason: '',
         selectionSchedule: 'Menunggu Verifikasi Berkas',
+        paymentStatus: 'lunas_pendaftaran',
+        registrationFeeAmount: 150000,
         followUpNotes: 'Baru melunasi biaya formulir pendaftaran awal tahun, perlu kirim panduan tes masuk.',
         linkedLeadId: '',
         registrationDate: '2026-09-24',
@@ -614,6 +665,8 @@ export async function seedSamplePsbData(
         statusCategoryReason: 'Diterima di Sekolah Negeri / Unggulan Lain',
         statusReason: 'Calon santri diterima jalur prestasi di SMAN unggulan dekat rumah orang tua di Bekasi.',
         selectionSchedule: '',
+        paymentStatus: 'belum_bayar',
+        registrationFeeAmount: DEFAULT_REGISTRATION_FEE,
         followUpNotes: 'Wali santri sudah mengonfirmasi pengunduran diri dengan baik melalui telepon.',
         linkedLeadId: '',
         registrationDate: '2026-11-05',
@@ -641,6 +694,8 @@ export async function seedSamplePsbData(
         statusCategoryReason: '',
         statusReason: '',
         selectionSchedule: 'Minggu, 20 Des 2026 · 09.00 WIB',
+        paymentStatus: 'lunas_pendaftaran',
+        registrationFeeAmount: 0,
         followUpNotes: 'Adik dari santri kelas 10 SMA IT; orang tua meminta jadwal tes offline.',
         linkedLeadId: '',
         registrationDate: '2026-12-03',

@@ -128,6 +128,17 @@
           "maxLength": 80,
           "description": "Jadwal atau keterangan tes seleksi."
         },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["belum_bayar", "lunas_pendaftaran", "cicilan_daftar_ulang", "lunas_daftar_ulang"],
+          "description": "Status pembayaran pendaftaran & daftar ulang santri."
+        },
+        "registrationFeeAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000000,
+          "description": "Nominal biaya pendaftaran dalam Rupiah (bawaan 300000, dapat diubah untuk tarif promo atau gratis)."
+        },
         "followUpNotes": {
           "type": "string",
           "maxLength": 500,

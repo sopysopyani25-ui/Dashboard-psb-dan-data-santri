@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react';
 import { Calendar, Edit3, RefreshCw } from 'lucide-react';
 import {
   Applicant,
+  formatRupiah,
   RegistrationStatus,
   STATUS_LABELS,
   TRACK_LABELS,
 } from '../types/psb';
-import { StatusLabel } from './StatusLabel';
+import { PaymentStatusBadge, StatusLabel } from './StatusLabel';
 
 interface PipelineViewProps {
   applicants: Applicant[];
@@ -176,6 +177,10 @@ export function PipelineView({
                   </span>
                   <span className="text-xs text-slate-400">·</span>
                   <StatusLabel status={item.status} />
+                  <PaymentStatusBadge status={item.paymentStatus} />
+                  <span className="text-[11px] text-slate-500 font-mono tabular-nums">
+                    {formatRupiah(item.registrationFeeAmount)}
+                  </span>
                 </div>
 
                 <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">

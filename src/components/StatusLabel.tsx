@@ -10,6 +10,8 @@ import {
   LEAD_FOLLOWUP_LABELS,
   LeadCategory,
   LeadFollowUpStatus,
+  PAYMENT_STATUS_LABELS,
+  PaymentStatus,
   RegistrationStatus,
   STATUS_LABELS,
 } from '../types/psb';
@@ -31,6 +33,23 @@ export function StatusLabel({ status }: { status: RegistrationStatus }) {
     <span className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${textColor}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" />
       <span>{STATUS_LABELS[status]}</span>
+    </span>
+  );
+}
+
+export const PAYMENT_STATUS_BADGE_STYLES: Record<PaymentStatus, string> = {
+  belum_bayar: 'bg-red-50 text-red-700 border-red-200',
+  lunas_pendaftaran: 'bg-teal-50 text-teal-800 border-teal-200',
+  cicilan_daftar_ulang: 'bg-sky-50 text-sky-800 border-sky-200',
+  lunas_daftar_ulang: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+};
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold border rounded-md whitespace-nowrap ${PAYMENT_STATUS_BADGE_STYLES[status]}`}
+    >
+      {PAYMENT_STATUS_LABELS[status]}
     </span>
   );
 }

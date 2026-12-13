@@ -4,11 +4,15 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
+  DEFAULT_REGISTRATION_FEE,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   Lead,
   LeadFormInput,
   normalizeInfoSourceOption,
+  normalizePaymentStatus,
+  normalizeRegistrationFee,
+  PaymentStatus,
   RegistrationStatus,
   shouldMigrateApplicantInfoSourceToSibling,
   shouldMigrateLeadInfoSourceToSibling,
@@ -30,9 +34,14 @@ const LOCAL_PROMO60_MIGRATED_KEY = 'psb_promo60_migration_v2';
 const LOCAL_SIBLING_MIGRATED_KEY = 'psb_sibling_source_migration_v2';
 const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
 
-type StoredApplicant = Omit<Applicant, 'createdAt' | 'updatedAt' | 'academicYear'> & {
+type StoredApplicant = Omit<
+  Applicant,
+  'createdAt' | 'updatedAt' | 'academicYear' | 'paymentStatus' | 'registrationFeeAmount'
+> & {
   academicYear?: string;
   infoSourceDetail?: string;
+  paymentStatus?: PaymentStatus;
+  registrationFeeAmount?: number;
   createdAtMs: number;
   updatedAtMs: number;
 };
@@ -66,6 +75,11 @@ function toApplicant(raw: StoredApplicant): Applicant {
     promoBenefit: isLegacyPromoBenefit(rawPromo) ? DEFAULT_PROMO_BENEFIT : rawPromo,
     infoSource: normalizeInfoSourceOption(raw.infoSource),
     infoSourceDetail: raw.infoSourceDetail || '',
+    paymentStatus: normalizePaymentStatus(raw.paymentStatus),
+    registrationFeeAmount:
+      raw.track === 'internal_sma'
+        ? 0
+        : normalizeRegistrationFee(raw.registrationFeeAmount),
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
@@ -305,6 +319,8 @@ export function updateLocalApplicantStatus(
     statusReason: string;
     selectionSchedule: string;
     followUpNotes: string;
+    paymentStatus?: PaymentStatus;
+    registrationFeeAmount?: number;
   }
 ): void {
   if (
@@ -336,6 +352,43 @@ export function updateLocalApplicantStatus(
                 : '',
             selectionSchedule: payload.selectionSchedule.trim().slice(0, 80),
             followUpNotes: payload.followUpNotes.trim().slice(0, 500),
+            ...(payload.paymentStatus !== undefined
+              ? { paymentStatus: normalizePaymentStatus(payload.paymentStatus) }
+              : {}),
+            ...(payload.registrationFeeAmount !== undefined
+              ? {
+                  registrationFeeAmount: normalizeRegistrationFee(
+                    payload.registrationFeeAmount
+                  ),
+                }
+              : {}),
+            updatedAtMs: now,
+          }
+        : item
+    )
+  );
+}
+
+export function updateLocalApplicantPaymentStatus(
+  applicantId: string,
+  paymentStatus: PaymentStatus,
+  registrationFeeAmount?: number
+): void {
+  const current = readStoredApplicants();
+  const now = Date.now();
+  writeStoredApplicants(
+    current.map((item) =>
+      item.id === applicantId
+        ? {
+            ...item,
+            paymentStatus: normalizePaymentStatus(paymentStatus),
+            ...(registrationFeeAmount !== undefined
+              ? {
+                  registrationFeeAmount: normalizeRegistrationFee(
+                    registrationFeeAmount
+                  ),
+                }
+              : {}),
             updatedAtMs: now,
           }
         : item
@@ -522,6 +575,8 @@ export function seedLocalSampleData(
       statusCategoryReason: '',
       statusReason: '',
       selectionSchedule: '',
+      paymentStatus: 'lunas_pendaftaran',
+      registrationFeeAmount: 0,
       followUpNotes: 'Berkas rapor kelas 7-8 sudah lengkap, siap lanjut ke SMA IT.',
       linkedLeadId: '',
       registrationDate: '2026-09-12',
@@ -554,6 +609,8 @@ export function seedLocalSampleData(
       statusReason:
         'Orang tua masih mendiskusikan pilihan peminatan saintek di SMA IT atau program khusus tahfidz.',
       selectionSchedule: '',
+      paymentStatus: 'belum_bayar',
+      registrationFeeAmount: 0,
       followUpNotes:
         'Dijadwalkan konsultasi kurikulum SMA IT dengan Wakil Kurikulum pekan ini.',
       linkedLeadId: '',
@@ -586,6 +643,8 @@ export function seedLocalSampleData(
       statusCategoryReason: '',
       statusReason: '',
       selectionSchedule: 'Lulus Seleksi Gelombang 1',
+      paymentStatus: 'lunas_daftar_ulang',
+      registrationFeeAmount: 0,
       followUpNotes: 'Hafalan 8 juz terverifikasi, sudah konfirmasi daftar ulang.',
       linkedLeadId: '',
       registrationDate: '2026-10-21',
@@ -617,6 +676,8 @@ export function seedLocalSampleData(
       statusCategoryReason: '',
       statusReason: '',
       selectionSchedule: 'Menunggu Verifikasi Berkas',
+      paymentStatus: 'lunas_pendaftaran',
+      registrationFeeAmount: 150000,
       followUpNotes:
         'Baru melunasi biaya formulir pendaftaran awal tahun, perlu kirim panduan tes masuk.',
       linkedLeadId: '',
@@ -650,6 +711,8 @@ export function seedLocalSampleData(
       statusReason:
         'Calon santri diterima jalur prestasi di SMAN unggulan dekat rumah orang tua di Bekasi.',
       selectionSchedule: '',
+      paymentStatus: 'belum_bayar',
+      registrationFeeAmount: DEFAULT_REGISTRATION_FEE,
       followUpNotes:
         'Wali santri sudah mengonfirmasi pengunduran diri dengan baik melalui telepon.',
       linkedLeadId: '',
@@ -682,6 +745,8 @@ export function seedLocalSampleData(
       statusCategoryReason: '',
       statusReason: '',
       selectionSchedule: 'Minggu, 20 Des 2026 · 09.00 WIB',
+      paymentStatus: 'lunas_pendaftaran',
+      registrationFeeAmount: 0,
       followUpNotes:
         'Adik dari santri kelas 10 SMA IT; orang tua meminta jadwal tes offline.',
       linkedLeadId: '',
