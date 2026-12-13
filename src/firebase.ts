@@ -8,10 +8,16 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'sopysopyani25@gmail.com';
+export const ADMISI_DEFAULT_EMAIL = 'admisihumasmedia@gmail.com';
 export const BOOTSTRAPPED_ADMIN_EMAILS = [
   'sopysopyani25@gmail.com',
   'admisihumasmedia@gmail.com',
 ] as const;
+
+export function isAdmisiDefaultEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === ADMISI_DEFAULT_EMAIL.toLowerCase();
+}
 
 export function isBootstrappedAdminEmail(email?: string | null): boolean {
   if (!email) return false;

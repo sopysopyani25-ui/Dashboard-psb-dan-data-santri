@@ -31,6 +31,11 @@ service cloud.firestore {
       return id is string && id.size() >= 3 && id.size() <= 150 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
+    function isAdmisiDefault() {
+      return isVerified() &&
+        request.auth.token.email.lower() == 'admisihumasmedia@gmail.com';
+    }
+
     function isAdmin() {
       return isVerified() && (
         request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com'] ||
@@ -49,6 +54,18 @@ service cloud.firestore {
 
     function hasTeamAccess() {
       return isAdmin() || isTeamPinMember();
+    }
+
+    function isTuPinMember() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/tuMembers/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/workspaceSecret/tuPin) &&
+        get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data.pinHash ==
+          get(/databases/$(database)/documents/workspaceSecret/tuPin).data.pinHash;
+    }
+
+    function hasTuAccess() {
+      return isAdmisiDefault() || (!isAdmin() && isTuPinMember());
     }
 
     function isOwner(data) {
@@ -351,15 +368,25 @@ service cloud.firestore {
 
     // --- Collection: applicants ---
     match /applicants/{applicantId} {
-      allow get: if isVerified() && isValidId(applicantId) && (hasTeamAccess() || isOwner(existing()));
-      allow list: if isVerified() && (hasTeamAccess() || resource.data.createdBy == request.auth.uid);
+      allow get: if isVerified() && isValidId(applicantId) && (hasTeamAccess() || hasTuAccess() || isOwner(existing()));
+      allow list: if isVerified() && (hasTeamAccess() || hasTuAccess() || resource.data.createdBy == request.auth.uid);
 
       allow create: if isVerified() &&
         isValidId(applicantId) &&
         isValidApplicant(incoming()) &&
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          hasTuAccess() ||
+          (
+            (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']) &&
+            (!('annualFeePaidAmount' in incoming()) || incoming().annualFeePaidAmount == 0) &&
+            (!('annualFeePayments' in incoming()) || incoming().annualFeePayments.size() == 0) &&
+            (!('internalDiscountScheme' in incoming()) || incoming().internalDiscountScheme == 'none') &&
+            (!('internalCustomDiscountAmount' in incoming()) || incoming().internalCustomDiscountAmount == 0)
+          )
+        );
 
       allow update: if isVerified() &&
         isValidId(applicantId) &&
@@ -367,27 +394,54 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (hasTeamAccess() || (isOwner(existing()) && existing().status != 'mengundurkan_diri')) &&
         (
-          hasTeamAccess() ||
-          // Action: Update Registration Status, Reason & Payment
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'updatedAt']) ||
-          // Action: Quick Update Payment Status & TU Annual Fee Payments
-          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'registrationFeeAmount', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'annualFeePaidAmount', 'annualFeePayments', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'annualFeePaidAmount', 'annualFeePayments', 'internalDiscountScheme', 'internalCustomDiscountAmount', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'internalDiscountScheme', 'internalCustomDiscountAmount', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
-          // Action: Edit Applicant Profile & Details
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
-            'originClass', 'domicileCity', 'domicileProvince', 'domicileAddress',
-            'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
-            'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
-            'statusCategoryReason', 'statusReason', 'selectionSchedule',
-            'paymentStatus', 'registrationFeeAmount',
-            'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
-          ])
+          (
+            hasTuAccess() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'annualFeePaidAmount', 'annualFeePayments',
+              'internalDiscountScheme', 'internalCustomDiscountAmount', 'updatedAt'
+            ])
+          ) ||
+          (
+            hasTeamAccess() &&
+            !incoming().diff(existing()).affectedKeys().hasAny([
+              'annualFeePaidAmount', 'annualFeePayments',
+              'internalDiscountScheme', 'internalCustomDiscountAmount'
+            ]) &&
+            (
+              !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
+              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+            )
+          ) ||
+          (
+            isOwner(existing()) &&
+            existing().status != 'mengundurkan_diri' &&
+            !incoming().diff(existing()).affectedKeys().hasAny([
+              'annualFeePaidAmount', 'annualFeePayments',
+              'internalDiscountScheme', 'internalCustomDiscountAmount'
+            ]) &&
+            (
+              !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
+              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+            ) &&
+            (
+              // Action: Update Registration Status, Reason & Payment
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'updatedAt']) ||
+              // Action: Quick Update Registration Payment Status
+              incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'registrationFeeAmount', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
+              // Action: Edit Applicant Profile & Details
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
+                'originClass', 'domicileCity', 'domicileProvince', 'domicileAddress',
+                'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
+                'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
+                'statusCategoryReason', 'statusReason', 'selectionSchedule',
+                'paymentStatus', 'registrationFeeAmount',
+                'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
+              ])
+            )
+          )
         );
 
       allow delete: if isVerified() && isValidId(applicantId) && (hasTeamAccess() || isOwner(existing()));
@@ -516,10 +570,21 @@ service cloud.firestore {
     match /workspaceSettings/{settingId} {
       allow get: if isVerified() && settingId == 'shared';
       allow list: if false;
-      allow create, update: if hasTeamAccess() &&
-        settingId == 'shared' &&
+      allow create: if settingId == 'shared' &&
         isValidWorkspaceSetting(incoming()) &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          (hasTeamAccess() && !('tuTariffs' in incoming())) ||
+          hasTuAccess()
+        );
+      allow update: if settingId == 'shared' &&
+        isValidWorkspaceSetting(incoming()) &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasTeamAccess() && hasTuAccess()) ||
+          (hasTeamAccess() && !('tuTariffs' in incoming().diff(existing()).affectedKeys())) ||
+          (hasTuAccess() && incoming().diff(existing()).affectedKeys().hasOnly(['tuTariffs', 'updatedAt']))
+        );
       allow delete: if false;
     }
 
@@ -550,13 +615,15 @@ service cloud.firestore {
 
     // --- Collection: workspaceSecret ---
     match /workspaceSecret/{secretId} {
-      allow get: if isAdmin() && secretId == 'teamPin';
+      allow get: if (isAdmin() && secretId == 'teamPin') || (isAdmisiDefault() && secretId == 'tuPin');
       allow list: if false;
-      allow create, update: if isAdmin() &&
-        secretId == 'teamPin' &&
-        isValidTeamPinSecret(incoming()) &&
-        incoming().updatedAt == request.time;
-      allow delete: if isAdmin() && secretId == 'teamPin';
+      allow create, update: if isValidTeamPinSecret(incoming()) &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && secretId == 'teamPin') ||
+          (isAdmisiDefault() && secretId == 'tuPin')
+        );
+      allow delete: if (isAdmin() && secretId == 'teamPin') || (isAdmisiDefault() && secretId == 'tuPin');
     }
 
     // --- Collection: teamMembers ---
@@ -572,6 +639,22 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/workspaceSecret/teamPin) &&
         incoming().pinHash == get(/databases/$(database)/documents/workspaceSecret/teamPin).data.pinHash;
       allow delete: if isVerified() && isValidId(uid) && (isAdmin() || request.auth.uid == uid);
+    }
+
+    // --- Collection: tuMembers ---
+    match /tuMembers/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (isAdmisiDefault() || request.auth.uid == uid);
+      allow list: if isAdmisiDefault();
+      allow create, update: if isVerified() &&
+        !isAdmin() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidTeamMember(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/workspaceSecret/tuPin) &&
+        incoming().pinHash == get(/databases/$(database)/documents/workspaceSecret/tuPin).data.pinHash;
+      allow delete: if isVerified() && isValidId(uid) && (isAdmisiDefault() || request.auth.uid == uid);
     }
   }
 }

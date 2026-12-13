@@ -7,6 +7,7 @@ import {
   GraduationCap,
   KeyRound,
   LayoutDashboard,
+  Lock,
   LogIn,
   LogOut,
   PhoneCall,
@@ -28,6 +29,7 @@ interface SidebarProps {
   teamName: string;
   pendingRequestsCount?: number;
   onJoinWithPin?: (pin: string) => Promise<void>;
+  onJoinWithTuPin?: (pin: string) => Promise<void>;
   onOpenTaModal?: () => void;
   onSwitchPortal: (portal: 'hub' | 'psb' | 'santri' | 'alumni') => void;
   onNavigatePsb: (view: ActiveView) => void;
@@ -62,6 +64,7 @@ export function Sidebar({
   teamName,
   pendingRequestsCount = 0,
   onJoinWithPin,
+  onJoinWithTuPin,
   onOpenTaModal,
   onSwitchPortal,
   onNavigatePsb,
@@ -77,51 +80,57 @@ export function Sidebar({
     user,
     authReady,
     isAdmin,
+    isAdmisiDefault,
     hasTeamAccess,
+    hasTuAccess,
     signingIn,
     signInWithGoogle,
     logout,
   } = useAuth();
   const [pinInput, setPinInput] = useState('');
+  const [pinMode, setPinMode] = useState<'team' | 'tu'>('team');
   const [pinError, setPinError] = useState<string | null>(null);
   const [verifyingPin, setVerifyingPin] = useState(false);
   const isCloudUser = Boolean(user && user.emailVerified);
   const isCloudMode = Boolean(authReady && isCloudUser);
+  const isPureTuUser = isCloudMode && !hasTeamAccess && hasTuAccess;
 
   const psbNavItems: Array<{
     id: ActiveView;
     label: string;
     count?: number;
     Icon: typeof LayoutDashboard;
-  }> = [
-    { id: 'overview', label: 'Ringkasan PSB', Icon: LayoutDashboard },
-    {
-      id: 'internal',
-      label: 'Internal SMP → SMA',
-      count: psbCounts.internalSma,
-      Icon: GraduationCap,
-    },
-    {
-      id: 'external',
-      label: 'Eksternal SMP & SMA',
-      count: psbCounts.externalAll,
-      Icon: Users,
-    },
-    {
-      id: 'pipeline',
-      label: 'Tahap Status Pendaftaran',
-      count: psbCounts.doubtOrWithdrawn,
-      Icon: GitBranch,
-    },
-    {
-      id: 'leads',
-      label: 'Kontak Leads',
-      count: psbCounts.leadsTotal,
-      Icon: PhoneCall,
-    },
-    { id: 'tu_finance', label: 'Keuangan Awal Tahun', Icon: Wallet },
-    { id: 'analytics', label: 'Laporan & Analitik', Icon: BarChart3 },
-  ];
+  }> = isPureTuUser
+    ? [{ id: 'tu_finance', label: 'Keuangan Awal Tahun', Icon: Wallet }]
+    : [
+        { id: 'overview', label: 'Ringkasan PSB', Icon: LayoutDashboard },
+        {
+          id: 'internal',
+          label: 'Internal SMP → SMA',
+          count: psbCounts.internalSma,
+          Icon: GraduationCap,
+        },
+        {
+          id: 'external',
+          label: 'Eksternal SMP & SMA',
+          count: psbCounts.externalAll,
+          Icon: Users,
+        },
+        {
+          id: 'pipeline',
+          label: 'Tahap Status Pendaftaran',
+          count: psbCounts.doubtOrWithdrawn,
+          Icon: GitBranch,
+        },
+        {
+          id: 'leads',
+          label: 'Kontak Leads',
+          count: psbCounts.leadsTotal,
+          Icon: PhoneCall,
+        },
+        { id: 'tu_finance', label: 'Keuangan Awal Tahun', Icon: Wallet },
+        { id: 'analytics', label: 'Laporan & Analitik', Icon: BarChart3 },
+      ];
 
   const santriNavItems: Array<{
     id: SantriActiveTab;
@@ -294,14 +303,18 @@ export function Sidebar({
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{label}</span>
                   </span>
-                  {typeof count === 'number' && (
-                    <span
-                      className={`font-mono text-xs tabular-nums ${
-                        active ? 'text-teal-100' : 'text-slate-400'
-                      }`}
-                    >
-                      {count}
-                    </span>
+                  {id === 'tu_finance' && isCloudMode && !hasTuAccess ? (
+                    <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  ) : (
+                    typeof count === 'number' && (
+                      <span
+                        className={`font-mono text-xs tabular-nums ${
+                          active ? 'text-teal-100' : 'text-slate-400'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )
                   )}
                 </button>
               );
@@ -391,56 +404,109 @@ export function Sidebar({
                 {user?.email || '-'} ·{' '}
                 {!authReady
                   ? 'Memeriksa akses...'
-                  : isAdmin
-                    ? 'Admin'
-                    : hasTeamAccess
-                      ? 'Tim Aktif'
-                      : 'Belum Verifikasi'}
+                  : isAdmisiDefault
+                    ? 'Admisi Default'
+                    : isAdmin
+                      ? 'Admin (Non-TU)'
+                      : hasTeamAccess && hasTuAccess
+                        ? 'Tim PSB & TU'
+                        : hasTuAccess
+                          ? 'Tim TU Aktif'
+                          : hasTeamAccess
+                            ? 'Tim Aktif'
+                            : 'Belum Verifikasi'}
               </div>
             </div>
-            {isCloudMode && !hasTeamAccess && onJoinWithPin && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setPinError(null);
-                  setVerifyingPin(true);
-                  try {
-                    await onJoinWithPin(pinInput);
-                    setPinInput('');
-                  } catch (err) {
-                    setPinError(
-                      err instanceof Error ? err.message : 'PIN salah.'
-                    );
-                  } finally {
-                    setVerifyingPin(false);
-                  }
-                }}
-                className="space-y-1.5"
-              >
-                <div className="flex gap-1">
-                  <input
-                    type="text"
-                    value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value)}
-                    placeholder="Kode PIN Tim..."
-                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-slate-800 border border-slate-700 text-white rounded-md focus:outline-none focus:border-teal-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={verifyingPin || pinInput.trim().length < 4}
-                    className="px-2.5 py-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
-                    title="Verifikasi Kode PIN Tim"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                {pinError && (
-                  <div className="text-[11px] text-red-300 leading-snug">
-                    {pinError}
+            {isCloudMode &&
+              ((!hasTeamAccess && (onJoinWithPin || onJoinWithTuPin)) ||
+                (!isAdmin && !hasTuAccess && onJoinWithTuPin)) && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setPinError(null);
+                    setVerifyingPin(true);
+                    try {
+                      const effectiveMode = hasTeamAccess ? 'tu' : pinMode;
+                      if (effectiveMode === 'tu' && onJoinWithTuPin) {
+                        await onJoinWithTuPin(pinInput);
+                      } else if (onJoinWithPin) {
+                        await onJoinWithPin(pinInput);
+                      }
+                      setPinInput('');
+                    } catch (err) {
+                      setPinError(
+                        err instanceof Error ? err.message : 'PIN salah.'
+                      );
+                    } finally {
+                      setVerifyingPin(false);
+                    }
+                  }}
+                  className="space-y-1.5"
+                >
+                  {!hasTeamAccess && !hasTuAccess && onJoinWithPin && onJoinWithTuPin && (
+                    <div className="grid grid-cols-2 gap-1 bg-slate-800 p-0.5 rounded-md">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinMode('team');
+                          setPinError(null);
+                        }}
+                        className={`py-1 text-[10px] font-semibold rounded cursor-pointer ${
+                          pinMode === 'team'
+                            ? 'bg-slate-700 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        PIN Panitia
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinMode('tu');
+                          setPinError(null);
+                        }}
+                        className={`py-1 text-[10px] font-semibold rounded cursor-pointer ${
+                          pinMode === 'tu'
+                            ? 'bg-teal-700 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        PIN Tim TU
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex gap-1">
+                    <input
+                      type="text"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder={
+                        hasTeamAccess || pinMode === 'tu'
+                          ? 'Kode PIN Tim TU...'
+                          : 'Kode PIN Tim...'
+                      }
+                      className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-slate-800 border border-slate-700 text-white rounded-md focus:outline-none focus:border-teal-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={verifyingPin || pinInput.trim().length < 4}
+                      className="px-2.5 py-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+                      title={
+                        hasTeamAccess || pinMode === 'tu'
+                          ? 'Verifikasi PIN Tim TU'
+                          : 'Verifikasi Kode PIN Tim'
+                      }
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                )}
-              </form>
-            )}
+                  {pinError && (
+                    <div className="text-[11px] text-red-300 leading-snug">
+                      {pinError}
+                    </div>
+                  )}
+                </form>
+              )}
             {isAdmin && pendingRequestsCount > 0 && onOpenTaModal && (
               <button
                 type="button"

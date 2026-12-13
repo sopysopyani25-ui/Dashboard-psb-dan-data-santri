@@ -20,6 +20,7 @@ import {
   shiftAcademicYear,
 } from '../services/academicYearService';
 import {
+  ADMISI_DEFAULT_EMAIL,
   BOOTSTRAPPED_ADMIN_EMAIL,
   BOOTSTRAPPED_ADMIN_EMAILS,
 } from '../firebase';
@@ -29,6 +30,8 @@ import {
   CloudAdminMember,
   CloudTeamMember,
   CloudTeamPinInfo,
+  CloudTuMember,
+  CloudTuPinInfo,
 } from '../services/cloudWorkspaceService';
 
 interface AcademicYearModalProps {
@@ -38,7 +41,9 @@ interface AcademicYearModalProps {
   allLeads: Lead[];
   isCloudMode: boolean;
   isAdmin: boolean;
+  isAdmisiDefault?: boolean;
   hasTeamAccess?: boolean;
+  hasTuAccess?: boolean;
   currentUserUid?: string;
   currentUserEmail?: string;
   cloudAdmins: CloudAdminMember[];
@@ -46,12 +51,18 @@ interface AcademicYearModalProps {
   cloudAccessRequests?: CloudAccessRequest[];
   teamPinInfo?: CloudTeamPinInfo | null;
   cloudTeamMembers?: CloudTeamMember[];
+  tuPinInfo?: CloudTuPinInfo | null;
+  cloudTuMembers?: CloudTuMember[];
   requestPending?: boolean;
   requestingAccess?: boolean;
   onSaveTeamPin?: (input: { pin: string; updatedBy: string }) => Promise<void>;
   onDeleteTeamPin?: () => Promise<void>;
   onRemoveTeamMember?: (uid: string) => Promise<void>;
   onJoinWithPin?: (pin: string) => Promise<void>;
+  onSaveTuPin?: (input: { pin: string; updatedBy: string }) => Promise<void>;
+  onDeleteTuPin?: () => Promise<void>;
+  onRemoveTuMember?: (uid: string) => Promise<void>;
+  onJoinWithTuPin?: (pin: string) => Promise<void>;
   onRequestAccess?: () => Promise<void>;
   onApproveAccessRequest?: (req: CloudAccessRequest) => Promise<void>;
   onRejectAccessRequest?: (uid: string) => Promise<void>;
@@ -84,7 +95,9 @@ export function AcademicYearModal({
   allLeads,
   isCloudMode,
   isAdmin,
+  isAdmisiDefault = false,
   hasTeamAccess = false,
+  hasTuAccess = false,
   currentUserUid,
   currentUserEmail,
   cloudAdmins,
@@ -92,12 +105,18 @@ export function AcademicYearModal({
   cloudAccessRequests = [],
   teamPinInfo = null,
   cloudTeamMembers = [],
+  tuPinInfo = null,
+  cloudTuMembers = [],
   requestPending = false,
   requestingAccess = false,
   onSaveTeamPin,
   onDeleteTeamPin,
   onRemoveTeamMember,
   onJoinWithPin,
+  onSaveTuPin,
+  onDeleteTuPin,
+  onRemoveTuMember,
+  onJoinWithTuPin,
   onRequestAccess,
   onApproveAccessRequest,
   onRejectAccessRequest,
@@ -117,6 +136,11 @@ export function AcademicYearModal({
   const [copiedPin, setCopiedPin] = useState(false);
   const [joinPinInput, setJoinPinInput] = useState('');
   const [joiningPin, setJoiningPin] = useState(false);
+  const [tuPinDraft, setTuPinDraft] = useState('');
+  const [savingTuPin, setSavingTuPin] = useState(false);
+  const [copiedTuPin, setCopiedTuPin] = useState(false);
+  const [joinTuPinInput, setJoinTuPinInput] = useState('');
+  const [joiningTuPin, setJoiningTuPin] = useState(false);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminEmailName, setNewAdminEmailName] = useState('');
   const [savingEmailAdmin, setSavingEmailAdmin] = useState(false);
@@ -492,6 +516,163 @@ export function AcademicYearModal({
                     </div>
                   )}
 
+                  {/* Card 2: Kode PIN Khusus Tim TU (Khusus Admisi Default — Tidak Terlihat Admin Lain) */}
+                  {isAdmisiDefault && onSaveTuPin ? (
+                    <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-teal-950">
+                          <KeyRound className="w-4 h-4 text-teal-700" />
+                          <span>
+                            Kode PIN Khusus Tim TU (Keuangan Awal Tahun)
+                          </span>
+                        </div>
+                        {tuPinInfo?.displayPin && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-mono font-bold bg-white border border-teal-300 text-teal-900 px-2.5 py-1 rounded-md">
+                              PIN TU: {tuPinInfo.displayPin}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(
+                                  tuPinInfo.displayPin
+                                );
+                                setCopiedTuPin(true);
+                                setTimeout(() => setCopiedTuPin(false), 2000);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-teal-300 text-teal-900 text-xs font-semibold rounded-md hover:bg-teal-100 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>{copiedTuPin ? 'Tersalin' : 'Salin'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-teal-900 leading-relaxed">
+                        Hanya <span className="font-mono font-semibold">{ADMISI_DEFAULT_EMAIL}</span> yang dapat melihat &amp; mengatur PIN ini. Bagikan 1 PIN ini khusus kepada petugas <span className="font-semibold">Tim TU</span> agar menu <span className="font-semibold">Keuangan Awal Tahun &amp; Input Pembayaran</span> terbuka (cukup 1x input di awal). Admin terdaftar lain tidak dapat mengakses/menginput pembayaran TU.
+                      </p>
+
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="text"
+                          value={tuPinDraft}
+                          onChange={(e) => setTuPinDraft(e.target.value)}
+                          placeholder={
+                            tuPinInfo?.displayPin
+                              ? 'Ketik PIN Tim TU baru...'
+                              : 'Buat Kode PIN Tim TU (contoh: TUPSB27)'
+                          }
+                          className="flex-1 min-w-[200px] px-3 py-2 text-xs font-mono bg-white border border-teal-200 rounded-lg focus:outline-none focus:border-teal-700"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingTuPin}
+                          onClick={async () => {
+                            setError(null);
+                            setNotice(null);
+                            setSavingTuPin(true);
+                            try {
+                              await onSaveTuPin({
+                                pin: tuPinDraft,
+                                updatedBy:
+                                  currentUserEmail || ADMISI_DEFAULT_EMAIL,
+                              });
+                              setNotice(
+                                `Kode PIN Tim TU berhasil ${tuPinInfo?.displayPin ? 'diganti' : 'disimpan'}.`
+                              );
+                              setTuPinDraft('');
+                            } catch (err) {
+                              setError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Gagal menyimpan Kode PIN Tim TU.'
+                              );
+                            } finally {
+                              setSavingTuPin(false);
+                            }
+                          }}
+                          className="px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer shrink-0"
+                        >
+                          {savingTuPin
+                            ? 'Menyimpan...'
+                            : tuPinInfo?.displayPin
+                              ? 'Ganti PIN TU'
+                              : 'Simpan PIN TU'}
+                        </button>
+                        {tuPinInfo?.displayPin && onDeleteTuPin && (
+                          <button
+                            type="button"
+                            disabled={savingTuPin}
+                            onClick={async () => {
+                              setError(null);
+                              setNotice(null);
+                              setSavingTuPin(true);
+                              try {
+                                await onDeleteTuPin();
+                                setNotice(
+                                  'Kode PIN Tim TU dinonaktifkan. Hanya Admisi Default yang dapat mengakses Keuangan Awal Tahun.'
+                                );
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Gagal menonaktifkan PIN Tim TU.'
+                                );
+                              } finally {
+                                setSavingTuPin(false);
+                              }
+                            }}
+                            className="px-3 py-2 bg-white border border-red-200 text-red-700 text-xs font-semibold rounded-lg hover:bg-red-50 disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            Nonaktifkan
+                          </button>
+                        )}
+                      </div>
+
+                      {cloudTuMembers.length > 0 && (
+                        <div className="pt-2 border-t border-teal-200/80 space-y-1.5">
+                          <div className="text-[11px] font-semibold text-teal-900 uppercase tracking-wide">
+                            Petugas Tim TU Terhubung ({cloudTuMembers.length})
+                          </div>
+                          <div className="bg-white border border-teal-200 rounded-lg divide-y divide-slate-100">
+                            {cloudTuMembers.map((member) => (
+                              <div
+                                key={member.uid}
+                                className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-slate-900 truncate">
+                                    {member.name}
+                                  </div>
+                                  <div className="text-slate-500 font-mono truncate">
+                                    {member.email}
+                                  </div>
+                                </div>
+                                {onRemoveTuMember && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onRemoveTuMember(member.uid)
+                                    }
+                                    title="Cabut akses Tim TU ini"
+                                    className="p-1.5 text-slate-400 hover:text-red-700 rounded-md cursor-pointer shrink-0"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 leading-relaxed">
+                      <span className="font-bold">Catatan Keuangan Awal Tahun (TU):</span> Kode PIN Tim TU &amp; akses Input Pembayaran hanya dikelola oleh Admisi Default (<span className="font-mono">{ADMISI_DEFAULT_EMAIL}</span>) dan Tim TU terverifikasi. Akun admin terdaftar tidak memiliki akses ke input pembayaran TU.
+                    </div>
+                  )}
+
                   <p className="text-xs text-slate-500 leading-relaxed pt-1">
                     Anda juga dapat mendaftarkan email Google sebagai <span className="font-semibold text-slate-700">Co-Admin</span> (bisa mengatur TA, mengganti PIN, dan mengelola admin baru jika ada panitia resign).
                   </p>
@@ -782,74 +963,132 @@ export function AcademicYearModal({
                     </details>
                   )}
                 </>
-              ) : hasTeamAccess ? (
-                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
-                  Akun Anda sudah terverifikasi menggunakan Kode PIN Tim dan terhubung ke 1 database bersama di semua perangkat.
-                </div>
               ) : (
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-3">
-                  <div>
-                    Masukkan <span className="font-semibold">Kode PIN Tim</span> dari admin/panitia untuk langsung membuka dan mengupdate 1 database bersama tanpa menunggu verifikasi:
-                  </div>
-                  {onJoinWithPin && (
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        type="text"
-                        value={joinPinInput}
-                        onChange={(e) => setJoinPinInput(e.target.value)}
-                        placeholder="Ketik Kode PIN Tim..."
-                        className="flex-1 min-w-[180px] px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
-                      />
-                      <button
-                        type="button"
-                        disabled={joiningPin || joinPinInput.trim().length < 4}
-                        onClick={async () => {
-                          setError(null);
-                          setNotice(null);
-                          setJoiningPin(true);
-                          try {
-                            await onJoinWithPin(joinPinInput);
-                            setJoinPinInput('');
-                            setNotice(
-                              'Kode PIN benar! Semua data bersama langsung terbuka.'
-                            );
-                          } catch (err) {
-                            setError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Kode PIN salah.'
-                            );
-                          } finally {
-                            setJoiningPin(false);
-                          }
-                        }}
-                        className="px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer shrink-0"
-                      >
-                        {joiningPin ? 'Memverifikasi...' : 'Buka Data Tim'}
-                      </button>
+                <div className="space-y-3">
+                  {hasTeamAccess ? (
+                    <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+                      Akun Anda sudah terverifikasi menggunakan Kode PIN Tim PSB dan terhubung ke database bersama di semua perangkat.
+                    </div>
+                  ) : (
+                    <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-3">
+                      <div>
+                        Masukkan <span className="font-semibold">Kode PIN Tim</span> dari admin/panitia untuk langsung membuka dan mengupdate 1 database bersama tanpa menunggu verifikasi:
+                      </div>
+                      {onJoinWithPin && (
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={joinPinInput}
+                            onChange={(e) => setJoinPinInput(e.target.value)}
+                            placeholder="Ketik Kode PIN Tim..."
+                            className="flex-1 min-w-[180px] px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
+                          />
+                          <button
+                            type="button"
+                            disabled={joiningPin || joinPinInput.trim().length < 4}
+                            onClick={async () => {
+                              setError(null);
+                              setNotice(null);
+                              setJoiningPin(true);
+                              try {
+                                await onJoinWithPin(joinPinInput);
+                                setJoinPinInput('');
+                                setNotice(
+                                  'Kode PIN benar! Semua data bersama langsung terbuka.'
+                                );
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Kode PIN salah.'
+                                );
+                              } finally {
+                                setJoiningPin(false);
+                              }
+                            }}
+                            className="px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            {joiningPin ? 'Memverifikasi...' : 'Buka Data Tim'}
+                          </button>
+                        </div>
+                      )}
+                      {onRequestAccess && (
+                        <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
+                          <button
+                            type="button"
+                            disabled={requestPending || requestingAccess}
+                            onClick={onRequestAccess}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline disabled:opacity-60 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>
+                              {requestingAccess
+                                ? 'Mengirim...'
+                                : requestPending
+                                  ? 'Permintaan sudah dikirim · Menunggu Admin'
+                                  : 'Atau minta ACC Admin tanpa PIN'}
+                            </span>
+                          </button>
+                          <span className="font-mono text-[11px] text-slate-500 select-all">
+                            ID: {currentUserUid || '-'}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
-                  {onRequestAccess && (
-                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
-                      <button
-                        type="button"
-                        disabled={requestPending || requestingAccess}
-                        onClick={onRequestAccess}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 hover:underline disabled:opacity-60 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>
-                          {requestingAccess
-                            ? 'Mengirim...'
-                            : requestPending
-                              ? 'Permintaan sudah dikirim · Menunggu Admin'
-                              : 'Atau minta ACC Admin tanpa PIN'}
-                        </span>
-                      </button>
-                      <span className="font-mono text-[11px] text-slate-500 select-all">
-                        ID: {currentUserUid || '-'}
-                      </span>
+
+                  {hasTuAccess ? (
+                    <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900">
+                      Akun Anda sudah terverifikasi menggunakan <span className="font-semibold">PIN Khusus Tim TU</span> (Keuangan Awal Tahun &amp; Input Pembayaran aktif).
                     </div>
+                  ) : (
+                    onJoinWithTuPin && (
+                      <div className="p-3.5 bg-teal-50/60 border border-teal-200 rounded-lg text-xs text-slate-700 space-y-2.5">
+                        <div>
+                          Khusus Petugas TU: masukkan <span className="font-semibold">PIN Khusus Tim TU</span> dari Admisi Default (cukup 1x di awal) untuk membuka menu Keuangan Awal Tahun &amp; Input Pembayaran:
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={joinTuPinInput}
+                            onChange={(e) => setJoinTuPinInput(e.target.value)}
+                            placeholder="Ketik PIN Khusus Tim TU..."
+                            className="flex-1 min-w-[180px] px-3 py-2 text-xs font-mono bg-white border border-teal-300 rounded-lg focus:outline-none focus:border-teal-700"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              joiningTuPin || joinTuPinInput.trim().length < 4
+                            }
+                            onClick={async () => {
+                              setError(null);
+                              setNotice(null);
+                              setJoiningTuPin(true);
+                              try {
+                                await onJoinWithTuPin(joinTuPinInput);
+                                setJoinTuPinInput('');
+                                setNotice(
+                                  'PIN Tim TU terverifikasi! Menu Keuangan Awal Tahun & Input Pembayaran kini aktif.'
+                                );
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'PIN Tim TU salah.'
+                                );
+                              } finally {
+                                setJoiningTuPin(false);
+                              }
+                            }}
+                            className="px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            {joiningTuPin
+                              ? 'Memverifikasi...'
+                              : 'Buka Keuangan TU'}
+                          </button>
+                        </div>
+                      </div>
+                    )
                   )}
                 </div>
               )}

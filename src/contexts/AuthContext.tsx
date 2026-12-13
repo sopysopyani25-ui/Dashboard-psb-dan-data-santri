@@ -7,17 +7,25 @@ import {
   signOut,
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db, isBootstrappedAdminEmail } from '../firebase';
+import {
+  auth,
+  db,
+  isAdmisiDefaultEmail,
+  isBootstrappedAdminEmail,
+} from '../firebase';
 
 interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  isAdmisiDefault: boolean;
   hasTeamAccess: boolean;
+  hasTuAccess: boolean;
   authError: string | null;
   signingIn: boolean;
   clearAuthError: () => void;
   markPinStale: () => void;
+  markTuPinStale: () => void;
   signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -44,7 +52,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdmisiDefault, setIsAdmisiDefault] = useState(false);
   const [hasTeamPin, setHasTeamPin] = useState(false);
+  const [hasTuPin, setHasTuPin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -52,6 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubAdminDoc: (() => void) | null = null;
     let unsubAdminEmailDoc: (() => void) | null = null;
     let unsubTeamMemberDoc: (() => void) | null = null;
+    let unsubTuMemberDoc: (() => void) | null = null;
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (unsubAdminDoc) {
@@ -66,6 +77,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unsubTeamMemberDoc();
         unsubTeamMemberDoc = null;
       }
+      if (unsubTuMemberDoc) {
+        unsubTuMemberDoc();
+        unsubTuMemberDoc = null;
+      }
 
       setUser(currentUser);
 
@@ -77,25 +92,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         )
           .trim()
           .toLowerCase();
-        if (isBootstrappedAdminEmail(emailLower)) {
+        if (isAdmisiDefaultEmail(emailLower)) {
           setIsAdmin(true);
+          setIsAdmisiDefault(true);
           setHasTeamPin(true);
+          setHasTuPin(true);
+          setAuthReady(true);
+        } else if (isBootstrappedAdminEmail(emailLower)) {
+          // Admin terdaftar lain (mis. sopysopyani25@gmail.com) tetap Admin PSB,
+          // namun tidak memiliki akses otomatis ke Keuangan Awal Tahun / Input Pembayaran TU.
+          setIsAdmin(true);
+          setIsAdmisiDefault(false);
+          setHasTeamPin(true);
+          setHasTuPin(false);
           setAuthReady(true);
         } else {
           setAuthReady(false);
           setIsAdmin(false);
+          setIsAdmisiDefault(false);
           setHasTeamPin(false);
+          setHasTuPin(false);
           let uidAdmin = false;
           let emailAdmin = false;
           let pinMember = false;
+          let tuPinMember = false;
           let uidChecked = false;
           let emailChecked = !emailLower;
           let pinChecked = false;
+          let tuPinChecked = false;
 
           const syncAdminState = () => {
-            setIsAdmin(uidAdmin || emailAdmin);
+            const adminFlag = uidAdmin || emailAdmin;
+            setIsAdmin(adminFlag);
+            setIsAdmisiDefault(false);
             setHasTeamPin(pinMember);
-            if (uidChecked && emailChecked && pinChecked) {
+            setHasTuPin(!adminFlag && tuPinMember);
+            if (uidChecked && emailChecked && pinChecked && tuPinChecked) {
               setAuthReady(true);
             }
           };
@@ -143,10 +175,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               syncAdminState();
             }
           );
+
+          unsubTuMemberDoc = onSnapshot(
+            doc(db, 'tuMembers', currentUser.uid),
+            (snap) => {
+              tuPinMember = snap.exists();
+              tuPinChecked = true;
+              syncAdminState();
+            },
+            () => {
+              tuPinMember = false;
+              tuPinChecked = true;
+              syncAdminState();
+            }
+          );
         }
       } else {
         setIsAdmin(false);
+        setIsAdmisiDefault(false);
         setHasTeamPin(false);
+        setHasTuPin(false);
         setAuthReady(true);
       }
     });
@@ -155,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (unsubAdminDoc) unsubAdminDoc();
       if (unsubAdminEmailDoc) unsubAdminEmailDoc();
       if (unsubTeamMemberDoc) unsubTeamMemberDoc();
+      if (unsubTuMemberDoc) unsubTuMemberDoc();
       unsubscribe();
     };
   }, []);
@@ -180,6 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthError = () => setAuthError(null);
   const markPinStale = () => setHasTeamPin(false);
+  const markTuPinStale = () => setHasTuPin(false);
 
   return (
     <AuthContext.Provider
@@ -187,11 +237,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authReady,
         isAdmin,
+        isAdmisiDefault,
         hasTeamAccess: isAdmin || hasTeamPin,
+        hasTuAccess: isAdmisiDefault || (!isAdmin && hasTuPin),
         authError,
         signingIn,
         clearAuthError,
         markPinStale,
+        markTuPinStale,
         signInWithGoogle,
         logout,
       }}

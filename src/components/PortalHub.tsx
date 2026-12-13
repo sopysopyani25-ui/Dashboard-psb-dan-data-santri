@@ -37,6 +37,7 @@ interface PortalHubProps {
   requestingAccess?: boolean;
   pendingRequestsCount?: number;
   onJoinWithPin?: (pin: string) => Promise<void>;
+  onJoinWithTuPin?: (pin: string) => Promise<void>;
   onRequestAccess?: () => Promise<void>;
   onChangeActiveYear: (year: string) => void;
   onOpenTaModal: () => void;
@@ -57,6 +58,7 @@ export function PortalHub({
   requestingAccess = false,
   pendingRequestsCount = 0,
   onJoinWithPin,
+  onJoinWithTuPin,
   onRequestAccess,
   onChangeActiveYear,
   onOpenTaModal,
@@ -67,6 +69,7 @@ export function PortalHub({
     authReady,
     isAdmin,
     hasTeamAccess,
+    hasTuAccess,
     authError,
     signingIn,
     clearAuthError,
@@ -74,6 +77,7 @@ export function PortalHub({
     logout,
   } = useAuth();
   const [copiedUid, setCopiedUid] = useState(false);
+  const [pinMode, setPinMode] = useState<'team' | 'tu'>('team');
   const [pinInput, setPinInput] = useState('');
   const [verifyingPin, setVerifyingPin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -266,38 +270,96 @@ export function PortalHub({
                   </button>
                 </div>
               )
+            ) : hasTuAccess ? (
+              <div className="bg-teal-50 border border-teal-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
+                <div className="text-xs text-teal-950">
+                  <span className="font-bold">Akses Tim TU Aktif:</span> Akun Anda terhubung khusus ke fitur <span className="font-semibold">Keuangan Awal Tahun &amp; Input Pembayaran</span>.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectPortal('psb')}
+                  className="px-3.5 py-1.5 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer shrink-0"
+                >
+                  Buka Keuangan TU
+                </button>
+              </div>
             ) : (
               <div className="bg-white border border-teal-200 rounded-2xl p-4 space-y-3 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1 max-w-2xl">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-teal-950">
                       <KeyRound className="w-4 h-4 text-teal-700 shrink-0" />
-                      <span>Masukkan Kode PIN Tim untuk Akses Data Bersama</span>
+                      <span>
+                        {pinMode === 'tu'
+                          ? 'Masukkan 1x Kode PIN Khusus Tim TU (Keuangan Awal Tahun)'
+                          : 'Masukkan Kode PIN Tim untuk Akses Data Bersama'}
+                      </span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Akun <span className="font-mono font-semibold text-slate-800">{user?.email}</span> terhubung. Masukkan PIN panitia untuk membuka sinkronisasi cloud.
+                      Akun <span className="font-mono font-semibold text-slate-800">{user?.email}</span> terhubung.{' '}
+                      {pinMode === 'tu'
+                        ? 'Khusus petugas TU: masukkan PIN Khusus Tim TU dari Admisi Default (1x di awal) untuk membuka Keuangan Awal Tahun & Input Pembayaran.'
+                        : 'Masukkan PIN panitia untuk membuka sinkronisasi cloud PSB, Santri Aktif & Alumni.'}
                     </p>
                   </div>
-                  {user?.uid && (
-                    <button
-                      type="button"
-                      onClick={handleCopyUid}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-mono font-semibold rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>{copiedUid ? 'Tersalin' : 'Salin ID'}</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {onJoinWithTuPin && (
+                      <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPinMode('team');
+                            setPinError(null);
+                          }}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${
+                            pinMode === 'team'
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          PIN Panitia
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPinMode('tu');
+                            setPinError(null);
+                          }}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${
+                            pinMode === 'tu'
+                              ? 'bg-teal-700 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          PIN Tim TU
+                        </button>
+                      </div>
+                    )}
+                    {user?.uid && (
+                      <button
+                        type="button"
+                        onClick={handleCopyUid}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-mono font-semibold rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>{copiedUid ? 'Tersalin' : 'Salin ID'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {onJoinWithPin && (
+                {(onJoinWithPin || onJoinWithTuPin) && (
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
                       setPinError(null);
                       setVerifyingPin(true);
                       try {
-                        await onJoinWithPin(pinInput);
+                        if (pinMode === 'tu' && onJoinWithTuPin) {
+                          await onJoinWithTuPin(pinInput);
+                        } else if (onJoinWithPin) {
+                          await onJoinWithPin(pinInput);
+                        }
                         setPinInput('');
                       } catch (err) {
                         setPinError(
@@ -315,7 +377,11 @@ export function PortalHub({
                       type="text"
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="Masukkan Kode PIN Tim..."
+                      placeholder={
+                        pinMode === 'tu'
+                          ? 'Masukkan Kode PIN Khusus Tim TU...'
+                          : 'Masukkan Kode PIN Tim...'
+                      }
                       className="flex-1 min-w-[180px] max-w-xs px-3.5 py-2 text-sm font-mono font-bold bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-700 focus:bg-white"
                     />
                     <button
@@ -324,10 +390,16 @@ export function PortalHub({
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 text-white text-xs font-semibold rounded-xl hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
-                      <span>{verifyingPin ? 'Memverifikasi...' : 'Buka Data'}</span>
+                      <span>
+                        {verifyingPin
+                          ? 'Memverifikasi...'
+                          : pinMode === 'tu'
+                            ? 'Buka Keuangan TU'
+                            : 'Buka Data'}
+                      </span>
                     </button>
 
-                    {onRequestAccess && (
+                    {pinMode === 'team' && onRequestAccess && (
                       <button
                         type="button"
                         disabled={requestPending || requestingAccess}
@@ -383,7 +455,9 @@ export function PortalHub({
                       ? 'Memeriksa Akses Cloud...'
                       : hasTeamAccess
                         ? 'Cloud Tersinkron'
-                        : 'Menunggu Verifikasi PIN'
+                        : hasTuAccess
+                          ? 'Tim TU Aktif (Keuangan Awal Tahun)'
+                          : 'Menunggu Verifikasi PIN'
                     : 'Mode Lokal'}
                 </span>
               </p>
@@ -462,7 +536,11 @@ export function PortalHub({
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
               >
-                <span>Masuk ke PSB</span>
+                <span>
+                  {!hasTeamAccess && hasTuAccess
+                    ? 'Masuk ke Keuangan TU'
+                    : 'Masuk ke PSB'}
+                </span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

@@ -621,7 +621,7 @@
     },
     "TeamPinSecret": {
       "title": "TeamPinSecret",
-      "description": "Kode PIN tim rahasia (hanya dapat dibaca admin) untuk verifikasi akses anggota tim tanpa menunggu persetujuan.",
+      "description": "Kode PIN rahasia (teamPin dapat dibaca Admin, tuPin hanya dapat dibaca Admisi Default) untuk verifikasi akses panitia/Tim TU.",
       "type": "object",
       "properties": {
         "pinHash": {
@@ -639,6 +639,29 @@
     "TeamMember": {
       "title": "TeamMember",
       "description": "Anggota tim yang terverifikasi menggunakan Kode PIN Tim aktif.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "pinHash", "createdAt"]
+    },
+    "TuMember": {
+      "title": "TuMember",
+      "description": "Petugas Tim TU yang terverifikasi menggunakan Kode PIN Khusus Tim TU aktif untuk akses Keuangan Awal Tahun & Input Pembayaran.",
       "type": "object",
       "properties": {
         "uid": {
@@ -719,13 +742,19 @@
       "schema": {
         "$ref": "#/entities/TeamPinSecret"
       },
-      "description": "Konfigurasi Kode PIN Tim rahasia yang hanya dapat dibaca dan diubah oleh Admin."
+      "description": "Konfigurasi Kode PIN rahasia (teamPin untuk Admin, tuPin khusus Admisi Default)."
     },
     "/teamMembers/{uid}": {
       "schema": {
         "$ref": "#/entities/TeamMember"
       },
       "description": "Daftar akun panitia yang telah memverifikasi Kode PIN Tim aktif."
+    },
+    "/tuMembers/{uid}": {
+      "schema": {
+        "$ref": "#/entities/TuMember"
+      },
+      "description": "Daftar akun petugas Tim TU yang telah memverifikasi Kode PIN Khusus Tim TU aktif."
     }
   }
 }

@@ -40,22 +40,31 @@ import {
   CloudAdminMember,
   CloudTeamMember,
   CloudTeamPinInfo,
+  CloudTuMember,
+  CloudTuPinInfo,
   deleteTeamPinSecret,
+  deleteTuPinSecret,
   joinWithTeamPin,
+  joinWithTuPin,
   rejectCloudAccessRequest,
   removeCloudAdminEmail,
   removeCloudAdminMember,
   removeCloudTeamMember,
+  removeCloudTuMember,
   requestCloudTeamAccess,
+  saveCloudTuTariffs,
   saveCloudWorkspaceSettings,
   saveTeamPinSecret,
+  saveTuPinSecret,
   subscribeCloudAccessRequests,
   subscribeCloudAdminEmails,
   subscribeCloudAdmins,
   subscribeCloudTeamMembers,
+  subscribeCloudTuMembers,
   subscribeCloudWorkspaceSettings,
   subscribeOwnAccessRequest,
   subscribeTeamPinSecret,
+  subscribeTuPinSecret,
 } from './services/cloudWorkspaceService';
 import {
   createLocalApplicant,
@@ -190,8 +199,17 @@ function readPortalFromUrl(): PortalMode {
 }
 
 function DashboardShell() {
-  const { user, authReady, isAdmin, hasTeamAccess, authError, markPinStale } =
-    useAuth();
+  const {
+    user,
+    authReady,
+    isAdmin,
+    isAdmisiDefault,
+    hasTeamAccess,
+    hasTuAccess,
+    authError,
+    markPinStale,
+    markTuPinStale,
+  } = useAuth();
   const [activePortal, setActivePortal] = useState<PortalMode>(() =>
     readPortalFromUrl()
   );
@@ -217,6 +235,8 @@ function DashboardShell() {
   const [cloudTeamMembers, setCloudTeamMembers] = useState<CloudTeamMember[]>(
     []
   );
+  const [tuPinInfo, setTuPinInfo] = useState<CloudTuPinInfo | null>(null);
+  const [cloudTuMembers, setCloudTuMembers] = useState<CloudTuMember[]>([]);
   const [ownRequestPending, setOwnRequestPending] = useState(false);
   const [requestingAccess, setRequestingAccess] = useState(false);
 
@@ -282,6 +302,9 @@ function DashboardShell() {
   }, [isCloudMode, promotionModalOpen]);
 
   const switchPortal = (portal: PortalMode) => {
+    if (portal === 'psb' && isCloudMode && !hasTeamAccess && hasTuAccess) {
+      setActiveView('tu_finance');
+    }
     setActivePortal(portal);
     try {
       const url = new URL(window.location.href);
@@ -295,6 +318,12 @@ function DashboardShell() {
       // ignore history errors inside sandboxed iframes
     }
   };
+
+  useEffect(() => {
+    if (isCloudMode && !hasTeamAccess && hasTuAccess) {
+      setActiveView('tu_finance');
+    }
+  }, [isCloudMode, hasTeamAccess, hasTuAccess]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -341,22 +370,28 @@ function DashboardShell() {
 
     const handleSubscriptionError = (err: Error) => {
       const msg = err.message.toLowerCase();
-      if (
-        !isAdmin &&
-        hasTeamAccess &&
-        (msg.includes('permission') || msg.includes('insufficient'))
-      ) {
-        markPinStale();
-        setDataError(
-          'Kode PIN Tim telah diganti oleh admin. Masukkan Kode PIN terbaru untuk menyinkronkan data kembali.'
-        );
+      if (msg.includes('permission') || msg.includes('insufficient')) {
+        if (!isAdmin && hasTeamAccess) {
+          markPinStale();
+          setDataError(
+            'Kode PIN Tim telah diganti oleh admin. Masukkan Kode PIN terbaru untuk menyinkronkan data kembali.'
+          );
+        } else if (!isAdmisiDefault && hasTuAccess) {
+          markTuPinStale();
+          setDataError(
+            'Kode PIN Tim TU telah diganti oleh Admisi Default. Masukkan PIN Tim TU terbaru untuk mengakses Keuangan Awal Tahun.'
+          );
+        } else {
+          setDataError(err.message);
+        }
       } else {
         setDataError(err.message);
       }
       setLoadingData(false);
     };
 
-    const migrationSessionKey = `${uid}_${hasTeamAccess ? 'team' : 'self'}`;
+    const hasPsbReadAccess = hasTeamAccess || hasTuAccess;
+    const migrationSessionKey = `${uid}_${hasTeamAccess ? 'team' : hasTuAccess ? 'tu' : 'self'}`;
     if (migratedSessionKeyRef.current !== migrationSessionKey) {
       migratedSessionKeyRef.current = migrationSessionKey;
       migrateCloudPsbPromoAndInfoDetail(uid, hasTeamAccess).catch(() => {});
@@ -364,7 +399,7 @@ function DashboardShell() {
 
     const unsubApplicants = subscribeApplicants(
       uid,
-      hasTeamAccess,
+      hasPsbReadAccess,
       (rows) => {
         setApplicants(rows);
         applicantsLoaded = true;
@@ -438,6 +473,18 @@ function DashboardShell() {
           setCloudTeamMembers([]);
         };
 
+    const unsubTuPin = isAdmisiDefault
+      ? subscribeTuPinSecret((info) => setTuPinInfo(info))
+      : () => {
+          setTuPinInfo(null);
+        };
+
+    const unsubTuMembers = isAdmisiDefault
+      ? subscribeCloudTuMembers((members) => setCloudTuMembers(members))
+      : () => {
+          setCloudTuMembers([]);
+        };
+
     const unsubRequests = isAdmin
       ? subscribeCloudAccessRequests((reqs) => setCloudRequests(reqs))
       : subscribeOwnAccessRequest(uid, (pending) => {
@@ -454,9 +501,11 @@ function DashboardShell() {
       unsubAdminEmails();
       unsubTeamPin();
       unsubTeamMembers();
+      unsubTuPin();
+      unsubTuMembers();
       unsubRequests();
     };
-  }, [authReady, isCloudMode, uid, isAdmin, hasTeamAccess]);
+  }, [authReady, isCloudMode, uid, isAdmin, isAdmisiDefault, hasTeamAccess, hasTuAccess]);
 
   // Combine configured years with any years found in records & paired Santri TA (-1 from 2027/2028+)
   const availableYears = useMemo(() => {
@@ -514,15 +563,13 @@ function DashboardShell() {
     setTaConfig(saved);
     setSantriYearOverride('AUTO');
     if (isCloudMode && hasTeamAccess) {
-      saveCloudWorkspaceSettings(saved, undefined, tuTariffs).catch(() => {});
+      saveCloudWorkspaceSettings(saved).catch(() => {});
     }
   };
 
   const handleQuotaSaved = () => {
     if (isCloudMode && hasTeamAccess) {
-      saveCloudWorkspaceSettings(taConfig, undefined, tuTariffs).catch(
-        () => {}
-      );
+      saveCloudWorkspaceSettings(taConfig).catch(() => {});
     }
   };
 
@@ -530,14 +577,19 @@ function DashboardShell() {
     academicYear: string,
     nextUnitTariffs: UnitTariffs
   ) => {
+    if (isCloudMode && !hasTuAccess) {
+      throw new Error(
+        'Hanya Tim TU terverifikasi PIN atau Admisi Default yang dapat menyimpan tarif dasar.'
+      );
+    }
     const nextConfig = updateTuTariffsForYear(
       tuTariffs,
       academicYear,
       nextUnitTariffs
     );
     setTuTariffs(nextConfig);
-    if (isCloudMode && hasTeamAccess) {
-      await saveCloudWorkspaceSettings(taConfig, undefined, nextConfig);
+    if (isCloudMode && hasTuAccess) {
+      await saveCloudTuTariffs(taConfig, nextConfig);
     }
   };
 
@@ -548,6 +600,17 @@ function DashboardShell() {
       uid: user.uid,
       email: user.email || 'tim@pesantren.id',
       name: user.displayName || user.email || 'Panitia Tim',
+      pin,
+    });
+  };
+
+  const handleJoinWithTuPin = async (pin: string) => {
+    if (!isCloudMode || !user) return;
+    setDataError(null);
+    await joinWithTuPin({
+      uid: user.uid,
+      email: user.email || 'tu@pesantren.id',
+      name: user.displayName || user.email || 'Petugas Tim TU',
       pin,
     });
   };
@@ -670,6 +733,11 @@ function DashboardShell() {
     }
   ) => {
     if (isCloudMode) {
+      if (!hasTuAccess) {
+        throw new Error(
+          'Hanya Tim TU terverifikasi PIN atau Admisi Default yang dapat mencatat pembayaran biaya awal tahun.'
+        );
+      }
       await updateApplicantAnnualFeePayments(applicantId, payload);
       return;
     }
@@ -1019,6 +1087,7 @@ function DashboardShell() {
           requestingAccess={requestingAccess}
           pendingRequestsCount={cloudRequests.length}
           onJoinWithPin={handleJoinWithTeamPin}
+          onJoinWithTuPin={handleJoinWithTuPin}
           onRequestAccess={handleRequestTeamAccess}
           onChangeActiveYear={(yr) =>
             handleUpdateTaConfig({ ...taConfig, activeYear: yr })
@@ -1036,6 +1105,7 @@ function DashboardShell() {
             teamName={taConfig.teamName}
             pendingRequestsCount={cloudRequests.length}
             onJoinWithPin={handleJoinWithTeamPin}
+            onJoinWithTuPin={handleJoinWithTuPin}
             onOpenTaModal={() => setTaModalOpen(true)}
             onSwitchPortal={switchPortal}
             onNavigatePsb={setActiveView}
@@ -1176,32 +1246,34 @@ function DashboardShell() {
                 )}
 
                 {activePortal === 'psb' ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenNewLead()}
-                      className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span>Input Lead</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleOpenNewApplicant(
-                          activeView === 'internal'
-                            ? 'internal_sma'
-                            : activeView === 'external'
-                              ? 'eksternal_smp'
-                              : undefined
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah Pendaftar</span>
-                    </button>
-                  </>
+                  isCloudMode && !hasTeamAccess && hasTuAccess ? null : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenNewLead()}
+                        className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Input Lead</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenNewApplicant(
+                            activeView === 'internal'
+                              ? 'internal_sma'
+                              : activeView === 'external'
+                                ? 'eksternal_smp'
+                                : undefined
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Pendaftar</span>
+                      </button>
+                    </>
+                  )
                 ) : activePortal === 'santri' ? (
                   <>
                     {canManagePromotion && (
@@ -1325,6 +1397,11 @@ function DashboardShell() {
                           ? user?.displayName || user?.email || 'Tim TU'
                           : taConfig.teamName
                       }
+                      isCloudMode={isCloudMode}
+                      isAdmin={isAdmin}
+                      isAdmisiDefault={isAdmisiDefault}
+                      hasTuAccess={hasTuAccess}
+                      onJoinWithTuPin={handleJoinWithTuPin}
                       onSaveTariffs={handleSaveTuTariffs}
                       onSaveAnnualPayments={handleSaveAnnualPayments}
                     />
@@ -1461,7 +1538,9 @@ function DashboardShell() {
         allLeads={leads}
         isCloudMode={isCloudMode}
         isAdmin={isAdmin}
+        isAdmisiDefault={isAdmisiDefault}
         hasTeamAccess={hasTeamAccess}
+        hasTuAccess={hasTuAccess}
         currentUserUid={uid}
         currentUserEmail={user?.email || undefined}
         cloudAdmins={cloudAdmins}
@@ -1469,12 +1548,18 @@ function DashboardShell() {
         cloudAccessRequests={cloudRequests}
         teamPinInfo={teamPinInfo}
         cloudTeamMembers={cloudTeamMembers}
+        tuPinInfo={tuPinInfo}
+        cloudTuMembers={cloudTuMembers}
         requestPending={ownRequestPending}
         requestingAccess={requestingAccess}
         onSaveTeamPin={saveTeamPinSecret}
         onDeleteTeamPin={deleteTeamPinSecret}
         onRemoveTeamMember={removeCloudTeamMember}
         onJoinWithPin={handleJoinWithTeamPin}
+        onSaveTuPin={saveTuPinSecret}
+        onDeleteTuPin={deleteTuPinSecret}
+        onRemoveTuMember={removeCloudTuMember}
+        onJoinWithTuPin={handleJoinWithTuPin}
         onRequestAccess={handleRequestTeamAccess}
         onApproveAccessRequest={approveCloudAccessRequest}
         onRejectAccessRequest={rejectCloudAccessRequest}

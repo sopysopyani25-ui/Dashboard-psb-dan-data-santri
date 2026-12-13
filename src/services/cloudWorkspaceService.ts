@@ -7,6 +7,7 @@ import {
   onSnapshot,
   serverTimestamp,
   setDoc,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -57,6 +58,9 @@ export interface CloudTeamMember {
   email: string;
   name: string;
 }
+
+export type CloudTuPinInfo = CloudTeamPinInfo;
+export type CloudTuMember = CloudTeamMember;
 
 const SHARED_SETTINGS_PATH = 'workspaceSettings/shared';
 
@@ -141,19 +145,46 @@ export async function saveCloudWorkspaceSettings(
     0,
     4000
   );
-  const cleanTariffs = sanitizeTuTariffConfig(tuTariffs || loadTuTariffs());
+
+  const payload: Record<string, unknown> = {
+    yearsJson,
+    activeYear,
+    teamName,
+    quotasJson,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (tuTariffs !== undefined) {
+    payload.tuTariffs = sanitizeTuTariffConfig(tuTariffs);
+  }
 
   try {
-    await setDoc(doc(db, 'workspaceSettings', 'shared'), {
-      yearsJson,
-      activeYear,
-      teamName,
-      quotasJson,
-      tuTariffs: cleanTariffs,
-      updatedAt: serverTimestamp(),
+    await setDoc(doc(db, 'workspaceSettings', 'shared'), payload, {
+      merge: true,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, SHARED_SETTINGS_PATH);
+  }
+}
+
+export async function saveCloudTuTariffs(
+  taConfig: AcademicYearConfig,
+  tuTariffs: TuTariffConfig
+): Promise<void> {
+  const cleanTariffs = sanitizeTuTariffConfig(tuTariffs);
+  const ref = doc(db, 'workspaceSettings', 'shared');
+  try {
+    await updateDoc(ref, {
+      tuTariffs: cleanTariffs,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('not-found') || msg.includes('no document to update')) {
+      await saveCloudWorkspaceSettings(taConfig, undefined, cleanTariffs);
+      return;
+    }
+    handleFirestoreError(err, OperationType.WRITE, SHARED_SETTINGS_PATH);
   }
 }
 
@@ -540,6 +571,169 @@ export async function joinWithTeamPin(input: {
       error,
       OperationType.CREATE,
       `teamMembers/${cleanUid}`
+    );
+  }
+}
+
+// --- Tim TU PIN Access (Keuangan Awal Tahun & Input Pembayaran — Admisi Default Only) ---
+async function hashTuPin(rawPin: string): Promise<string> {
+  const normalized = `UQ-TU-PIN:${rawPin.trim()}`;
+  const encoded = new TextEncoder().encode(normalized);
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  throw new Error('Browser tidak mendukung enkripsi PIN (Web Crypto API).');
+}
+
+export function subscribeTuPinSecret(
+  onData: (info: CloudTuPinInfo | null) => void
+) {
+  return onSnapshot(
+    doc(db, 'workspaceSecret', 'tuPin'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const data = snap.data() as {
+        displayPin?: string;
+        pinHash?: string;
+        updatedBy?: string;
+      };
+      onData({
+        displayPin: data.displayPin || '',
+        pinHash: data.pinHash || '',
+        updatedBy: data.updatedBy || '-',
+      });
+    },
+    () => onData(null)
+  );
+}
+
+export async function saveTuPinSecret(input: {
+  pin: string;
+  updatedBy: string;
+}): Promise<void> {
+  const cleanPin = input.pin.trim();
+  if (cleanPin.length < 4 || cleanPin.length > 32) {
+    throw new Error('Kode PIN Tim TU minimal 4 karakter dan maksimal 32 karakter.');
+  }
+  const pinHash = await hashTuPin(cleanPin);
+  const cleanUpdatedBy = (input.updatedBy || 'admisihumasmedia@gmail.com')
+    .trim()
+    .slice(0, 150);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'workspaceSecret', 'tuPin'), {
+      pinHash,
+      displayPin: cleanPin,
+      updatedBy: cleanUpdatedBy,
+      updatedAt: serverTimestamp(),
+    });
+    const existingMembers = await getDocs(collection(db, 'tuMembers'));
+    existingMembers.docs.forEach((memberDoc) => {
+      const mData = memberDoc.data() as { pinHash?: string };
+      if (mData.pinHash !== pinHash) {
+        batch.delete(memberDoc.ref);
+      }
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'workspaceSecret/tuPin'
+    );
+  }
+}
+
+export async function deleteTuPinSecret(): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'workspaceSecret', 'tuPin'));
+    const existingMembers = await getDocs(collection(db, 'tuMembers'));
+    existingMembers.docs.forEach((memberDoc) => {
+      batch.delete(memberDoc.ref);
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      'workspaceSecret/tuPin'
+    );
+  }
+}
+
+export function subscribeCloudTuMembers(
+  onData: (members: CloudTuMember[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'tuMembers'),
+    (snap) => {
+      const rows: CloudTuMember[] = snap.docs.map((d) => {
+        const data = d.data() as { email?: string; name?: string };
+        return {
+          uid: d.id,
+          email: data.email || '-',
+          name: data.name || 'Tim TU',
+        };
+      });
+      onData(rows);
+    },
+    () => onData([])
+  );
+}
+
+export async function removeCloudTuMember(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'tuMembers', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `tuMembers/${uid}`);
+  }
+}
+
+export async function joinWithTuPin(input: {
+  uid: string;
+  email: string;
+  name: string;
+  pin: string;
+}): Promise<void> {
+  const cleanPin = input.pin.trim();
+  if (cleanPin.length < 4) {
+    throw new Error('Masukkan Kode PIN Tim TU minimal 4 karakter.');
+  }
+  const pinHash = await hashTuPin(cleanPin);
+  const cleanUid = input.uid.trim();
+  const cleanEmail = (input.email || 'tu@pesantren.id').trim().slice(0, 150);
+  const cleanName = (input.name || cleanEmail).trim().slice(0, 120);
+
+  try {
+    await setDoc(doc(db, 'tuMembers', cleanUid), {
+      uid: cleanUid,
+      email: cleanEmail,
+      name: cleanName,
+      pinHash,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : String(error);
+    if (
+      raw.toLowerCase().includes('permission') ||
+      raw.toLowerCase().includes('insufficient')
+    ) {
+      throw new Error(
+        'Kode PIN Tim TU salah, belum dibuat Admisi Default, atau akun Anda terdaftar sebagai Admin non-TU.'
+      );
+    }
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `tuMembers/${cleanUid}`
     );
   }
 }
