@@ -1237,8 +1237,6 @@ function DashboardShell() {
                     <AnalyticsView
                       applicants={scopedApplicants}
                       leads={scopedLeads}
-                      activeYear={taConfig.activeYear}
-                      availableYears={availableYears}
                     />
                   )}
                 </>

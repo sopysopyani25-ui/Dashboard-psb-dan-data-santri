@@ -5,16 +5,11 @@ import {
   STATUS_LABELS,
   TRACK_LABELS,
 } from '../types/psb';
-import {
-  MonthlyRegistrationRecap,
-  resolveApplicantMonthKey,
-} from './MonthlyRegistrationRecap';
+import { resolveApplicantMonthKey } from './MonthlyRegistrationRecap';
 
 interface AnalyticsViewProps {
   applicants: Applicant[];
   leads: Lead[];
-  activeYear: string;
-  availableYears: string[];
 }
 
 function groupAndCount(items: string[]): Array<{ label: string; count: number }> {
@@ -31,8 +26,6 @@ function groupAndCount(items: string[]): Array<{ label: string; count: number }>
 export function AnalyticsView({
   applicants,
   leads,
-  activeYear,
-  availableYears,
 }: AnalyticsViewProps) {
   const domicileBreakdown = groupAndCount(
     applicants.map((a) => `${a.domicileCity}, ${a.domicileProvince}`)
@@ -210,12 +203,6 @@ export function AnalyticsView({
           applicants.length
         )}
       </div>
-
-      <MonthlyRegistrationRecap
-        applicants={applicants}
-        activeYear={activeYear}
-        availableYears={availableYears}
-      />
 
       {renderRankingCard(
         'Rekap Kategori Alasan Ragu & Mengundurkan Diri',
