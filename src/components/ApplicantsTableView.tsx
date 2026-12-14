@@ -12,6 +12,7 @@ import {
   Applicant,
   formatRupiah,
   Gender,
+  INITIAL_PAYMENT_STATUS_OPTIONS,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_OPTIONS,
   PaymentStatus,
@@ -27,6 +28,7 @@ import {
 interface ApplicantsTableViewProps {
   mode: 'internal' | 'external';
   applicants: Applicant[];
+  hasTuAccess?: boolean;
   onAddNew: (defaultTrack: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma') => void;
   onEdit: (applicant: Applicant) => void;
   onChangeStatus: (applicant: Applicant) => void;
@@ -40,6 +42,7 @@ interface ApplicantsTableViewProps {
 export function ApplicantsTableView({
   mode,
   applicants,
+  hasTuAccess = true,
   onAddNew,
   onEdit,
   onChangeStatus,
@@ -474,7 +477,9 @@ export function ApplicantsTableView({
                     </td>
 
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
-                      {onChangePaymentStatus ? (
+                      {onChangePaymentStatus &&
+                      (hasTuAccess ||
+                        INITIAL_PAYMENT_STATUS_OPTIONS.includes(item.paymentStatus)) ? (
                         <select
                           aria-label={`Status pembayaran biaya awal tahun ${item.fullName}`}
                           value={item.paymentStatus}
@@ -491,7 +496,10 @@ export function ApplicantsTableView({
                           }}
                           className={`px-2 py-1 text-[11px] font-semibold border rounded-md cursor-pointer focus:outline-none disabled:opacity-60 ${PAYMENT_STATUS_BADGE_STYLES[item.paymentStatus]}`}
                         >
-                          {PAYMENT_STATUS_OPTIONS.map((pst) => (
+                          {(hasTuAccess
+                            ? PAYMENT_STATUS_OPTIONS
+                            : INITIAL_PAYMENT_STATUS_OPTIONS
+                          ).map((pst) => (
                             <option
                               key={pst}
                               value={pst}
@@ -502,7 +510,14 @@ export function ApplicantsTableView({
                           ))}
                         </select>
                       ) : (
-                        <PaymentStatusBadge status={item.paymentStatus} />
+                        <div>
+                          <PaymentStatusBadge status={item.paymentStatus} />
+                          {!hasTuAccess && (
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              Dikelola Tim TU
+                            </div>
+                          )}
+                        </div>
                       )}
                     </td>
 

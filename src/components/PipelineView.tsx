@@ -181,14 +181,99 @@ function buildWhatsappUrl(
   return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
+const ALLOWED_FIRESTORE_APPLICANT_KEYS = new Set([
+  'academicYear',
+  'registrationCode',
+  'fullName',
+  'gender',
+  'track',
+  'targetLevel',
+  'originClass',
+  'domicileCity',
+  'domicileProvince',
+  'domicileAddress',
+  'originSchoolLevel',
+  'originSchoolName',
+  'promoName',
+  'promoBenefit',
+  'infoSource',
+  'infoSourceDetail',
+  'parentName',
+  'parentPhone',
+  'status',
+  'statusCategoryReason',
+  'statusReason',
+  'selectionSchedule',
+  'paymentStatus',
+  'registrationFeeAmount',
+  'annualFeePaidAmount',
+  'annualFeePayments',
+  'internalDiscountScheme',
+  'internalCustomDiscountAmount',
+  'reRegistrationDocs',
+  'followUpNotes',
+  'linkedLeadId',
+  'registrationDate',
+  'createdBy',
+  'createdByEmail',
+  'createdAt',
+  'updatedAt',
+]);
+
+const VALID_ORIGIN_SCHOOL_LEVELS = new Set([
+  'SD / MI',
+  'SMP IT (Internal)',
+  'SMP / MTs (Eksternal)',
+  'PKBM / Lainnya',
+]);
+
 function diagnoseApplicantRuleViolation(item: Applicant): string[] {
   const issues: string[] = [];
+  const rawRecord = item as unknown as Record<string, unknown>;
+
+  const extraKeys = Object.keys(rawRecord).filter(
+    (k) => k !== 'id' && !ALLOWED_FIRESTORE_APPLICANT_KEYS.has(k)
+  );
+  if (extraKeys.length > 0) {
+    issues.push(`kolom lama tidak dikenal (${extraKeys.join(', ')})`);
+  }
+
+  if (!/^\d{4}\/\d{4}$/.test((item.academicYear || '').trim())) {
+    issues.push(`Tahun Ajaran ("${item.academicYear || '-'}") harus format YYYY/YYYY`);
+  }
+
   const code = (item.registrationCode || '').trim();
   if (code.length < 3 || code.length > 32 || !/^[A-Z0-9-]+$/.test(code)) {
     issues.push(
       `Kode Pendaftaran ("${item.registrationCode || '-'}") harus huruf kapital, angka, atau tanda hubung tanpa spasi`
     );
   }
+
+  const fullNameLen = (item.fullName || '').trim().length;
+  if (fullNameLen < 2 || fullNameLen > 120) {
+    issues.push('Nama Lengkap harus 2-120 karakter');
+  }
+
+  if (item.gender !== 'Putra' && item.gender !== 'Putri') {
+    issues.push(`Jenis Kelamin ("${String(item.gender)}") harus Putra atau Putri`);
+  }
+
+  const trackLevelValid =
+    (item.track === 'internal_sma' && item.targetLevel === 'SMA IT') ||
+    (item.track === 'eksternal_smp' && item.targetLevel === 'SMP IT') ||
+    (item.track === 'eksternal_sma' && item.targetLevel === 'SMA IT');
+  if (!trackLevelValid) {
+    issues.push(
+      `Jalur ("${String(item.track)}") dan Jenjang Tujuan ("${String(item.targetLevel)}") tidak cocok`
+    );
+  }
+
+  if (!VALID_ORIGIN_SCHOOL_LEVELS.has(item.originSchoolLevel)) {
+    issues.push(
+      `Jenjang Sekolah Asal ("${String(item.originSchoolLevel || '-')}") tidak sesuai standar`
+    );
+  }
+
   const phone = (item.parentPhone || '').trim();
   if (
     phone.length < 6 ||
@@ -199,28 +284,88 @@ function diagnoseApplicantRuleViolation(item: Applicant): string[] {
       `No. HP Wali ("${item.parentPhone || '-'}") minimal 6 karakter dan hanya boleh angka/+/spasi/-`
     );
   }
-  if ((item.domicileCity || '').trim().length < 2) {
-    issues.push('Kota/Kabupaten Domisili minimal 2 karakter');
+
+  const cityLen = (item.domicileCity || '').trim().length;
+  if (cityLen < 2 || cityLen > 80) {
+    issues.push('Kota/Kabupaten Domisili harus 2-80 karakter');
   }
-  if ((item.domicileProvince || '').trim().length < 2) {
-    issues.push('Provinsi Domisili minimal 2 karakter');
+
+  const provLen = (item.domicileProvince || '').trim().length;
+  if (provLen < 2 || provLen > 80) {
+    issues.push('Provinsi Domisili harus 2-80 karakter');
   }
-  if ((item.originSchoolName || '').trim().length < 2) {
-    issues.push('Nama Sekolah Asal minimal 2 karakter');
+
+  if ((item.domicileAddress || '').length > 250) {
+    issues.push('Alamat Domisili melebihi 250 karakter');
   }
-  if ((item.parentName || '').trim().length < 2) {
-    issues.push('Nama Orang Tua/Wali minimal 2 karakter');
+
+  const schoolLen = (item.originSchoolName || '').trim().length;
+  if (schoolLen < 2 || schoolLen > 120) {
+    issues.push('Nama Sekolah Asal harus 2-120 karakter');
   }
+
+  const promoLen = (item.promoName || '').trim().length;
+  if (promoLen < 2 || promoLen > 100) {
+    issues.push('Nama Promo harus 2-100 karakter');
+  }
+
+  if ((item.promoBenefit || '').length > 150) {
+    issues.push('Keterangan Promo melebihi 150 karakter');
+  }
+
+  const infoLen = (item.infoSource || '').trim().length;
+  if (infoLen < 2 || infoLen > 80) {
+    issues.push('Sumber Informasi harus 2-80 karakter');
+  }
+
+  const parentLen = (item.parentName || '').trim().length;
+  if (parentLen < 2 || parentLen > 120) {
+    issues.push('Nama Orang Tua/Wali harus 2-120 karakter');
+  }
+
   if (
     (item.status === 'ragu' || item.status === 'mengundurkan_diri') &&
-    (item.statusReason || '').trim().length < 3
+    ((item.statusReason || '').trim().length < 3 ||
+      (item.statusReason || '').length > 500)
   ) {
-    issues.push('Alasan status ragu/mengundurkan diri minimal 3 karakter');
+    issues.push('Alasan status ragu/mengundurkan diri harus 3-500 karakter');
   }
+
   const regDate = (item.registrationDate || '').trim();
   if (regDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(regDate)) {
     issues.push(`Format Tanggal Pendaftaran ("${regDate}") harus YYYY-MM-DD`);
   }
+
+  if (
+    Array.isArray(item.annualFeePayments) &&
+    item.annualFeePayments.length > 0
+  ) {
+    const first = item.annualFeePayments[0] as unknown as Record<string, unknown>;
+    const validFirst =
+      first &&
+      typeof first === 'object' &&
+      typeof first.id === 'string' &&
+      first.id.length >= 1 &&
+      typeof first.amount === 'number' &&
+      typeof first.date === 'string' &&
+      typeof first.note === 'string' &&
+      typeof first.recordedBy === 'string';
+    if (!validFirst) {
+      issues.push('Struktur riwayat cicilan TU tidak lengkap');
+    }
+  }
+
+  if (
+    typeof item.createdBy !== 'string' ||
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(item.createdBy)
+  ) {
+    issues.push('ID pembuat data (createdBy) tidak valid');
+  }
+
+  if (!item.createdAt) {
+    issues.push('Timestamp createdAt pada dokumen lama kosong');
+  }
+
   return issues;
 }
 

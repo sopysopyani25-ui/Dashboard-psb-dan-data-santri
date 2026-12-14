@@ -424,7 +424,8 @@ service cloud.firestore {
             ]) &&
             (
               !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
-              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran'] ||
+              hasTuAccess()
             )
           ) ||
           (

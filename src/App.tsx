@@ -724,6 +724,17 @@ function DashboardShell() {
     paymentStatus: PaymentStatus
   ) => {
     setDataError(null);
+    if (
+      isCloudMode &&
+      !hasTuAccess &&
+      (paymentStatus === 'cicilan_daftar_ulang' ||
+        paymentStatus === 'lunas_daftar_ulang')
+    ) {
+      setDataError(
+        'Status Cicilan & Lunas Daftar Ulang hanya dapat diubah oleh akun Tim TU (PIN TU / Admisi Default) melalui menu Keuangan Awal Tahun.'
+      );
+      return;
+    }
     try {
       if (isCloudMode) {
         await updateApplicantPaymentStatus(applicant.id, paymentStatus);
@@ -1361,6 +1372,7 @@ function DashboardShell() {
                     <ApplicantsTableView
                       mode="internal"
                       applicants={scopedApplicants}
+                      hasTuAccess={!isCloudMode || hasTuAccess}
                       onAddNew={handleOpenNewApplicant}
                       onEdit={handleOpenEditApplicant}
                       onChangeStatus={(item) => setStatusTarget(item)}
@@ -1375,6 +1387,7 @@ function DashboardShell() {
                     <ApplicantsTableView
                       mode="external"
                       applicants={scopedApplicants}
+                      hasTuAccess={!isCloudMode || hasTuAccess}
                       onAddNew={handleOpenNewApplicant}
                       onEdit={handleOpenEditApplicant}
                       onChangeStatus={(item) => setStatusTarget(item)}
@@ -1499,6 +1512,7 @@ function DashboardShell() {
 
       <StatusReasonModal
         applicant={statusTarget}
+        hasTuAccess={!isCloudMode || hasTuAccess}
         onClose={() => setStatusTarget(null)}
         onSubmit={handleSaveStatus}
       />

@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -199,6 +200,45 @@ export async function createApplicant(
   }
 }
 
+const ALLOWED_APPLICANT_KEYS = new Set([
+  'academicYear',
+  'registrationCode',
+  'fullName',
+  'gender',
+  'track',
+  'targetLevel',
+  'originClass',
+  'domicileCity',
+  'domicileProvince',
+  'domicileAddress',
+  'originSchoolLevel',
+  'originSchoolName',
+  'promoName',
+  'promoBenefit',
+  'infoSource',
+  'infoSourceDetail',
+  'parentName',
+  'parentPhone',
+  'status',
+  'statusCategoryReason',
+  'statusReason',
+  'selectionSchedule',
+  'paymentStatus',
+  'registrationFeeAmount',
+  'annualFeePaidAmount',
+  'annualFeePayments',
+  'internalDiscountScheme',
+  'internalCustomDiscountAmount',
+  'reRegistrationDocs',
+  'followUpNotes',
+  'linkedLeadId',
+  'registrationDate',
+  'createdBy',
+  'createdByEmail',
+  'createdAt',
+  'updatedAt',
+]);
+
 export async function updateApplicant(
   applicantId: string,
   rawInput: ApplicantFormInput
@@ -209,13 +249,39 @@ export async function updateApplicant(
   }
   const clean = sanitizeApplicantPayload(rawInput);
   const path = `applicants/${applicantId}`;
+  const docRef = doc(db, 'applicants', applicantId);
 
   try {
-    await updateDoc(doc(db, 'applicants', applicantId), {
+    await updateDoc(docRef, {
       ...clean,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    const rawMsg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (rawMsg.includes('permission') || rawMsg.includes('insufficient')) {
+      try {
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const existingData = snap.data() as Record<string, unknown>;
+          const unknownKeys = Object.keys(existingData).filter(
+            (k) => !ALLOWED_APPLICANT_KEYS.has(k)
+          );
+          if (unknownKeys.length > 0) {
+            const cleanupPatch: Record<string, unknown> = {
+              ...clean,
+              updatedAt: serverTimestamp(),
+            };
+            for (const key of unknownKeys) {
+              cleanupPatch[key] = deleteField();
+            }
+            await updateDoc(docRef, cleanupPatch);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to standard error handler below
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

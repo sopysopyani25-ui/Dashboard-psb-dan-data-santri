@@ -9,6 +9,7 @@ import {
   DEFAULT_REREGISTRATION_DOCS,
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
+  INITIAL_PAYMENT_STATUS_OPTIONS,
   normalizePaymentStatus,
   normalizeRegistrationFee,
   normalizeReRegistrationDocs,
@@ -25,6 +26,7 @@ import {
 
 interface StatusReasonModalProps {
   applicant: Applicant | null;
+  hasTuAccess?: boolean;
   onClose: () => void;
   onSubmit: (
     applicantId: string,
@@ -43,6 +45,7 @@ interface StatusReasonModalProps {
 
 export function StatusReasonModal({
   applicant,
+  hasTuAccess = true,
   onClose,
   onSubmit,
 }: StatusReasonModalProps) {
@@ -241,22 +244,47 @@ export function StatusReasonModal({
               <label className="block text-xs font-semibold text-slate-800 mb-1">
                 Status Pembayaran Biaya Awal Tahun
               </label>
-              <select
-                value={paymentStatus}
-                onChange={(e) =>
-                  setPaymentStatus(e.target.value as PaymentStatus)
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
-              >
-                {PAYMENT_STATUS_OPTIONS.map((pst) => (
-                  <option key={pst} value={pst}>
-                    {PAYMENT_STATUS_LABELS[pst]}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                Terpisah dari biaya pendaftaran — khusus status biaya awal tahun.
-              </p>
+              {!hasTuAccess &&
+              (paymentStatus === 'cicilan_daftar_ulang' ||
+                paymentStatus === 'lunas_daftar_ulang') ? (
+                <div className="space-y-1.5">
+                  <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+                    {PAYMENT_STATUS_LABELS[paymentStatus]}
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-tight">
+                    Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <select
+                    value={
+                      hasTuAccess ||
+                      INITIAL_PAYMENT_STATUS_OPTIONS.includes(paymentStatus)
+                        ? paymentStatus
+                        : DEFAULT_PAYMENT_STATUS
+                    }
+                    onChange={(e) =>
+                      setPaymentStatus(e.target.value as PaymentStatus)
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                  >
+                    {(hasTuAccess
+                      ? PAYMENT_STATUS_OPTIONS
+                      : INITIAL_PAYMENT_STATUS_OPTIONS
+                    ).map((pst) => (
+                      <option key={pst} value={pst}>
+                        {PAYMENT_STATUS_LABELS[pst]}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                    {hasTuAccess
+                      ? 'Terpisah dari biaya pendaftaran — khusus status biaya awal tahun.'
+                      : 'Opsi awal: Belum Bayar / Lunas Pendaftaran. Cicilan & pelunasan Awal Tahun dikelola Tim TU.'}
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
