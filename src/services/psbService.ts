@@ -343,12 +343,10 @@ function buildLegacyApplicantRepairPatch(
     }
   }
 
-  const rawYear =
-    typeof existingData.academicYear === 'string'
-      ? existingData.academicYear.trim()
-      : '';
-  if (!/^\d{4}\/\d{4}$/.test(rawYear)) {
-    patch.academicYear = sanitizeAcademicYear(rawYear);
+  const rawYearStr =
+    typeof existingData.academicYear === 'string' ? existingData.academicYear : '';
+  if (!/^\d{4}\/\d{4}$/.test(rawYearStr)) {
+    patch.academicYear = sanitizeAcademicYear(rawYearStr);
   }
 
   const rawCode =
@@ -371,7 +369,12 @@ function buildLegacyApplicantRepairPatch(
   ) => {
     const val = existingData[field];
     const str = typeof val === 'string' ? val.trim() : '';
-    if (typeof val !== 'string' || str.length < min || val.length > max) {
+    if (
+      typeof val !== 'string' ||
+      val.length < min ||
+      str.length < min ||
+      val.length > max
+    ) {
       patch[field] = str.length >= min ? str.slice(0, max) : fallback;
     }
   };
@@ -432,18 +435,21 @@ function buildLegacyApplicantRepairPatch(
           : 'SMP / MTs (Eksternal)';
   }
 
-  const rawPromoName =
-    typeof existingData.promoName === 'string'
-      ? normalizePromoName(existingData.promoName)
-      : '';
+  const rawPromoNameOriginal =
+    typeof existingData.promoName === 'string' ? existingData.promoName : '';
+  const rawPromoName = normalizePromoName(rawPromoNameOriginal);
   if (
     typeof existingData.promoName !== 'string' ||
+    rawPromoNameOriginal.length < 2 ||
+    rawPromoNameOriginal.length > 100 ||
     rawPromoName.trim().length < 2 ||
     rawPromoName.length > 100
   ) {
-    patch.promoName = (rawPromoName || 'Reguler / Tanpa Promo')
+    const cleanPromo = (rawPromoName || 'Reguler / Tanpa Promo')
       .trim()
       .slice(0, 100);
+    patch.promoName =
+      cleanPromo.length >= 2 ? cleanPromo : 'Reguler / Tanpa Promo';
   }
 
   const rawBenefit =
@@ -459,16 +465,18 @@ function buildLegacyApplicantRepairPatch(
     patch.promoBenefit = cleanBenefit;
   }
 
-  const rawInfo =
-    typeof existingData.infoSource === 'string'
-      ? normalizeInfoSourceOption(existingData.infoSource)
-      : '';
+  const rawInfoOriginal =
+    typeof existingData.infoSource === 'string' ? existingData.infoSource : '';
+  const rawInfo = normalizeInfoSourceOption(rawInfoOriginal);
   if (
     typeof existingData.infoSource !== 'string' ||
+    rawInfoOriginal.length < 2 ||
+    rawInfoOriginal.length > 80 ||
     rawInfo.trim().length < 2 ||
     rawInfo.length > 80
   ) {
-    patch.infoSource = (rawInfo || 'Lainnya').trim().slice(0, 80);
+    const cleanInfo = (rawInfo || 'Lainnya').trim().slice(0, 80);
+    patch.infoSource = cleanInfo.length >= 2 ? cleanInfo : 'Lainnya';
   }
 
   if (
@@ -521,13 +529,16 @@ function buildLegacyApplicantRepairPatch(
         : '';
   }
 
-  const rawReason =
+  const rawReasonOriginal =
     typeof existingData.statusReason === 'string'
-      ? existingData.statusReason.trim()
+      ? existingData.statusReason
       : '';
+  const rawReason = rawReasonOriginal.trim();
   if (
     (currentStatus === 'ragu' || currentStatus === 'mengundurkan_diri') &&
-    (rawReason.length < 3 || rawReason.length > 500)
+    (rawReasonOriginal.length < 3 ||
+      rawReasonOriginal.length > 500 ||
+      rawReason.length < 3)
   ) {
     patch.statusReason =
       rawReason.length >= 3
@@ -660,6 +671,7 @@ function buildLegacyApplicantRepairPatch(
   if (
     'registrationDate' in existingData &&
     (typeof existingData.registrationDate !== 'string' ||
+      existingData.registrationDate.length > 10 ||
       (existingData.registrationDate !== '' &&
         !/^\d{4}-\d{2}-\d{2}$/.test(existingData.registrationDate)))
   ) {
@@ -691,6 +703,315 @@ function buildLegacyApplicantRepairPatch(
   }
 
   return patch;
+}
+
+const REQUIRED_APPLICANT_KEYS = [
+  'academicYear',
+  'registrationCode',
+  'fullName',
+  'gender',
+  'track',
+  'targetLevel',
+  'originClass',
+  'domicileCity',
+  'domicileProvince',
+  'domicileAddress',
+  'originSchoolLevel',
+  'originSchoolName',
+  'promoName',
+  'promoBenefit',
+  'infoSource',
+  'parentName',
+  'parentPhone',
+  'status',
+  'statusCategoryReason',
+  'statusReason',
+  'selectionSchedule',
+  'followUpNotes',
+  'linkedLeadId',
+  'createdBy',
+  'createdByEmail',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+function collectApplicantRuleIssues(
+  existingData: Record<string, unknown>,
+  attemptedPatch: Record<string, unknown>
+): string[] {
+  const merged: Record<string, unknown> = {
+    ...existingData,
+    ...attemptedPatch,
+  };
+  const issues: string[] = [];
+
+  const missingKeys = REQUIRED_APPLICANT_KEYS.filter((k) => !(k in merged));
+  if (missingKeys.length > 0) {
+    issues.push(`kolom wajib hilang (${missingKeys.join(', ')})`);
+  }
+
+  const unknownKeys = Object.keys(merged).filter(
+    (k) => !ALLOWED_APPLICANT_KEYS.has(k)
+  );
+  if (unknownKeys.length > 0) {
+    issues.push(`kolom tidak dikenal (${unknownKeys.join(', ')})`);
+  }
+
+  if (
+    typeof merged.academicYear !== 'string' ||
+    merged.academicYear.length !== 9 ||
+    !/^\d{4}\/\d{4}$/.test(merged.academicYear)
+  ) {
+    issues.push(`academicYear="${String(merged.academicYear)}"`);
+  }
+
+  if (
+    typeof merged.registrationCode !== 'string' ||
+    merged.registrationCode.length < 3 ||
+    merged.registrationCode.length > 32 ||
+    !/^[A-Z0-9-]+$/.test(merged.registrationCode)
+  ) {
+    issues.push(`registrationCode="${String(merged.registrationCode)}"`);
+  }
+
+  const checkStrLen = (key: string, min: number, max: number) => {
+    const val = merged[key];
+    if (typeof val !== 'string' || val.length < min || val.length > max) {
+      issues.push(
+        `${key} (${typeof val === 'string' ? `panjang ${val.length}` : typeof val})`
+      );
+    }
+  };
+
+  checkStrLen('fullName', 2, 120);
+  checkStrLen('originClass', 0, 40);
+  checkStrLen('domicileCity', 2, 80);
+  checkStrLen('domicileProvince', 2, 80);
+  checkStrLen('domicileAddress', 0, 250);
+  checkStrLen('originSchoolName', 2, 120);
+  checkStrLen('promoName', 2, 100);
+  checkStrLen('promoBenefit', 0, 150);
+  checkStrLen('infoSource', 2, 80);
+  checkStrLen('parentName', 2, 120);
+  checkStrLen('statusCategoryReason', 0, 100);
+  checkStrLen('statusReason', 0, 500);
+  checkStrLen('selectionSchedule', 0, 80);
+  checkStrLen('followUpNotes', 0, 500);
+  checkStrLen('linkedLeadId', 0, 128);
+  checkStrLen('createdByEmail', 0, 150);
+
+  if (merged.gender !== 'Putra' && merged.gender !== 'Putri') {
+    issues.push(`gender="${String(merged.gender)}"`);
+  }
+
+  const validTrackCombo =
+    (merged.track === 'internal_sma' && merged.targetLevel === 'SMA IT') ||
+    (merged.track === 'eksternal_smp' && merged.targetLevel === 'SMP IT') ||
+    (merged.track === 'eksternal_sma' && merged.targetLevel === 'SMA IT');
+  if (!validTrackCombo) {
+    issues.push(
+      `track/targetLevel="${String(merged.track)}/${String(merged.targetLevel)}"`
+    );
+  }
+
+  if (
+    typeof merged.originSchoolLevel !== 'string' ||
+    !VALID_ORIGIN_SCHOOL_LEVELS.has(merged.originSchoolLevel)
+  ) {
+    issues.push(`originSchoolLevel="${String(merged.originSchoolLevel)}"`);
+  }
+
+  if (
+    'infoSourceDetail' in merged &&
+    (typeof merged.infoSourceDetail !== 'string' ||
+      merged.infoSourceDetail.length > 150)
+  ) {
+    issues.push('infoSourceDetail tidak valid');
+  }
+
+  if (
+    typeof merged.parentPhone !== 'string' ||
+    merged.parentPhone.length < 6 ||
+    merged.parentPhone.length > 25 ||
+    !/^[0-9+\-\s()]+$/.test(merged.parentPhone)
+  ) {
+    issues.push(`parentPhone="${String(merged.parentPhone)}"`);
+  }
+
+  const validStatusSet = new Set([
+    'mendaftar',
+    'ragu',
+    'tes_seleksi',
+    'diterima',
+    'mengundurkan_diri',
+  ]);
+  if (typeof merged.status !== 'string' || !validStatusSet.has(merged.status)) {
+    issues.push(`status="${String(merged.status)}"`);
+  } else if (
+    (merged.status === 'ragu' || merged.status === 'mengundurkan_diri') &&
+    (typeof merged.statusReason !== 'string' ||
+      merged.statusReason.length < 3 ||
+      merged.statusReason.length > 500)
+  ) {
+    issues.push('statusReason wajib >= 3 karakter');
+  }
+
+  if (
+    'paymentStatus' in merged &&
+    (typeof merged.paymentStatus !== 'string' ||
+      !VALID_PAYMENT_STATUSES.has(merged.paymentStatus))
+  ) {
+    issues.push(`paymentStatus="${String(merged.paymentStatus)}"`);
+  }
+
+  if (
+    'registrationFeeAmount' in merged &&
+    (typeof merged.registrationFeeAmount !== 'number' ||
+      !Number.isFinite(merged.registrationFeeAmount) ||
+      merged.registrationFeeAmount < 0 ||
+      merged.registrationFeeAmount > 100000000)
+  ) {
+    issues.push(`registrationFeeAmount=${String(merged.registrationFeeAmount)}`);
+  }
+
+  if (
+    'annualFeePaidAmount' in merged &&
+    (typeof merged.annualFeePaidAmount !== 'number' ||
+      !Number.isFinite(merged.annualFeePaidAmount) ||
+      merged.annualFeePaidAmount < 0 ||
+      merged.annualFeePaidAmount > 500000000)
+  ) {
+    issues.push(`annualFeePaidAmount=${String(merged.annualFeePaidAmount)}`);
+  }
+
+  if ('annualFeePayments' in merged) {
+    if (!Array.isArray(merged.annualFeePayments)) {
+      issues.push('annualFeePayments bukan array');
+    } else if (merged.annualFeePayments.length > 50) {
+      issues.push('riwayat cicilan TU melebihi 50 entri');
+    } else if (merged.annualFeePayments.length > 0) {
+      const first = merged.annualFeePayments[0] as Record<string, unknown>;
+      const allowedEntryKeys = new Set([
+        'id',
+        'amount',
+        'date',
+        'note',
+        'recordedBy',
+      ]);
+      const entryKeys = first && typeof first === 'object' ? Object.keys(first) : [];
+      const validFirst =
+        first &&
+        typeof first === 'object' &&
+        entryKeys.every((k) => allowedEntryKeys.has(k)) &&
+        typeof first.id === 'string' &&
+        first.id.length >= 1 &&
+        first.id.length <= 64 &&
+        typeof first.amount === 'number' &&
+        first.amount >= 0 &&
+        first.amount <= 500000000 &&
+        typeof first.date === 'string' &&
+        first.date.length <= 20 &&
+        typeof first.note === 'string' &&
+        first.note.length <= 200 &&
+        typeof first.recordedBy === 'string' &&
+        first.recordedBy.length <= 150;
+      if (!validFirst) {
+        issues.push(
+          `struktur annualFeePayments[0] tidak valid (${entryKeys.join(', ')})`
+        );
+      }
+    }
+  }
+
+  if (
+    'internalDiscountScheme' in merged &&
+    (typeof merged.internalDiscountScheme !== 'string' ||
+      !VALID_DISCOUNT_SCHEMES.has(merged.internalDiscountScheme))
+  ) {
+    issues.push(
+      `internalDiscountScheme="${String(merged.internalDiscountScheme)}"`
+    );
+  }
+
+  if (
+    'internalCustomDiscountAmount' in merged &&
+    (typeof merged.internalCustomDiscountAmount !== 'number' ||
+      !Number.isFinite(merged.internalCustomDiscountAmount) ||
+      merged.internalCustomDiscountAmount < 0 ||
+      merged.internalCustomDiscountAmount > 500000000)
+  ) {
+    issues.push('internalCustomDiscountAmount tidak valid');
+  }
+
+  if ('reRegistrationDocs' in merged) {
+    const rawDocs = merged.reRegistrationDocs;
+    const allowedDocKeys = new Set([
+      'fc_ktp_ortu',
+      'fc_kk',
+      'mou',
+      'fc_nisn',
+      'fc_raport',
+      'fc_ijazah',
+      'akte',
+    ]);
+    const validDocs =
+      rawDocs &&
+      typeof rawDocs === 'object' &&
+      !Array.isArray(rawDocs) &&
+      ['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah'].every(
+        (k) => typeof (rawDocs as Record<string, unknown>)[k] === 'boolean'
+      ) &&
+      (!('akte' in rawDocs) ||
+        typeof (rawDocs as Record<string, unknown>).akte === 'boolean') &&
+      Object.keys(rawDocs as Record<string, unknown>).every((k) =>
+        allowedDocKeys.has(k)
+      );
+    if (!validDocs) {
+      issues.push('reRegistrationDocs tidak valid');
+    }
+  }
+
+  if (
+    'registrationDate' in merged &&
+    (typeof merged.registrationDate !== 'string' ||
+      merged.registrationDate.length > 10 ||
+      (merged.registrationDate !== '' &&
+        !/^\d{4}-\d{2}-\d{2}$/.test(merged.registrationDate)))
+  ) {
+    issues.push(`registrationDate="${String(merged.registrationDate)}"`);
+  }
+
+  if (
+    typeof merged.createdBy !== 'string' ||
+    merged.createdBy.length < 1 ||
+    merged.createdBy.length > 128 ||
+    !/^[a-zA-Z0-9_-]+$/.test(merged.createdBy)
+  ) {
+    issues.push(`createdBy="${String(merged.createdBy)}"`);
+  }
+
+  const tsVal = merged.createdAt as { toMillis?: unknown } | null | undefined;
+  if (
+    !('createdAt' in attemptedPatch) &&
+    (!tsVal || typeof tsVal.toMillis !== 'function')
+  ) {
+    issues.push('createdAt bukan timestamp');
+  }
+
+  const existingPay = existingData.paymentStatus;
+  const nextPay = merged.paymentStatus;
+  if (
+    'paymentStatus' in attemptedPatch &&
+    (existingPay === 'cicilan_daftar_ulang' ||
+      existingPay === 'lunas_daftar_ulang') &&
+    nextPay !== existingPay
+  ) {
+    issues.push(
+      `status pembayaran terkunci oleh Tim TU (${String(existingPay)})`
+    );
+  }
+
+  return issues;
 }
 
 async function buildApplicantPermissionDiagnostic(
@@ -737,55 +1058,16 @@ async function buildApplicantPermissionDiagnostic(
     }
   }
 
-  const schemaIssues: string[] = [];
-  if (existingData) {
-    const merged: Record<string, unknown> = {
-      ...existingData,
-      ...attemptedPatch,
-    };
-    const unknownKeys = Object.keys(merged).filter(
-      (k) => !ALLOWED_APPLICANT_KEYS.has(k)
-    );
-    if (unknownKeys.length > 0) {
-      schemaIssues.push(`kolom tidak dikenal (${unknownKeys.join(', ')})`);
-    }
-    if (
-      Array.isArray(merged.annualFeePayments) &&
-      merged.annualFeePayments.length > 0
-    ) {
-      if (merged.annualFeePayments.length > 50) {
-        schemaIssues.push('riwayat cicilan TU melebihi 50 entri');
-      } else {
-        const first = merged.annualFeePayments[0] as Record<string, unknown>;
-        const validFirst =
-          first &&
-          typeof first === 'object' &&
-          typeof first.id === 'string' &&
-          first.id.length >= 1 &&
-          first.id.length <= 64 &&
-          typeof first.amount === 'number' &&
-          first.amount >= 0 &&
-          typeof first.date === 'string' &&
-          typeof first.note === 'string' &&
-          typeof first.recordedBy === 'string';
-        if (!validFirst) {
-          schemaIssues.push('struktur riwayat cicilan TU tidak valid');
-        }
-      }
-    }
-    const existingPay = existingData.paymentStatus;
-    const nextPay = merged.paymentStatus;
-    if (
-      'paymentStatus' in attemptedPatch &&
-      (existingPay === 'cicilan_daftar_ulang' ||
-        existingPay === 'lunas_daftar_ulang') &&
-      nextPay !== existingPay
-    ) {
-      schemaIssues.push(
-        `status pembayaran terkunci oleh Tim TU (${String(existingPay)})`
-      );
-    }
-  }
+  const schemaIssues = existingData
+    ? collectApplicantRuleIssues(existingData, attemptedPatch)
+    : [];
+
+  const changedKeys = existingData
+    ? Object.keys(attemptedPatch).filter((k) => {
+        if (k === 'updatedAt' || k === 'createdAt') return true;
+        return JSON.stringify(existingData[k]) !== JSON.stringify(attemptedPatch[k]);
+      })
+    : Object.keys(attemptedPatch);
 
   if (!isFirestoreAdmin && !hasTeamPinDoc) {
     if (hasTuPinDoc) {
@@ -798,6 +1080,9 @@ async function buildApplicantPermissionDiagnostic(
     return `Gagal ${actionName}: akun ${emailLower || uid} menggunakan verifikasi PIN Tim, tetapi PIN Tim di perangkat ini kemungkinan sudah diganti/dinonaktifkan oleh Admin (atau ditolak oleh aturan Firestore). Minta Admin cek Kode PIN Tim terbaru atau daftarkan email Anda langsung di Daftar Email Admin Baru.${schemaIssues.length > 0 ? ` Catatan kolom: ${schemaIssues.join('; ')}.` : ''}`;
   }
 
+  const roleTrace = `admins=${hasAdminUidDoc ? 'ya' : 'tidak'}, adminEmails=${hasAdminEmailDoc ? 'ya' : 'tidak'}, emailVerified=${currentUser?.emailVerified ? 'ya' : 'tidak'}`;
+  const changedTrace =
+    changedKeys.length > 0 ? `; kolom diubah: ${changedKeys.join(', ')}` : '';
   const repairedNote =
     repairedKeys.length > 0
       ? ` (sudah coba perbaiki: ${repairedKeys.join(', ')})`
@@ -807,7 +1092,7 @@ async function buildApplicantPermissionDiagnostic(
       ? ` Masalah data terdeteksi: ${schemaIssues.join('; ')}.`
       : '';
 
-  return `Gagal ${actionName} pada akun Admin (${emailLower || uid})${repairedNote}: ditolak oleh Firestore.${schemaNote} Pastikan aplikasi & aturan Firestore terbaru sudah sinkron (Sync/Publish). Detail: ${detailText}`;
+  return `Gagal ${actionName} pada akun Admin (${emailLower || uid})${repairedNote}: ditolak oleh Firestore.${schemaNote} Jika kolom data sudah valid tetapi tetap ditolak, pastikan aturan keamanan firestore.rules terbaru sudah di-Publish di Firebase Console (${roleTrace}${changedTrace}). Detail: ${detailText}`;
 }
 
 export async function updateApplicantStatus(

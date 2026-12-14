@@ -430,38 +430,42 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           (
+            hasTeamAccess() &&
+            (
+              !('annualFeePaidAmount' in incoming().diff(existing()).affectedKeys()) ||
+              hasTuAccess() ||
+              (('annualFeePaidAmount' in existing()) && !(existing().annualFeePaidAmount is number) && incoming().annualFeePaidAmount == 0)
+            ) &&
+            (
+              !('annualFeePayments' in incoming().diff(existing()).affectedKeys()) ||
+              hasTuAccess() ||
+              (('annualFeePayments' in existing()) && !(existing().annualFeePayments is list) && incoming().annualFeePayments.size() == 0)
+            ) &&
+            (
+              !('internalDiscountScheme' in incoming().diff(existing()).affectedKeys()) ||
+              hasTuAccess() ||
+              (('internalDiscountScheme' in existing()) && !(existing().internalDiscountScheme is string) && incoming().internalDiscountScheme == 'none')
+            ) &&
+            (
+              !('internalCustomDiscountAmount' in incoming().diff(existing()).affectedKeys()) ||
+              hasTuAccess() ||
+              (('internalCustomDiscountAmount' in existing()) && !(existing().internalCustomDiscountAmount is number) && incoming().internalCustomDiscountAmount == 0)
+            ) &&
+            (
+              !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
+              (
+                (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
+                incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+              ) ||
+              hasTuAccess()
+            )
+          ) ||
+          (
             hasTuAccess() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'paymentStatus', 'annualFeePaidAmount', 'annualFeePayments',
               'internalDiscountScheme', 'internalCustomDiscountAmount', 'updatedAt'
             ])
-          ) ||
-          (
-            hasTeamAccess() &&
-            (
-              !('annualFeePaidAmount' in incoming().diff(existing()).affectedKeys()) ||
-              (('annualFeePaidAmount' in existing()) && !(existing().annualFeePaidAmount is number) && incoming().annualFeePaidAmount == 0)
-            ) &&
-            (
-              !('annualFeePayments' in incoming().diff(existing()).affectedKeys()) ||
-              (('annualFeePayments' in existing()) && !(existing().annualFeePayments is list) && incoming().annualFeePayments.size() == 0)
-            ) &&
-            (
-              !('internalDiscountScheme' in incoming().diff(existing()).affectedKeys()) ||
-              (('internalDiscountScheme' in existing()) && !(existing().internalDiscountScheme is string) && incoming().internalDiscountScheme == 'none')
-            ) &&
-            (
-              !('internalCustomDiscountAmount' in incoming().diff(existing()).affectedKeys()) ||
-              (('internalCustomDiscountAmount' in existing()) && !(existing().internalCustomDiscountAmount is number) && incoming().internalCustomDiscountAmount == 0)
-            ) &&
-            (
-              !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
-              hasTuAccess() ||
-              (
-                (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
-                incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
-              )
-            )
           ) ||
           (
             isOwner(existing()) &&

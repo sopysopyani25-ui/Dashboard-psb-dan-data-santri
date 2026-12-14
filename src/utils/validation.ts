@@ -90,6 +90,24 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
 
 export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFormInput {
   const targetLevel = deriveTargetLevel(input.track);
+  const validSchoolLevels = new Set([
+    'SD / MI',
+    'SMP IT (Internal)',
+    'SMP / MTs (Eksternal)',
+    'PKBM / Lainnya',
+  ]);
+  const fallbackOriginLevel =
+    input.track === 'internal_sma'
+      ? 'SMP IT (Internal)'
+      : input.track === 'eksternal_smp'
+        ? 'SD / MI'
+        : 'SMP / MTs (Eksternal)';
+  const safePromoName = clamp(
+    normalizePromoName(input.promoName) || 'Reguler / Tanpa Promo',
+    100
+  );
+  const safeInfoSource = clamp(input.infoSource || 'Lainnya', 80);
+
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     registrationCode: sanitizeRegistrationCode(input.registrationCode),
@@ -104,17 +122,17 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     originSchoolLevel:
       input.track === 'internal_sma'
         ? 'SMP IT (Internal)'
-        : input.originSchoolLevel,
+        : validSchoolLevels.has(input.originSchoolLevel)
+          ? input.originSchoolLevel
+          : fallbackOriginLevel,
     originSchoolName: clamp(input.originSchoolName, 120),
-    promoName: clamp(
-      normalizePromoName(input.promoName) || 'Reguler / Tanpa Promo',
-      100
-    ),
+    promoName:
+      safePromoName.length >= 2 ? safePromoName : 'Reguler / Tanpa Promo',
     promoBenefit: clamp(
       (input.promoBenefit || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' '),
       150
     ),
-    infoSource: clamp(input.infoSource || 'Lainnya', 80),
+    infoSource: safeInfoSource.length >= 2 ? safeInfoSource : 'Lainnya',
     infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
     parentName: clamp(input.parentName, 120),
     parentPhone: sanitizePhone(input.parentPhone),
