@@ -342,6 +342,19 @@ export function normalizeReRegistrationDocs(value: unknown): ReRegistrationDocs 
   };
 }
 
+export const INTERNAL_REREGISTRATION_DOC_ITEMS = REREGISTRATION_DOC_ITEMS.filter(
+  (item) =>
+    item.key === 'fc_ktp_ortu' ||
+    item.key === 'fc_kk' ||
+    item.key === 'mou'
+);
+
+export function getReRegistrationDocItems(track?: RegistrationTrack) {
+  return track === 'internal_sma'
+    ? INTERNAL_REREGISTRATION_DOC_ITEMS
+    : REREGISTRATION_DOC_ITEMS;
+}
+
 export interface ReRegistrationDocsProgress {
   docs: ReRegistrationDocs;
   checkedCount: number;
@@ -352,14 +365,16 @@ export interface ReRegistrationDocsProgress {
 }
 
 export function computeReRegistrationDocsProgress(
-  value?: unknown
+  value?: unknown,
+  track?: RegistrationTrack
 ): ReRegistrationDocsProgress {
   const docs = normalizeReRegistrationDocs(value);
-  const totalCount = REREGISTRATION_DOC_ITEMS.length;
+  const requiredItems = getReRegistrationDocItems(track);
+  const totalCount = requiredItems.length;
   const missingLabels: string[] = [];
   let checkedCount = 0;
 
-  for (const item of REREGISTRATION_DOC_ITEMS) {
+  for (const item of requiredItems) {
     if (docs[item.key]) {
       checkedCount += 1;
     } else {
@@ -661,6 +676,8 @@ export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
 };
 
 export const DEFAULT_PROMO_BENEFIT = 'Potongan 60% uang bangunan';
+export const PROMO_INTERNAL_NAME = 'Promo Internal';
+export const PROMO_INTERNAL_BENEFIT = 'Potongan Internal Awal Tahun';
 export const PROMO_KELUARGA_JAUH_NAME = 'Promo Keluarga Jauh Karyawan';
 export const PROMO_KELUARGA_JAUH_BENEFIT = 'Potongan 70% uang bangunan';
 export const PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME =
@@ -701,6 +718,10 @@ export function isStandardPromoBenefitPreset(
 }
 
 export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
+  {
+    name: PROMO_INTERNAL_NAME,
+    benefit: PROMO_INTERNAL_BENEFIT,
+  },
   {
     name: 'Promo Keluarga Dekat Karyawan',
     benefit: DEFAULT_PROMO_BENEFIT,

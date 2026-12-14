@@ -9,6 +9,7 @@ import {
   DEFAULT_REREGISTRATION_DOCS,
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
+  getReRegistrationDocItems,
   INITIAL_PAYMENT_STATUS_OPTIONS,
   normalizePaymentStatus,
   normalizeRegistrationFee,
@@ -17,7 +18,6 @@ import {
   PAYMENT_STATUS_OPTIONS,
   PaymentStatus,
   RegistrationStatus,
-  REREGISTRATION_DOC_ITEMS,
   ReRegistrationDocKey,
   ReRegistrationDocs,
   STATUS_LABELS,
@@ -350,8 +350,11 @@ export function StatusReasonModal({
           )}
 
           {(() => {
-            const docProgress =
-              computeReRegistrationDocsProgress(reRegistrationDocs);
+            const requiredDocItems = getReRegistrationDocItems(applicant.track);
+            const docProgress = computeReRegistrationDocsProgress(
+              reRegistrationDocs,
+              applicant.track
+            );
             const showDocsChecklist =
               status === 'diterima' || docProgress.checkedCount > 0;
             if (!showDocsChecklist) return null;
@@ -364,14 +367,12 @@ export function StatusReasonModal({
             };
 
             const handleToggleAllDocs = (checked: boolean) => {
-              setReRegistrationDocs({
-                fc_ktp_ortu: checked,
-                fc_kk: checked,
-                mou: checked,
-                fc_nisn: checked,
-                fc_raport: checked,
-                fc_ijazah: checked,
-                akte: checked,
+              setReRegistrationDocs((prev) => {
+                const next = { ...prev };
+                for (const docItem of requiredDocItems) {
+                  next[docItem.key] = checked;
+                }
+                return next;
               });
             };
 
@@ -411,7 +412,7 @@ export function StatusReasonModal({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {REREGISTRATION_DOC_ITEMS.map((docItem) => {
+                  {requiredDocItems.map((docItem) => {
                     const checked = reRegistrationDocs[docItem.key];
                     return (
                       <label

@@ -297,11 +297,17 @@ export function AnalyticsView({
       if (docProgressLevel !== 'ALL' && a.targetLevel !== docProgressLevel) {
         return false;
       }
-      const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      const prog = computeReRegistrationDocsProgress(
+        a.reRegistrationDocs,
+        a.track
+      );
       return a.status === 'diterima' || prog.checkedCount > 0;
     })
     .map((a) => {
-      const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      const prog = computeReRegistrationDocsProgress(
+        a.reRegistrationDocs,
+        a.track
+      );
       return {
         id: a.id,
         fullName: a.fullName,
@@ -354,7 +360,10 @@ export function AnalyticsView({
       `"${(val || '').replace(/"/g, '""')}"`;
 
     const rows = applicants.map((a) => {
-      const docProg = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      const docProg = computeReRegistrationDocsProgress(
+        a.reRegistrationDocs,
+        a.track
+      );
       return [
         a.academicYear,
         a.registrationCode,
@@ -826,7 +835,7 @@ export function AnalyticsView({
                   Rekap Progres Daftar Ulang Berkas
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                  Kelengkapan {REREGISTRATION_DOC_ITEMS.length} berkas wajib santri diterima (KTP Ortu, KK, MOU, NISN, Raport 3 Smt, Ijazah, Akte) ·{' '}
+                  Kelengkapan berkas wajib santri diterima (Eksternal {REREGISTRATION_DOC_ITEMS.length} berkas · Internal 3 berkas: MOU, KK, KTP Ortu) ·{' '}
                   {completeDocsCount}/{docProgressRows.length} lengkap (100%)
                 </p>
               </div>

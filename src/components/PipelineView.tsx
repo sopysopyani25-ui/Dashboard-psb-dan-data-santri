@@ -20,6 +20,7 @@ import {
   Applicant,
   computeReRegistrationDocsProgress,
   formatRupiah,
+  getReRegistrationDocItems,
   PAYMENT_STATUS_LABELS,
   RegistrationStatus,
   RegistrationTrack,
@@ -418,7 +419,10 @@ export function PipelineView({
   const [docSaveError, setDocSaveError] = useState<string | null>(null);
   const [docSaveErrorApplicantId, setDocSaveErrorApplicantId] = useState<string | null>(null);
 
-  const totalDocsCount = REREGISTRATION_DOC_ITEMS.length;
+  const totalDocsCount =
+    trackFilter === 'internal_sma'
+      ? getReRegistrationDocItems('internal_sma').length
+      : REREGISTRATION_DOC_ITEMS.length;
 
   const stages: RegistrationStatus[] = [
     'mendaftar',
@@ -456,7 +460,10 @@ export function PipelineView({
       if (trackFilter !== 'ALL' && a.track !== trackFilter) return;
       if (a.status !== 'diterima') return;
       totalDiterima += 1;
-      const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+      const prog = computeReRegistrationDocsProgress(
+        a.reRegistrationDocs,
+        a.track
+      );
       if (prog.isComplete) completeCount += 1;
       else incompleteCount += 1;
     });
@@ -494,7 +501,10 @@ export function PipelineView({
 
       if (docFilter !== 'ALL') {
         if (a.status !== 'diterima') return false;
-        const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
+        const prog = computeReRegistrationDocsProgress(
+          a.reRegistrationDocs,
+          a.track
+        );
         if (docFilter === 'COMPLETE' && !prog.isComplete) return false;
         if (docFilter === 'INCOMPLETE' && prog.isComplete) return false;
       }
@@ -523,7 +533,10 @@ export function PipelineView({
     key: ReRegistrationDocKey
   ) => {
     if (!onUpdateReRegistrationDocs) return;
-    const current = computeReRegistrationDocsProgress(applicant.reRegistrationDocs).docs;
+    const current = computeReRegistrationDocsProgress(
+      applicant.reRegistrationDocs,
+      applicant.track
+    ).docs;
     const nextDocs: ReRegistrationDocs = {
       ...current,
       [key]: !current[key],
@@ -543,15 +556,14 @@ export function PipelineView({
 
   const handleSetAllDocs = async (applicant: Applicant, checked: boolean) => {
     if (!onUpdateReRegistrationDocs) return;
-    const nextDocs: ReRegistrationDocs = {
-      fc_ktp_ortu: checked,
-      fc_kk: checked,
-      mou: checked,
-      fc_nisn: checked,
-      fc_raport: checked,
-      fc_ijazah: checked,
-      akte: checked,
-    };
+    const current = computeReRegistrationDocsProgress(
+      applicant.reRegistrationDocs,
+      applicant.track
+    ).docs;
+    const nextDocs: ReRegistrationDocs = { ...current };
+    for (const docItem of getReRegistrationDocItems(applicant.track)) {
+      nextDocs[docItem.key] = checked;
+    }
     setDocSaveError(null);
     setDocSaveErrorApplicantId(null);
     setSavingDocApplicantId(applicant.id);
@@ -612,11 +624,14 @@ export function PipelineView({
           </div>
           <div>
             <div className="text-xs font-bold text-slate-900">
-              Rekap Berkas Daftar Ulang Santri Diterima ({totalDocsCount} Berkas Wajib)
+              {trackFilter === 'ALL'
+                ? 'Rekap Berkas Daftar Ulang Santri Diterima (Int 3 · Eks 7 Berkas)'
+                : `Rekap Berkas Daftar Ulang Santri Diterima (${totalDocsCount} Berkas Wajib)`}
             </div>
             <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
               <span className="font-semibold text-emerald-700">
-                {docSummaryForDiterima.completeCount} lengkap ({totalDocsCount}/{totalDocsCount})
+                {docSummaryForDiterima.completeCount} lengkap
+                {trackFilter !== 'ALL' ? ` (${totalDocsCount}/${totalDocsCount})` : ''}
               </span>{' '}
               ·{' '}
               <span className="font-semibold text-amber-700">
@@ -630,7 +645,16 @@ export function PipelineView({
         </div>
 
         <div className="text-xs text-slate-500">
-          Termasuk berkas wajib baru: <span className="font-semibold text-slate-700">FC Akte Kelahiran</span>
+          {trackFilter === 'internal_sma' ? (
+            <span>
+              Wajib Internal: <span className="font-semibold text-slate-700">MOU, KK, KTP Kedua Orangtua</span>
+            </span>
+          ) : (
+            <span>
+              Internal: <span className="font-semibold text-slate-700">3 berkas (MOU, KK, KTP Ortu)</span> · Eksternal:{' '}
+              <span className="font-semibold text-slate-700">7 berkas</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -732,7 +756,9 @@ export function PipelineView({
             >
               <option value="ALL">Semua</option>
               <option value="COMPLETE">
-                Berkas Lengkap ({totalDocsCount}/{totalDocsCount})
+                {trackFilter === 'ALL'
+                  ? 'Berkas Lengkap (100%)'
+                  : `Berkas Lengkap (${totalDocsCount}/${totalDocsCount})`}
               </option>
               <option value="INCOMPLETE">Berkas Belum Lengkap</option>
             </select>
@@ -797,7 +823,8 @@ export function PipelineView({
         <div className="space-y-4">
           {filtered.map((item) => {
             const docProgress = computeReRegistrationDocsProgress(
-              item.reRegistrationDocs
+              item.reRegistrationDocs,
+              item.track
             );
             const showDocsPanel =
               item.status === 'diterima' || docProgress.checkedCount > 0;
@@ -1031,12 +1058,12 @@ export function PipelineView({
                       >
                         {docProgress.isComplete
                           ? 'Kosongkan Semua'
-                          : `Centang Semua (${totalDocsCount}/${totalDocsCount})`}
+                          : `Centang Semua (${docProgress.totalCount}/${docProgress.totalCount})`}
                       </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {REREGISTRATION_DOC_ITEMS.map((docItem) => {
+                      {getReRegistrationDocItems(item.track).map((docItem) => {
                         const checked = docProgress.docs[docItem.key];
                         return (
                           <label
