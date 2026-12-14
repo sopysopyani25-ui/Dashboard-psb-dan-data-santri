@@ -49,10 +49,13 @@ import {
   SIBLING_INFO_SOURCE,
 } from '../types/psb';
 import {
+  deriveTargetLevel,
   normalizeLeadFollowUpStatus,
   sanitizeAcademicYear,
   sanitizeApplicantPayload,
   sanitizeLeadPayload,
+  sanitizePhone,
+  sanitizeRegistrationCode,
   validateApplicantInput,
   validateLeadInput,
 } from '../utils/validation';
@@ -286,6 +289,274 @@ export async function updateApplicant(
   }
 }
 
+const VALID_ORIGIN_SCHOOL_LEVELS = new Set([
+  'SD / MI',
+  'SMP IT (Internal)',
+  'SMP / MTs (Eksternal)',
+  'PKBM / Lainnya',
+]);
+
+function buildLegacyApplicantRepairPatch(
+  existingData: Record<string, unknown>
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+
+  for (const key of Object.keys(existingData)) {
+    if (!ALLOWED_APPLICANT_KEYS.has(key)) {
+      patch[key] = deleteField();
+    }
+  }
+
+  const rawYear =
+    typeof existingData.academicYear === 'string'
+      ? existingData.academicYear.trim()
+      : '';
+  if (!/^\d{4}\/\d{4}$/.test(rawYear)) {
+    patch.academicYear = sanitizeAcademicYear(rawYear);
+  }
+
+  const rawCode =
+    typeof existingData.registrationCode === 'string'
+      ? existingData.registrationCode
+      : '';
+  if (
+    rawCode.length < 3 ||
+    rawCode.length > 32 ||
+    !/^[A-Z0-9-]+$/.test(rawCode)
+  ) {
+    patch.registrationCode = sanitizeRegistrationCode(rawCode);
+  }
+
+  const clampOrFill = (
+    field: string,
+    min: number,
+    max: number,
+    fallback: string
+  ) => {
+    const val = existingData[field];
+    const str = typeof val === 'string' ? val.trim() : '';
+    if (typeof val !== 'string' || str.length < min || val.length > max) {
+      patch[field] = str.length >= min ? str.slice(0, max) : fallback;
+    }
+  };
+
+  clampOrFill('fullName', 2, 120, 'Calon Santri');
+  clampOrFill('domicileCity', 2, 80, 'Tasikmalaya');
+  clampOrFill('domicileProvince', 2, 80, 'Jawa Barat');
+  clampOrFill('originSchoolName', 2, 120, 'Sekolah Asal');
+  clampOrFill('parentName', 2, 120, 'Wali Santri');
+
+  if (
+    typeof existingData.domicileAddress !== 'string' ||
+    existingData.domicileAddress.length > 250
+  ) {
+    patch.domicileAddress =
+      typeof existingData.domicileAddress === 'string'
+        ? existingData.domicileAddress.trim().slice(0, 250)
+        : '';
+  }
+
+  if (
+    typeof existingData.originClass !== 'string' ||
+    existingData.originClass.length > 40
+  ) {
+    patch.originClass =
+      typeof existingData.originClass === 'string'
+        ? existingData.originClass.trim().slice(0, 40)
+        : '-';
+  }
+
+  if (existingData.gender !== 'Putra' && existingData.gender !== 'Putri') {
+    patch.gender = 'Putra';
+  }
+
+  const validTrack =
+    existingData.track === 'internal_sma' ||
+    existingData.track === 'eksternal_smp' ||
+    existingData.track === 'eksternal_sma'
+      ? existingData.track
+      : 'eksternal_smp';
+  if (existingData.track !== validTrack) {
+    patch.track = validTrack;
+  }
+  const expectedTarget = deriveTargetLevel(validTrack);
+  if (existingData.targetLevel !== expectedTarget) {
+    patch.targetLevel = expectedTarget;
+  }
+
+  if (
+    typeof existingData.originSchoolLevel !== 'string' ||
+    !VALID_ORIGIN_SCHOOL_LEVELS.has(existingData.originSchoolLevel)
+  ) {
+    patch.originSchoolLevel =
+      validTrack === 'internal_sma'
+        ? 'SMP IT (Internal)'
+        : validTrack === 'eksternal_smp'
+          ? 'SD / MI'
+          : 'SMP / MTs (Eksternal)';
+  }
+
+  const rawPromoName =
+    typeof existingData.promoName === 'string'
+      ? normalizePromoName(existingData.promoName)
+      : '';
+  if (
+    typeof existingData.promoName !== 'string' ||
+    rawPromoName.trim().length < 2 ||
+    rawPromoName.length > 100
+  ) {
+    patch.promoName = (rawPromoName || 'Reguler / Tanpa Promo')
+      .trim()
+      .slice(0, 100);
+  }
+
+  const rawBenefit =
+    typeof existingData.promoBenefit === 'string'
+      ? existingData.promoBenefit
+      : '';
+  const cleanBenefit = rawBenefit
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 150);
+  if (typeof existingData.promoBenefit !== 'string' || rawBenefit !== cleanBenefit) {
+    patch.promoBenefit = cleanBenefit;
+  }
+
+  const rawInfo =
+    typeof existingData.infoSource === 'string'
+      ? normalizeInfoSourceOption(existingData.infoSource)
+      : '';
+  if (
+    typeof existingData.infoSource !== 'string' ||
+    rawInfo.trim().length < 2 ||
+    rawInfo.length > 80
+  ) {
+    patch.infoSource = (rawInfo || 'Lainnya').trim().slice(0, 80);
+  }
+
+  if (
+    'infoSourceDetail' in existingData &&
+    (typeof existingData.infoSourceDetail !== 'string' ||
+      existingData.infoSourceDetail.length > 150)
+  ) {
+    patch.infoSourceDetail =
+      typeof existingData.infoSourceDetail === 'string'
+        ? existingData.infoSourceDetail.trim().slice(0, 150)
+        : '';
+  }
+
+  const rawPhone =
+    typeof existingData.parentPhone === 'string' ? existingData.parentPhone : '';
+  if (
+    rawPhone.length < 6 ||
+    rawPhone.length > 25 ||
+    !/^[0-9+\-\s()]+$/.test(rawPhone)
+  ) {
+    const cleanedPhone = sanitizePhone(rawPhone);
+    patch.parentPhone = cleanedPhone.length >= 6 ? cleanedPhone : '000000';
+  }
+
+  const validStatuses = new Set([
+    'mendaftar',
+    'ragu',
+    'tes_seleksi',
+    'diterima',
+    'mengundurkan_diri',
+  ]);
+  const currentStatus =
+    typeof existingData.status === 'string' &&
+    validStatuses.has(existingData.status)
+      ? existingData.status
+      : 'mendaftar';
+  if (existingData.status !== currentStatus) {
+    patch.status = currentStatus;
+  }
+
+  if (
+    typeof existingData.statusCategoryReason !== 'string' ||
+    existingData.statusCategoryReason.length > 100
+  ) {
+    patch.statusCategoryReason =
+      typeof existingData.statusCategoryReason === 'string'
+        ? existingData.statusCategoryReason.trim().slice(0, 100)
+        : '';
+  }
+
+  const rawReason =
+    typeof existingData.statusReason === 'string'
+      ? existingData.statusReason.trim()
+      : '';
+  if (
+    (currentStatus === 'ragu' || currentStatus === 'mengundurkan_diri') &&
+    (rawReason.length < 3 || rawReason.length > 500)
+  ) {
+    patch.statusReason =
+      rawReason.length >= 3
+        ? rawReason.slice(0, 500)
+        : 'Perlu konfirmasi lebih lanjut';
+  } else if (
+    typeof existingData.statusReason !== 'string' ||
+    existingData.statusReason.length > 500
+  ) {
+    patch.statusReason =
+      typeof existingData.statusReason === 'string'
+        ? existingData.statusReason.trim().slice(0, 500)
+        : '';
+  }
+
+  if (
+    typeof existingData.selectionSchedule !== 'string' ||
+    existingData.selectionSchedule.length > 80
+  ) {
+    patch.selectionSchedule =
+      typeof existingData.selectionSchedule === 'string'
+        ? existingData.selectionSchedule.trim().slice(0, 80)
+        : '';
+  }
+
+  if (
+    typeof existingData.followUpNotes !== 'string' ||
+    existingData.followUpNotes.length > 500
+  ) {
+    patch.followUpNotes =
+      typeof existingData.followUpNotes === 'string'
+        ? existingData.followUpNotes.trim().slice(0, 500)
+        : '';
+  }
+
+  if (
+    typeof existingData.linkedLeadId !== 'string' ||
+    existingData.linkedLeadId.length > 128
+  ) {
+    patch.linkedLeadId =
+      typeof existingData.linkedLeadId === 'string'
+        ? existingData.linkedLeadId.trim().slice(0, 128)
+        : '';
+  }
+
+  if (
+    'registrationDate' in existingData &&
+    (typeof existingData.registrationDate !== 'string' ||
+      (existingData.registrationDate !== '' &&
+        !/^\d{4}-\d{2}-\d{2}$/.test(existingData.registrationDate)))
+  ) {
+    patch.registrationDate = '';
+  }
+
+  if (
+    typeof existingData.createdByEmail !== 'string' ||
+    existingData.createdByEmail.length > 150
+  ) {
+    patch.createdByEmail =
+      typeof existingData.createdByEmail === 'string'
+        ? existingData.createdByEmail.trim().slice(0, 150)
+        : '';
+  }
+
+  return patch;
+}
+
 export async function updateApplicantStatus(
   applicantId: string,
   payload: {
@@ -311,6 +582,7 @@ export async function updateApplicantStatus(
   }
 
   const path = `applicants/${applicantId}`;
+  const docRef = doc(db, 'applicants', applicantId);
   const updateBody: Record<string, unknown> = {
     status: payload.status,
     statusCategoryReason:
@@ -340,8 +612,29 @@ export async function updateApplicantStatus(
   }
 
   try {
-    await updateDoc(doc(db, 'applicants', applicantId), updateBody);
+    await updateDoc(docRef, updateBody);
   } catch (error) {
+    const rawMsg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (rawMsg.includes('permission') || rawMsg.includes('insufficient')) {
+      try {
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const repairPatch = buildLegacyApplicantRepairPatch(
+            snap.data() as Record<string, unknown>
+          );
+          if (Object.keys(repairPatch).length > 0) {
+            await updateDoc(docRef, {
+              ...repairPatch,
+              ...updateBody,
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+        }
+      } catch {
+        // Fall through to standard error handler below
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -351,12 +644,35 @@ export async function updateApplicantReRegistrationDocs(
   reRegistrationDocs: ReRegistrationDocs
 ): Promise<void> {
   const path = `applicants/${applicantId}`;
+  const docRef = doc(db, 'applicants', applicantId);
+  const cleanDocs = normalizeReRegistrationDocs(reRegistrationDocs);
   try {
-    await updateDoc(doc(db, 'applicants', applicantId), {
-      reRegistrationDocs: normalizeReRegistrationDocs(reRegistrationDocs),
+    await updateDoc(docRef, {
+      reRegistrationDocs: cleanDocs,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    const rawMsg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (rawMsg.includes('permission') || rawMsg.includes('insufficient')) {
+      try {
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const repairPatch = buildLegacyApplicantRepairPatch(
+            snap.data() as Record<string, unknown>
+          );
+          if (Object.keys(repairPatch).length > 0) {
+            await updateDoc(docRef, {
+              ...repairPatch,
+              reRegistrationDocs: cleanDocs,
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+        }
+      } catch {
+        // Fall through to standard error handler below
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

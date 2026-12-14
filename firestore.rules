@@ -424,8 +424,11 @@ service cloud.firestore {
             ]) &&
             (
               !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
-              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran'] ||
-              hasTuAccess()
+              hasTuAccess() ||
+              (
+                (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
+                incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+              )
             )
           ) ||
           (
@@ -437,7 +440,10 @@ service cloud.firestore {
             ]) &&
             (
               !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
-              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+              (
+                (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
+                incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+              )
             ) &&
             (
               // Action: Update Registration Status, Reason, Payment & Re-Registration Docs

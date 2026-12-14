@@ -36,7 +36,7 @@ interface StatusReasonModalProps {
       statusReason: string;
       selectionSchedule: string;
       followUpNotes: string;
-      paymentStatus: PaymentStatus;
+      paymentStatus?: PaymentStatus;
       registrationFeeAmount: number;
       reRegistrationDocs: ReRegistrationDocs;
     }
@@ -121,6 +121,11 @@ export function StatusReasonModal({
       return;
     }
 
+    const isTuLockedPayment =
+      !hasTuAccess &&
+      (applicant.paymentStatus === 'cicilan_daftar_ulang' ||
+        applicant.paymentStatus === 'lunas_daftar_ulang');
+
     setSaving(true);
     setError(null);
     try {
@@ -130,7 +135,7 @@ export function StatusReasonModal({
         statusReason,
         selectionSchedule,
         followUpNotes,
-        paymentStatus,
+        ...(isTuLockedPayment ? {} : { paymentStatus }),
         registrationFeeAmount: numericFee,
         reRegistrationDocs,
       });
