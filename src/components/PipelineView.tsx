@@ -371,6 +371,9 @@ function diagnoseApplicantRuleViolation(item: Applicant): string[] {
 
 function formatDocSaveErrorMessage(err: unknown, applicant: Applicant): string {
   const raw = err instanceof Error ? err.message : String(err || '');
+  if (raw.startsWith('Gagal menyimpan ceklis berkas')) {
+    return raw;
+  }
   const lower = raw.toLowerCase();
   if (
     lower.includes('missing or insufficient permissions') ||

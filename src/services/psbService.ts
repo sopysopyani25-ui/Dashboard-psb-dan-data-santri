@@ -16,7 +16,7 @@ import {
   writeBatch,
   Timestamp,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AnnualFeePaymentEntry,
   Applicant,
@@ -266,18 +266,15 @@ export async function updateApplicant(
         const snap = await getDoc(docRef);
         if (snap.exists()) {
           const existingData = snap.data() as Record<string, unknown>;
-          const unknownKeys = Object.keys(existingData).filter(
-            (k) => !ALLOWED_APPLICANT_KEYS.has(k)
-          );
-          if (unknownKeys.length > 0) {
-            const cleanupPatch: Record<string, unknown> = {
+          const repairPatch = buildLegacyApplicantRepairPatch(existingData, {
+            repairReRegistrationDocs: true,
+          });
+          if (Object.keys(repairPatch).length > 0) {
+            await updateDoc(docRef, {
+              ...repairPatch,
               ...clean,
               updatedAt: serverTimestamp(),
-            };
-            for (const key of unknownKeys) {
-              cleanupPatch[key] = deleteField();
-            }
-            await updateDoc(docRef, cleanupPatch);
+            });
             return;
           }
         }
@@ -296,8 +293,23 @@ const VALID_ORIGIN_SCHOOL_LEVELS = new Set([
   'PKBM / Lainnya',
 ]);
 
+const VALID_PAYMENT_STATUSES = new Set([
+  'belum_bayar',
+  'lunas_pendaftaran',
+  'cicilan_daftar_ulang',
+  'lunas_daftar_ulang',
+]);
+
+const VALID_DISCOUNT_SCHEMES = new Set([
+  'none',
+  'juara_kelas',
+  'tasmi_7_juz',
+  'anak_karyawan',
+]);
+
 function buildLegacyApplicantRepairPatch(
-  existingData: Record<string, unknown>
+  existingData: Record<string, unknown>,
+  options: { repairReRegistrationDocs?: boolean } = {}
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
 
@@ -448,12 +460,14 @@ function buildLegacyApplicantRepairPatch(
 
   const rawPhone =
     typeof existingData.parentPhone === 'string' ? existingData.parentPhone : '';
+  const singleLinePhone = rawPhone.replace(/[\r\n\t]+/g, ' ').trim();
   if (
-    rawPhone.length < 6 ||
-    rawPhone.length > 25 ||
-    !/^[0-9+\-\s()]+$/.test(rawPhone)
+    rawPhone !== singleLinePhone ||
+    singleLinePhone.length < 6 ||
+    singleLinePhone.length > 25 ||
+    !/^[0-9+\-\s()]+$/.test(singleLinePhone)
   ) {
-    const cleanedPhone = sanitizePhone(rawPhone);
+    const cleanedPhone = sanitizePhone(singleLinePhone);
     patch.parentPhone = cleanedPhone.length >= 6 ? cleanedPhone : '000000';
   }
 
@@ -516,6 +530,76 @@ function buildLegacyApplicantRepairPatch(
   }
 
   if (
+    'paymentStatus' in existingData &&
+    (typeof existingData.paymentStatus !== 'string' ||
+      !VALID_PAYMENT_STATUSES.has(existingData.paymentStatus))
+  ) {
+    patch.paymentStatus = normalizePaymentStatus(existingData.paymentStatus);
+  }
+
+  if (
+    'registrationFeeAmount' in existingData &&
+    (typeof existingData.registrationFeeAmount !== 'number' ||
+      !Number.isFinite(existingData.registrationFeeAmount) ||
+      existingData.registrationFeeAmount < 0 ||
+      existingData.registrationFeeAmount > 100000000)
+  ) {
+    patch.registrationFeeAmount =
+      validTrack === 'internal_sma'
+        ? 0
+        : normalizeRegistrationFee(existingData.registrationFeeAmount);
+  }
+
+  if (
+    'annualFeePaidAmount' in existingData &&
+    (typeof existingData.annualFeePaidAmount !== 'number' ||
+      !Number.isFinite(existingData.annualFeePaidAmount) ||
+      existingData.annualFeePaidAmount < 0 ||
+      existingData.annualFeePaidAmount > 500000000)
+  ) {
+    patch.annualFeePaidAmount = 0;
+  }
+
+  if (
+    'annualFeePayments' in existingData &&
+    !Array.isArray(existingData.annualFeePayments)
+  ) {
+    patch.annualFeePayments = [];
+  }
+
+  if (
+    'internalDiscountScheme' in existingData &&
+    (typeof existingData.internalDiscountScheme !== 'string' ||
+      !VALID_DISCOUNT_SCHEMES.has(existingData.internalDiscountScheme))
+  ) {
+    patch.internalDiscountScheme = 'none';
+  }
+
+  if (
+    'internalCustomDiscountAmount' in existingData &&
+    (typeof existingData.internalCustomDiscountAmount !== 'number' ||
+      !Number.isFinite(existingData.internalCustomDiscountAmount) ||
+      existingData.internalCustomDiscountAmount < 0 ||
+      existingData.internalCustomDiscountAmount > 500000000)
+  ) {
+    patch.internalCustomDiscountAmount = 0;
+  }
+
+  if (options.repairReRegistrationDocs && 'reRegistrationDocs' in existingData) {
+    const rawDocs = existingData.reRegistrationDocs;
+    const isValidDocMap =
+      rawDocs &&
+      typeof rawDocs === 'object' &&
+      !Array.isArray(rawDocs) &&
+      ['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah'].every(
+        (k) => typeof (rawDocs as Record<string, unknown>)[k] === 'boolean'
+      );
+    if (!isValidDocMap) {
+      patch.reRegistrationDocs = normalizeReRegistrationDocs(rawDocs);
+    }
+  }
+
+  if (
     typeof existingData.followUpNotes !== 'string' ||
     existingData.followUpNotes.length > 500
   ) {
@@ -545,6 +629,15 @@ function buildLegacyApplicantRepairPatch(
   }
 
   if (
+    typeof existingData.createdBy !== 'string' ||
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(existingData.createdBy)
+  ) {
+    if (auth.currentUser?.uid) {
+      patch.createdBy = auth.currentUser.uid;
+    }
+  }
+
+  if (
     typeof existingData.createdByEmail !== 'string' ||
     existingData.createdByEmail.length > 150
   ) {
@@ -552,6 +645,11 @@ function buildLegacyApplicantRepairPatch(
       typeof existingData.createdByEmail === 'string'
         ? existingData.createdByEmail.trim().slice(0, 150)
         : '';
+  }
+
+  const tsVal = existingData.createdAt as { toMillis?: unknown } | null | undefined;
+  if (!tsVal || typeof tsVal.toMillis !== 'function') {
+    patch.createdAt = serverTimestamp();
   }
 
   return patch;
@@ -620,7 +718,8 @@ export async function updateApplicantStatus(
         const snap = await getDoc(docRef);
         if (snap.exists()) {
           const repairPatch = buildLegacyApplicantRepairPatch(
-            snap.data() as Record<string, unknown>
+            snap.data() as Record<string, unknown>,
+            { repairReRegistrationDocs: payload.reRegistrationDocs === undefined }
           );
           if (Object.keys(repairPatch).length > 0) {
             await updateDoc(docRef, {
@@ -657,20 +756,31 @@ export async function updateApplicantReRegistrationDocs(
       try {
         const snap = await getDoc(docRef);
         if (snap.exists()) {
-          const repairPatch = buildLegacyApplicantRepairPatch(
-            snap.data() as Record<string, unknown>
-          );
-          if (Object.keys(repairPatch).length > 0) {
-            await updateDoc(docRef, {
-              ...repairPatch,
-              reRegistrationDocs: cleanDocs,
-              updatedAt: serverTimestamp(),
-            });
-            return;
+          const rawExisting = snap.data() as Record<string, unknown>;
+          const repairPatch = buildLegacyApplicantRepairPatch(rawExisting);
+          const repairedKeys = Object.keys(repairPatch);
+          if (repairedKeys.length > 0) {
+            try {
+              await updateDoc(docRef, {
+                ...repairPatch,
+                reRegistrationDocs: cleanDocs,
+                updatedAt: serverTimestamp(),
+              });
+              return;
+            } catch (retryError) {
+              throw new Error(
+                `Gagal menyimpan ceklis berkas meskipun sudah mencoba memperbaiki kolom (${repairedKeys.join(', ')}). Kemungkinan akun belum masuk Admin/PIN Tim PSB aktif atau aturan Firestore perlu di-publish. Detail: ${retryError instanceof Error ? retryError.message : String(retryError)}`
+              );
+            }
           }
         }
-      } catch {
-        // Fall through to standard error handler below
+      } catch (diagErr) {
+        if (
+          diagErr instanceof Error &&
+          diagErr.message.startsWith('Gagal menyimpan ceklis berkas')
+        ) {
+          throw diagErr;
+        }
       }
     }
     handleFirestoreError(error, OperationType.UPDATE, path);

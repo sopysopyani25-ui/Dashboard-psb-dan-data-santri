@@ -405,8 +405,14 @@ service cloud.firestore {
       allow update: if isVerified() &&
         isValidId(applicantId) &&
         isValidApplicant(incoming()) &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().createdBy is string && existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$') && incoming().createdBy == existing().createdBy) ||
+          (hasTeamAccess() && (!('createdBy' in existing()) || !(existing().createdBy is string) || !existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$')) && incoming().createdBy == request.auth.uid)
+        ) &&
+        (
+          (existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
+          ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time)
+        ) &&
         incoming().updatedAt == request.time &&
         (
           (
@@ -418,10 +424,22 @@ service cloud.firestore {
           ) ||
           (
             hasTeamAccess() &&
-            !incoming().diff(existing()).affectedKeys().hasAny([
-              'annualFeePaidAmount', 'annualFeePayments',
-              'internalDiscountScheme', 'internalCustomDiscountAmount'
-            ]) &&
+            (
+              !('annualFeePaidAmount' in incoming().diff(existing()).affectedKeys()) ||
+              (('annualFeePaidAmount' in existing()) && !(existing().annualFeePaidAmount is number) && incoming().annualFeePaidAmount == 0)
+            ) &&
+            (
+              !('annualFeePayments' in incoming().diff(existing()).affectedKeys()) ||
+              (('annualFeePayments' in existing()) && !(existing().annualFeePayments is list) && incoming().annualFeePayments.size() == 0)
+            ) &&
+            (
+              !('internalDiscountScheme' in incoming().diff(existing()).affectedKeys()) ||
+              (('internalDiscountScheme' in existing()) && !(existing().internalDiscountScheme is string) && incoming().internalDiscountScheme == 'none')
+            ) &&
+            (
+              !('internalCustomDiscountAmount' in incoming().diff(existing()).affectedKeys()) ||
+              (('internalCustomDiscountAmount' in existing()) && !(existing().internalCustomDiscountAmount is number) && incoming().internalCustomDiscountAmount == 0)
+            ) &&
             (
               !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
               hasTuAccess() ||
