@@ -338,6 +338,7 @@ export function StatusReasonModal({
                 fc_nisn: checked,
                 fc_raport: checked,
                 fc_ijazah: checked,
+                akte: checked,
               });
             };
 

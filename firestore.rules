@@ -98,13 +98,14 @@ service cloud.firestore {
     function isValidReRegistrationDocs(docs) {
       return docs is map &&
         docs.keys().hasAll(['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah']) &&
-        docs.keys().hasOnly(['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah']) &&
+        docs.keys().hasOnly(['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah', 'akte']) &&
         docs.fc_ktp_ortu is bool &&
         docs.fc_kk is bool &&
         docs.mou is bool &&
         docs.fc_nisn is bool &&
         docs.fc_raport is bool &&
-        docs.fc_ijazah is bool;
+        docs.fc_ijazah is bool &&
+        (!('akte' in docs) || docs.akte is bool);
     }
 
     function isValidApplicant(data) {

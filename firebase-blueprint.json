@@ -162,7 +162,7 @@
         },
         "reRegistrationDocs": {
           "type": "object",
-          "description": "Status ceklis 6 berkas daftar ulang santri (FC KTP kedua orangtua, FC Kartu Keluarga, MOU, FC Kartu NISN, FC Raport 3 semester terakhir, FC Ijazah SD/SMP) yang diperbarui Tim Admisi."
+          "description": "Status ceklis 7 berkas daftar ulang santri (FC KTP kedua orangtua, FC Kartu Keluarga, MOU, FC Kartu NISN, FC Raport 3 semester terakhir, FC Ijazah SD/SMP, FC Akte Kelahiran) yang diperbarui Tim Admisi."
         },
         "followUpNotes": {
           "type": "string",

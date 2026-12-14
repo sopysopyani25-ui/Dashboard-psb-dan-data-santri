@@ -56,7 +56,8 @@ export type ReRegistrationDocKey =
   | 'mou'
   | 'fc_nisn'
   | 'fc_raport'
-  | 'fc_ijazah';
+  | 'fc_ijazah'
+  | 'akte';
 
 export interface ReRegistrationDocs {
   fc_ktp_ortu: boolean;
@@ -65,6 +66,7 @@ export interface ReRegistrationDocs {
   fc_nisn: boolean;
   fc_raport: boolean;
   fc_ijazah: boolean;
+  akte: boolean;
 }
 
 export interface Applicant {
@@ -307,6 +309,11 @@ export const REREGISTRATION_DOC_ITEMS: Array<{
     label: 'FC Ijazah SD/SMP',
     shortLabel: 'FC Ijazah',
   },
+  {
+    key: 'akte',
+    label: 'FC Akte Kelahiran',
+    shortLabel: 'Akte',
+  },
 ];
 
 export const DEFAULT_REREGISTRATION_DOCS: ReRegistrationDocs = {
@@ -316,6 +323,7 @@ export const DEFAULT_REREGISTRATION_DOCS: ReRegistrationDocs = {
   fc_nisn: false,
   fc_raport: false,
   fc_ijazah: false,
+  akte: false,
 };
 
 export function normalizeReRegistrationDocs(value: unknown): ReRegistrationDocs {
@@ -330,6 +338,7 @@ export function normalizeReRegistrationDocs(value: unknown): ReRegistrationDocs 
     fc_nisn: obj.fc_nisn === true,
     fc_raport: obj.fc_raport === true,
     fc_ijazah: obj.fc_ijazah === true,
+    akte: obj.akte === true,
   };
 }
 

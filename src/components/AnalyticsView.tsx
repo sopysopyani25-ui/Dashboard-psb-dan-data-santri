@@ -11,6 +11,7 @@ import {
   normalizePromoName,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_OPTIONS,
+  REREGISTRATION_DOC_ITEMS,
   STATUS_LABELS,
   TargetLevel,
   TRACK_LABELS,
@@ -825,7 +826,7 @@ export function AnalyticsView({
                   Rekap Progres Daftar Ulang Berkas
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                  Kelengkapan 6 berkas wajib santri diterima (KTP Ortu, KK, MOU, NISN, Raport 3 Smt, Ijazah) ·{' '}
+                  Kelengkapan {REREGISTRATION_DOC_ITEMS.length} berkas wajib santri diterima (KTP Ortu, KK, MOU, NISN, Raport 3 Smt, Ijazah, Akte) ·{' '}
                   {completeDocsCount}/{docProgressRows.length} lengkap (100%)
                 </p>
               </div>

@@ -5,22 +5,31 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Edit3,
   FileCheck2,
+  HelpCircle,
+  MessageCircle,
   RefreshCw,
+  RotateCcw,
+  Search,
+  UserX,
 } from 'lucide-react';
+import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
   computeReRegistrationDocsProgress,
   formatRupiah,
+  PAYMENT_STATUS_LABELS,
   RegistrationStatus,
+  RegistrationTrack,
   REREGISTRATION_DOC_ITEMS,
   ReRegistrationDocKey,
   ReRegistrationDocs,
+  ReRegistrationDocsProgress,
   STATUS_LABELS,
   TRACK_LABELS,
 } from '../types/psb';
-import { PaymentStatusBadge, StatusLabel } from './StatusLabel';
 
 interface PipelineViewProps {
   applicants: Applicant[];
@@ -32,7 +41,213 @@ interface PipelineViewProps {
   ) => Promise<void>;
 }
 
-type DocFilter = 'ALL' | 'INCOMPLETE' | 'COMPLETE';
+type TrackFilterOption = 'ALL' | RegistrationTrack;
+type PaymentFilterOption =
+  | 'ALL'
+  | 'lunas_pendaftaran'
+  | 'belum_lunas_awal_tahun'
+  | 'lunas_semua';
+type DocFilterOption = 'ALL' | 'COMPLETE' | 'INCOMPLETE';
+
+const STATUS_BADGE_CONFIG: Record<
+  RegistrationStatus,
+  { badgeClass: string; Icon: typeof FileCheck2 }
+> = {
+  mendaftar: {
+    badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+    Icon: FileCheck2,
+  },
+  ragu: {
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    Icon: HelpCircle,
+  },
+  tes_seleksi: {
+    badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
+    Icon: ClipboardCheck,
+  },
+  diterima: {
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    Icon: CheckCircle2,
+  },
+  mengundurkan_diri: {
+    badgeClass: 'bg-red-50 text-red-700 border-red-200',
+    Icon: UserX,
+  },
+};
+
+function StatusBadge({ status }: { status: RegistrationStatus }) {
+  const { badgeClass, Icon } = STATUS_BADGE_CONFIG[status];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border rounded-md whitespace-nowrap ${badgeClass}`}
+    >
+      <Icon className="w-3 h-3 shrink-0" />
+      <span>{STATUS_LABELS[status]}</span>
+    </span>
+  );
+}
+
+function normalizeWhatsappNumber(rawPhone: string): string | null {
+  const digits = (rawPhone || '').replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  if (digits.startsWith('620')) {
+    return `62${digits.slice(3)}`;
+  }
+  if (digits.startsWith('0')) {
+    return `62${digits.slice(1)}`;
+  }
+  if (digits.startsWith('8')) {
+    return `62${digits}`;
+  }
+  return digits;
+}
+
+function getRegistrationFeeSummaryText(item: Applicant): string {
+  if (item.track === 'internal_sma') {
+    return 'Gratis (Jalur Internal)';
+  }
+  if (item.paymentStatus === 'belum_bayar') {
+    return `Belum Bayar (${formatRupiah(item.registrationFeeAmount)})`;
+  }
+  return `Lunas (${formatRupiah(item.registrationFeeAmount)})`;
+}
+
+function getAnnualPaymentBadge(item: Applicant): {
+  label: string;
+  badgeClass: string;
+} {
+  if (item.paymentStatus === 'lunas_daftar_ulang') {
+    return {
+      label: 'Awal Tahun: Lunas',
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    };
+  }
+  if (item.paymentStatus === 'cicilan_daftar_ulang') {
+    return {
+      label: 'Awal Tahun: Cicilan',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  return {
+    label: 'Awal Tahun: Belum Lunas',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200',
+  };
+}
+
+function buildWhatsappUrl(
+  item: Applicant,
+  docProgress: ReRegistrationDocsProgress
+): string | null {
+  const waNumber = normalizeWhatsappNumber(item.parentPhone);
+  if (!waNumber) return null;
+
+  const greetingName = item.parentName?.trim()
+    ? `Bapak/Ibu ${item.parentName.trim()}`
+    : 'Bapak/Ibu Wali Santri';
+
+  const lines: string[] = [
+    `Assalamu'alaikum warahmatullahi wabarakatuh ${greetingName},`,
+    '',
+    `Kami dari Panitia PSB SMP IT - SMA IT Ummul Quro Tasikmalaya menginformasikan perkembangan pendaftaran ananda:`,
+    `• Nama Santri: ${item.fullName}`,
+    `• Kode Pendaftaran: ${item.registrationCode}`,
+    `• Jenjang Tujuan: ${item.targetLevel} (${TRACK_LABELS[item.track]})`,
+    `• Status Pendaftaran: ${STATUS_LABELS[item.status]}`,
+    '',
+    `*Informasi Pembayaran:*`,
+    `• Biaya Pendaftaran: ${getRegistrationFeeSummaryText(item)}`,
+    `• Biaya Awal Tahun: ${PAYMENT_STATUS_LABELS[item.paymentStatus]}`,
+  ];
+
+  if (item.status === 'diterima' || docProgress.checkedCount > 0) {
+    lines.push('');
+    lines.push(
+      `*Kelengkapan Berkas Daftar Ulang (${docProgress.checkedCount}/${docProgress.totalCount}):*`
+    );
+    if (docProgress.isComplete) {
+      lines.push('Alhamdulillah, seluruh berkas daftar ulang sudah lengkap.');
+    } else {
+      lines.push(
+        `Mohon bantuannya untuk melengkapi berkas yang belum masuk: ${docProgress.missingLabels.join(', ')}.`
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push(
+    'Terima kasih atas perhatian dan kerja samanya. Wassalamu\'alaikum warahmatullahi wabarakatuh.'
+  );
+
+  return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+function diagnoseApplicantRuleViolation(item: Applicant): string[] {
+  const issues: string[] = [];
+  const code = (item.registrationCode || '').trim();
+  if (code.length < 3 || code.length > 32 || !/^[A-Z0-9-]+$/.test(code)) {
+    issues.push(
+      `Kode Pendaftaran ("${item.registrationCode || '-'}") harus huruf kapital, angka, atau tanda hubung tanpa spasi`
+    );
+  }
+  const phone = (item.parentPhone || '').trim();
+  if (
+    phone.length < 6 ||
+    phone.length > 25 ||
+    !/^[0-9+\-\s()]+$/.test(phone)
+  ) {
+    issues.push(
+      `No. HP Wali ("${item.parentPhone || '-'}") minimal 6 karakter dan hanya boleh angka/+/spasi/-`
+    );
+  }
+  if ((item.domicileCity || '').trim().length < 2) {
+    issues.push('Kota/Kabupaten Domisili minimal 2 karakter');
+  }
+  if ((item.domicileProvince || '').trim().length < 2) {
+    issues.push('Provinsi Domisili minimal 2 karakter');
+  }
+  if ((item.originSchoolName || '').trim().length < 2) {
+    issues.push('Nama Sekolah Asal minimal 2 karakter');
+  }
+  if ((item.parentName || '').trim().length < 2) {
+    issues.push('Nama Orang Tua/Wali minimal 2 karakter');
+  }
+  if (
+    (item.status === 'ragu' || item.status === 'mengundurkan_diri') &&
+    (item.statusReason || '').trim().length < 3
+  ) {
+    issues.push('Alasan status ragu/mengundurkan diri minimal 3 karakter');
+  }
+  const regDate = (item.registrationDate || '').trim();
+  if (regDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(regDate)) {
+    issues.push(`Format Tanggal Pendaftaran ("${regDate}") harus YYYY-MM-DD`);
+  }
+  return issues;
+}
+
+function formatDocSaveErrorMessage(err: unknown, applicant: Applicant): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('permission-denied') ||
+    lower.includes('permission_denied')
+  ) {
+    const fieldIssues = diagnoseApplicantRuleViolation(applicant);
+    if (fieldIssues.length > 0) {
+      return `Gagal menyimpan ceklis berkas untuk ${applicant.fullName}: ada kolom data lama yang belum memenuhi validasi Firestore (${fieldIssues.join('; ')}). Silakan klik "Edit Data" pada kartu ${applicant.fullName}, perbaiki kolom tersebut, lalu simpan.`;
+    }
+  }
+  return formatFirestoreErrorForUi(
+    err,
+    'Gagal menyimpan progres berkas daftar ulang.'
+  );
+}
+
+function getShortTrackBadgeLabel(item: Applicant): string {
+  if (item.track === 'internal_sma') return 'SMA IT (Internal)';
+  if (item.track === 'eksternal_smp') return 'SMP IT';
+  return 'SMA IT (Eksternal)';
+}
 
 export function PipelineView({
   applicants,
@@ -41,11 +256,16 @@ export function PipelineView({
   onUpdateReRegistrationDocs,
 }: PipelineViewProps) {
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | RegistrationStatus>('ALL');
-  const [trackFilter, setTrackFilter] = useState<'ALL' | 'internal_sma' | 'eksternal'>('ALL');
-  const [docFilter, setDocFilter] = useState<DocFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [trackFilter, setTrackFilter] = useState<TrackFilterOption>('ALL');
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilterOption>('ALL');
+  const [docFilter, setDocFilter] = useState<DocFilterOption>('ALL');
   const [expandedDocsMap, setExpandedDocsMap] = useState<Record<string, boolean>>({});
+  const [expandedDetailsMap, setExpandedDetailsMap] = useState<Record<string, boolean>>({});
   const [savingDocApplicantId, setSavingDocApplicantId] = useState<string | null>(null);
   const [docSaveError, setDocSaveError] = useState<string | null>(null);
+
+  const totalDocsCount = REREGISTRATION_DOC_ITEMS.length;
 
   const stages: RegistrationStatus[] = [
     'mendaftar',
@@ -69,8 +289,7 @@ export function PipelineView({
       mengundurkan_diri: 0,
     };
     applicants.forEach((a) => {
-      if (trackFilter === 'internal_sma' && a.track !== 'internal_sma') return;
-      if (trackFilter === 'eksternal' && a.track === 'internal_sma') return;
+      if (trackFilter !== 'ALL' && a.track !== trackFilter) return;
       map[a.status] += 1;
     });
     return map;
@@ -81,8 +300,7 @@ export function PipelineView({
     let completeCount = 0;
     let incompleteCount = 0;
     applicants.forEach((a) => {
-      if (trackFilter === 'internal_sma' && a.track !== 'internal_sma') return;
-      if (trackFilter === 'eksternal' && a.track === 'internal_sma') return;
+      if (trackFilter !== 'ALL' && a.track !== trackFilter) return;
       if (a.status !== 'diterima') return;
       totalDiterima += 1;
       const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
@@ -92,23 +310,59 @@ export function PipelineView({
     return { totalDiterima, completeCount, incompleteCount };
   }, [applicants, trackFilter]);
 
+  const hasActiveFilter =
+    searchQuery.trim() !== '' ||
+    selectedStatus !== 'ALL' ||
+    trackFilter !== 'ALL' ||
+    paymentFilter !== 'ALL' ||
+    docFilter !== 'ALL';
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedStatus('ALL');
+    setTrackFilter('ALL');
+    setPaymentFilter('ALL');
+    setDocFilter('ALL');
+  };
+
   const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return applicants.filter((a) => {
       if (selectedStatus !== 'ALL' && a.status !== selectedStatus) return false;
-      if (trackFilter === 'internal_sma' && a.track !== 'internal_sma') return false;
-      if (trackFilter === 'eksternal' && a.track === 'internal_sma') return false;
+      if (trackFilter !== 'ALL' && a.track !== trackFilter) return false;
+
+      if (paymentFilter === 'lunas_pendaftaran') {
+        if (a.paymentStatus !== 'lunas_pendaftaran') return false;
+      } else if (paymentFilter === 'belum_lunas_awal_tahun') {
+        if (a.paymentStatus === 'lunas_daftar_ulang') return false;
+      } else if (paymentFilter === 'lunas_semua') {
+        if (a.paymentStatus !== 'lunas_daftar_ulang') return false;
+      }
+
       if (docFilter !== 'ALL') {
         if (a.status !== 'diterima') return false;
         const prog = computeReRegistrationDocsProgress(a.reRegistrationDocs);
         if (docFilter === 'COMPLETE' && !prog.isComplete) return false;
         if (docFilter === 'INCOMPLETE' && prog.isComplete) return false;
       }
+
+      if (q) {
+        const matchName = (a.fullName || '').toLowerCase().includes(q);
+        const matchCode = (a.registrationCode || '').toLowerCase().includes(q);
+        const matchSchool = (a.originSchoolName || '').toLowerCase().includes(q);
+        if (!matchName && !matchCode && !matchSchool) return false;
+      }
+
       return true;
     });
-  }, [applicants, selectedStatus, trackFilter, docFilter]);
+  }, [applicants, selectedStatus, trackFilter, paymentFilter, docFilter, searchQuery]);
 
   const toggleDocPanel = (id: string) => {
     setExpandedDocsMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleDetailsPanel = (id: string) => {
+    setExpandedDetailsMap((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const handleToggleSingleDoc = async (
@@ -126,11 +380,7 @@ export function PipelineView({
     try {
       await onUpdateReRegistrationDocs(applicant.id, nextDocs);
     } catch (err) {
-      setDocSaveError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal menyimpan progres berkas daftar ulang.'
-      );
+      setDocSaveError(formatDocSaveErrorMessage(err, applicant));
     } finally {
       setSavingDocApplicantId(null);
     }
@@ -145,17 +395,14 @@ export function PipelineView({
       fc_nisn: checked,
       fc_raport: checked,
       fc_ijazah: checked,
+      akte: checked,
     };
     setDocSaveError(null);
     setSavingDocApplicantId(applicant.id);
     try {
       await onUpdateReRegistrationDocs(applicant.id, nextDocs);
     } catch (err) {
-      setDocSaveError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memperbarui seluruh berkas daftar ulang.'
-      );
+      setDocSaveError(formatDocSaveErrorMessage(err, applicant));
     } finally {
       setSavingDocApplicantId(null);
     }
@@ -184,35 +431,35 @@ export function PipelineView({
               }}
               className={`text-left p-4 rounded-xl border transition-colors cursor-pointer ${
                 active
-                  ? 'bg-teal-50/70 border-teal-700'
+                  ? 'bg-teal-50/80 border-teal-700'
                   : 'bg-white border-slate-200 hover:border-slate-300'
               }`}
             >
-              <StatusLabel status={stage} />
-              <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-2">
+              <StatusBadge status={stage} />
+              <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-2.5">
                 {countsByStatus[stage]}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
-                {active ? 'Klik untuk tampilkan semua' : 'Klik untuk filter'}
+                {active ? 'Klik untuk tampilkan semua' : 'Klik untuk filter tahap'}
               </div>
             </button>
           );
         })}
       </div>
 
-      {/* Ringkasan & Filter Berkas Daftar Ulang (Khusus Status Diterima) */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Ringkasan Berkas Daftar Ulang Santri Diterima */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center shrink-0">
             <FileCheck2 className="w-4 h-4 text-teal-700" />
           </div>
           <div>
-            <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-              Daftar Ulang Berkas Santri Diterima
+            <div className="text-xs font-bold text-slate-900">
+              Rekap Berkas Daftar Ulang Santri Diterima ({totalDocsCount} Berkas Wajib)
             </div>
             <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
               <span className="font-semibold text-emerald-700">
-                {docSummaryForDiterima.completeCount} lengkap (6/6)
+                {docSummaryForDiterima.completeCount} lengkap ({totalDocsCount}/{totalDocsCount})
               </span>{' '}
               ·{' '}
               <span className="font-semibold text-amber-700">
@@ -225,188 +472,230 @@ export function PipelineView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
-          <button
-            type="button"
-            onClick={() => setDocFilter('ALL')}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              docFilter === 'ALL'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Semua Tahap
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDocFilter('INCOMPLETE');
-              setSelectedStatus('diterima');
-            }}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-              docFilter === 'INCOMPLETE'
-                ? 'bg-white text-amber-800 shadow-sm font-semibold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Berkas Belum Lengkap ({docSummaryForDiterima.incompleteCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDocFilter('COMPLETE');
-              setSelectedStatus('diterima');
-            }}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-              docFilter === 'COMPLETE'
-                ? 'bg-white text-emerald-800 shadow-sm font-semibold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Berkas Lengkap ({docSummaryForDiterima.completeCount})
-          </button>
+        <div className="text-xs text-slate-500">
+          Termasuk berkas wajib baru: <span className="font-semibold text-slate-700">FC Akte Kelahiran</span>
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedStatus('ALL');
-              setDocFilter('ALL');
-            }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              selectedStatus === 'ALL'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Semua Status ({filtered.length})
-          </button>
-          {visibleStages.map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => {
-                setSelectedStatus(st);
-                if (st !== 'diterima') setDocFilter('ALL');
-              }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                selectedStatus === st
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+      {/* Bilah Pencarian & Filter Cepat (Satu Baris Rapi) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
+          {/* Search Box */}
+          <div className="xl:col-span-4">
+            <label
+              htmlFor="pipeline-search-input"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
             >
-              {STATUS_LABELS[st]} ({countsByStatus[st]})
-            </button>
-          ))}
-        </div>
+              Cari Pendaftar
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="pipeline-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Nama pendaftar, kode (PSB-...), atau asal sekolah..."
+                className="w-full h-10 pl-9 pr-3 text-sm bg-slate-50/70 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-teal-700"
+              />
+            </div>
+          </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-          {(
-            [
-              { id: 'ALL', label: 'Semua Jalur' },
-              { id: 'internal_sma', label: 'Internal Kelas 9' },
-              { id: 'eksternal', label: 'Eksternal' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setTrackFilter(t.id);
-                if (t.id === 'internal_sma' && selectedStatus === 'tes_seleksi') {
+          {/* Dropdown Filter Jenjang/Jalur */}
+          <div className="xl:col-span-2">
+            <label
+              htmlFor="pipeline-track-filter"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              Jenjang / Jalur
+            </label>
+            <select
+              id="pipeline-track-filter"
+              value={trackFilter}
+              onChange={(e) => {
+                const next = e.target.value as TrackFilterOption;
+                setTrackFilter(next);
+                if (next === 'internal_sma' && selectedStatus === 'tes_seleksi') {
                   setSelectedStatus('ALL');
                 }
               }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                trackFilter === t.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
             >
-              {t.label}
+              <option value="ALL">Semua</option>
+              <option value="internal_sma">Internal</option>
+              <option value="eksternal_smp">Eksternal SMP</option>
+              <option value="eksternal_sma">Eksternal SMA</option>
+            </select>
+          </div>
+
+          {/* Dropdown Filter Status Pembayaran */}
+          <div className="xl:col-span-3">
+            <label
+              htmlFor="pipeline-payment-filter"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              Status Pembayaran
+            </label>
+            <select
+              id="pipeline-payment-filter"
+              value={paymentFilter}
+              onChange={(e) =>
+                setPaymentFilter(e.target.value as PaymentFilterOption)
+              }
+              className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
+            >
+              <option value="ALL">Semua</option>
+              <option value="lunas_pendaftaran">Lunas Pendaftaran</option>
+              <option value="belum_lunas_awal_tahun">
+                Belum Lunas Awal Tahun
+              </option>
+              <option value="lunas_semua">Lunas Semua</option>
+            </select>
+          </div>
+
+          {/* Dropdown Filter Kelengkapan Berkas */}
+          <div className="xl:col-span-3">
+            <label
+              htmlFor="pipeline-doc-filter"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
+              Kelengkapan Berkas
+            </label>
+            <select
+              id="pipeline-doc-filter"
+              value={docFilter}
+              onChange={(e) => {
+                const next = e.target.value as DocFilterOption;
+                setDocFilter(next);
+                if (next !== 'ALL') {
+                  setSelectedStatus('diterima');
+                }
+              }}
+              className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
+            >
+              <option value="ALL">Semua</option>
+              <option value="COMPLETE">
+                Berkas Lengkap ({totalDocsCount}/{totalDocsCount})
+              </option>
+              <option value="INCOMPLETE">Berkas Belum Lengkap</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div className="text-xs text-slate-600 tabular-nums">
+            Menampilkan{' '}
+            <span className="font-bold text-slate-900">{filtered.length}</span>{' '}
+            pendaftar
+            {selectedStatus !== 'ALL' && (
+              <span className="text-slate-500">
+                {' '}
+                · Tahap: <strong className="text-slate-700">{STATUS_LABELS[selectedStatus]}</strong>
+              </span>
+            )}
+          </div>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Filter</span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
       {docSaveError && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+        <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 leading-relaxed">
           {docSaveError}
         </div>
       )}
 
-      {/* Pipeline Detailed List */}
-      <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
-        {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            Belum ada pendaftar pada status dan jalur yang dipilih.
+      {/* Daftar Kartu Pendaftar (Spasi Lega + Grid 3 Kolom Desktop) */}
+      {filtered.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+          <div className="text-sm font-semibold text-slate-800">
+            Tidak ada pendaftar yang sesuai dengan filter saat ini.
           </div>
-        ) : (
-          filtered.map((item) => {
+          <p className="text-xs text-slate-500">
+            Coba ubah kata kunci pencarian atau tekan tombol Reset Filter untuk melihat seluruh data.
+          </p>
+          {hasActiveFilter && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Filter</span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map((item) => {
             const docProgress = computeReRegistrationDocsProgress(
               item.reRegistrationDocs
             );
             const showDocsPanel =
               item.status === 'diterima' || docProgress.checkedCount > 0;
             const isDocsExpanded = Boolean(expandedDocsMap[item.id]);
+            const isDetailsExpanded = Boolean(expandedDetailsMap[item.id]);
             const isSavingThisDoc = savingDocApplicantId === item.id;
+            const annualBadge = getAnnualPaymentBadge(item);
+            const waUrl = buildWhatsappUrl(item, docProgress);
+
+            const isRegPaid =
+              item.track === 'internal_sma' || item.paymentStatus !== 'belum_bayar';
+            const regBadgeLabel =
+              item.track === 'internal_sma'
+                ? 'Biaya Daftar: Gratis Internal'
+                : isRegPaid
+                  ? `Biaya Daftar: Lunas (${formatRupiah(item.registrationFeeAmount)})`
+                  : `Biaya Daftar: Belum Bayar (${formatRupiah(item.registrationFeeAmount)})`;
 
             return (
               <div
                 key={item.id}
-                className="p-5 flex flex-col gap-3 hover:bg-slate-50/40"
+                className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 hover:border-slate-300 transition-colors space-y-4"
               >
-                <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="text-sm font-bold text-slate-900">
+                {/* 3-Column Desktop Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+                  {/* Kolom Kiri: Identitas Utama */}
+                  <div className="lg:col-span-5 min-w-0 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-bold text-slate-900 leading-snug">
                         {item.fullName}
-                      </span>
-                      <span className="text-xs text-slate-500 font-mono tabular-nums">
+                      </h3>
+                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md tabular-nums">
                         {item.registrationCode}
                       </span>
-                      <span className="text-xs text-slate-400">·</span>
-                      <StatusLabel status={item.status} />
-                      <span className="text-xs text-slate-400">·</span>
-                      <span className="text-[11px] text-slate-600 font-mono tabular-nums">
-                        Biaya Daftar:{' '}
-                        {item.track === 'internal_sma'
-                          ? 'Rp 0 (Gratis Internal)'
-                          : formatRupiah(item.registrationFeeAmount)}
-                      </span>
-                      <span className="text-xs text-slate-400">·</span>
-                      <span className="text-[11px] text-slate-500">
-                        Biaya Awal Tahun:
-                      </span>
-                      <PaymentStatusBadge status={item.paymentStatus} />
+                      <StatusBadge status={item.status} />
                     </div>
 
-                    <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-xs text-slate-500 leading-relaxed">
                       <span className="font-medium text-slate-700">
-                        {TRACK_LABELS[item.track]}
-                      </span>
-                      {item.originClass && item.originClass !== '-' && (
-                        <span>({item.originClass})</span>
-                      )}
-                      <span>·</span>
-                      <span>{item.gender}</span>
-                      <span>·</span>
-                      <span>
-                        Domisili: {item.domicileCity}, {item.domicileProvince}
-                      </span>
-                      <span>·</span>
-                      <span>Asal: {item.originSchoolName}</span>
-                      <span>·</span>
-                      <span>Promo: {item.promoName}</span>
-                    </div>
+                        {getShortTrackBadgeLabel(item)}
+                      </span>{' '}
+                      • <span>{item.gender}</span> •{' '}
+                      <span>{item.originSchoolName || '-'}</span>
+                    </p>
+
+                    {item.status === 'tes_seleksi' && item.selectionSchedule && (
+                      <div className="inline-flex items-center gap-1.5 text-xs text-blue-700 font-medium pt-0.5">
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>Jadwal Seleksi: {item.selectionSchedule}</span>
+                      </div>
+                    )}
 
                     {(item.status === 'ragu' ||
                       item.status === 'mengundurkan_diri') && (
-                      <div className="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                      <div className="mt-1.5 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-0.5">
                         <div className="text-xs font-semibold text-slate-800">
                           {item.status === 'ragu'
                             ? 'Alasan Ragu-ragu'
@@ -420,31 +709,34 @@ export function PipelineView({
                         </p>
                       </div>
                     )}
+                  </div>
 
-                    {item.status === 'tes_seleksi' && item.selectionSchedule && (
-                      <div className="inline-flex items-center gap-1.5 text-xs text-blue-700 font-medium pt-1">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>Jadwal Seleksi: {item.selectionSchedule}</span>
-                      </div>
-                    )}
+                  {/* Kolom Tengah: Ringkasan Keuangan & Berkas (2 Baris Vertikal) */}
+                  <div className="lg:col-span-4 min-w-0 space-y-3">
+                    {/* Baris 1: Status Biaya Daftar & Biaya Awal Tahun */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md tabular-nums whitespace-nowrap ${
+                          isRegPaid
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-red-50 text-red-700 border-red-200'
+                        }`}
+                      >
+                        {regBadgeLabel}
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md whitespace-nowrap ${annualBadge.badgeClass}`}
+                      >
+                        {annualBadge.label}
+                      </span>
+                    </div>
 
-                    {item.followUpNotes && (
-                      <div className="text-xs text-slate-500">
-                        Catatan Panitia: {item.followUpNotes}
-                      </div>
-                    )}
-
-                    {/* Compact Progres Daftar Ulang Berkas */}
-                    {showDocsPanel && (
-                      <div className="pt-1 max-w-xl">
+                    {/* Baris 2: Progress Bar Berkas Daftar Ulang */}
+                    {showDocsPanel ? (
+                      <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
-                            {docProgress.isComplete ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <CheckSquare className="w-3.5 h-3.5 text-teal-700" />
-                            )}
-                            <span>Progres Berkas Daftar Ulang</span>
+                          <span className="font-semibold text-slate-800">
+                            Berkas Daftar Ulang
                           </span>
                           <span
                             className={`font-mono tabular-nums font-bold ${
@@ -453,11 +745,11 @@ export function PipelineView({
                                 : 'text-teal-800'
                             }`}
                           >
-                            {docProgress.checkedCount}/{docProgress.totalCount}{' '}
-                            berkas ({docProgress.progressPct}%)
+                            ({docProgress.checkedCount}/{docProgress.totalCount} -{' '}
+                            {docProgress.progressPct}%)
                           </span>
                         </div>
-                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+                        <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all ${
                               docProgress.isComplete
@@ -467,60 +759,97 @@ export function PipelineView({
                             style={{ width: `${docProgress.progressPct}%` }}
                           />
                         </div>
-                        {!isDocsExpanded && (
-                          <div className="text-[11px] text-slate-500 mt-1">
-                            {docProgress.isComplete
-                              ? 'Semua 6 berkas daftar ulang sudah diterima.'
-                              : `Belum masuk: ${docProgress.missingLabels.join(', ')}`}
-                          </div>
+                        {docProgress.isComplete ? (
+                          <p className="text-[11px] font-medium text-emerald-700">
+                            Semua {docProgress.totalCount} berkas daftar ulang sudah lengkap.
+                          </p>
+                        ) : (
+                          <p className="text-[11px] font-medium text-red-600 leading-snug">
+                            Belum masuk: {docProgress.missingLabels.join(', ')}
+                          </p>
                         )}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-400">
+                        Ceklis berkas daftar ulang aktif setelah status santri{' '}
+                        <span className="font-medium text-slate-500">Diterima</span>.
                       </div>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {showDocsPanel && onUpdateReRegistrationDocs && (
+                  {/* Kolom Kanan: Aksi Cepat (Seragam 2x2 Grid) */}
+                  <div className="lg:col-span-3 grid grid-cols-2 gap-2 shrink-0">
+                    {showDocsPanel && onUpdateReRegistrationDocs ? (
                       <button
                         type="button"
                         onClick={() => toggleDocPanel(item.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                           isDocsExpanded
                             ? 'bg-teal-50 border-teal-700 text-teal-900'
                             : 'bg-white border-teal-300 text-teal-800 hover:bg-teal-50'
                         }`}
                       >
-                        <CheckSquare className="w-3.5 h-3.5" />
-                        <span>
-                          Ceklis Berkas ({docProgress.checkedCount}/
-                          {docProgress.totalCount})
+                        <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          Ceklis Berkas ({docProgress.checkedCount}/{docProgress.totalCount})
                         </span>
-                        {isDocsExpanded ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title="Ceklis berkas hanya aktif untuk santri Diterima"
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed whitespace-nowrap"
+                      >
+                        <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ceklis Berkas</span>
                       </button>
                     )}
+
                     <button
                       type="button"
                       onClick={() => onChangeStatus(item)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                       <span>Perbarui Status</span>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => onEdit(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                      className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
                       <span>Edit Data</span>
                     </button>
+
+                    {waUrl ? (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Kirim pesan WhatsApp ke ${item.parentPhone}`}
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>WhatsApp</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title="Nomor HP/WhatsApp wali belum tersedia"
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-slate-100 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg cursor-not-allowed whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>WhatsApp</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {/* Inline Expandable 6-Document Checklist */}
+                {/* Inline Expandable 7-Document Checklist */}
                 {showDocsPanel && isDocsExpanded && onUpdateReRegistrationDocs && (
                   <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -545,7 +874,7 @@ export function PipelineView({
                       >
                         {docProgress.isComplete
                           ? 'Kosongkan Semua'
-                          : 'Centang Semua (6/6)'}
+                          : `Centang Semua (${totalDocsCount}/${totalDocsCount})`}
                       </button>
                     </div>
 
@@ -577,11 +906,84 @@ export function PipelineView({
                     </div>
                   </div>
                 )}
+
+                {/* Collapsible Detail Sekunder */}
+                <div className="pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => toggleDetailsPanel(item.id)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-800 transition-colors cursor-pointer"
+                  >
+                    <span>
+                      {isDetailsExpanded
+                        ? 'Tutup Detail Lainnya'
+                        : 'Lihat Detail Lainnya'}
+                    </span>
+                    {isDetailsExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+
+                  {isDetailsExpanded && (
+                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
+                      <div>
+                        <div className="text-[11px] text-slate-500">Domisili</div>
+                        <div className="font-medium text-slate-800 mt-0.5">
+                          {item.domicileCity}, {item.domicileProvince}
+                        </div>
+                        {item.domicileAddress && (
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {item.domicileAddress}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] text-slate-500">Program Promo</div>
+                        <div className="font-medium text-slate-800 mt-0.5">
+                          {item.promoName || '-'}
+                        </div>
+                        {item.promoBenefit && (
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {item.promoBenefit}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] text-slate-500">
+                          Wali Santri &amp; No. HP
+                        </div>
+                        <div className="font-medium text-slate-800 mt-0.5">
+                          {item.parentName || '-'}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-600 mt-0.5 tabular-nums">
+                          {item.parentPhone || 'Nomor HP belum diisi'}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] text-slate-500">
+                          Catatan Panitia &amp; Sumber Info
+                        </div>
+                        <div className="font-medium text-slate-800 mt-0.5">
+                          {item.followUpNotes || 'Belum ada catatan panitia.'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Sumber: {item.infoSource || '-'}
+                          {item.infoSourceDetail ? ` (${item.infoSourceDetail})` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }
