@@ -6,6 +6,7 @@ import {
   UserX,
 } from 'lucide-react';
 import {
+  getRaguDefinition,
   LEAD_CATEGORY_LABELS,
   LEAD_FOLLOWUP_LABELS,
   LeadCategory,
@@ -13,10 +14,17 @@ import {
   PAYMENT_STATUS_LABELS,
   PaymentStatus,
   RegistrationStatus,
+  RegistrationTrack,
   STATUS_LABELS,
 } from '../types/psb';
 
-export function StatusLabel({ status }: { status: RegistrationStatus }) {
+export function StatusLabel({
+  status,
+  track,
+}: {
+  status: RegistrationStatus;
+  track?: RegistrationTrack;
+}) {
   const config: Record<
     RegistrationStatus,
     { textColor: string; Icon: typeof FileCheck2 }
@@ -29,8 +37,12 @@ export function StatusLabel({ status }: { status: RegistrationStatus }) {
   };
 
   const { textColor, Icon } = config[status];
+  const tooltip = status === 'ragu' ? getRaguDefinition(track) : undefined;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${textColor}`}>
+    <span
+      title={tooltip}
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${textColor} ${tooltip ? 'cursor-help' : ''}`}
+    >
       <Icon className="w-3.5 h-3.5 shrink-0" />
       <span>{STATUS_LABELS[status]}</span>
     </span>

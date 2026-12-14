@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Plus, Trash2, Users, X } from 'lucide-react';
 import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
   ApplicantFormInput,
+  ApplicantSiblingEntry,
+  ApplicantSiblingGender,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PAYMENT_STATUS,
   DEFAULT_PROMO_BENEFIT,
@@ -11,12 +13,14 @@ import {
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
   Gender,
+  getApplicantKkSiblingStatus,
   getDefaultPromoBenefitForName,
   getInfoSourceDetailHint,
   INFO_SOURCE_OPTIONS,
   INITIAL_PAYMENT_STATUS_OPTIONS,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
+  normalizeApplicantSiblings,
   normalizeInfoSourceOption,
   normalizePaymentStatus,
   normalizePromoName,
@@ -37,6 +41,7 @@ import {
   STATUS_LABELS,
   WITHDRAWAL_REASON_CATEGORIES,
 } from '../types/psb';
+import { estimateSiblingPsbProjection } from '../types/santri';
 import { deriveTargetLevel, validateApplicantInput } from '../utils/validation';
 
 interface ApplicantFormModalProps {
@@ -297,6 +302,8 @@ function buildDefaultForm(
         editing.track === 'internal_sma'
           ? 0
           : normalizeRegistrationFee(editing.registrationFeeAmount),
+      hasNoYoungerSibling: editing.hasNoYoungerSibling === true,
+      youngerSiblings: normalizeApplicantSiblings(editing.youngerSiblings),
       followUpNotes: editing.followUpNotes,
       linkedLeadId: editing.linkedLeadId,
       registrationDate:
@@ -377,6 +384,8 @@ function buildDefaultForm(
         : initial?.registrationFeeAmount !== undefined
           ? normalizeRegistrationFee(initial.registrationFeeAmount)
           : DEFAULT_REGISTRATION_FEE,
+    hasNoYoungerSibling: initial?.hasNoYoungerSibling === true,
+    youngerSiblings: normalizeApplicantSiblings(initial?.youngerSiblings),
     followUpNotes: initial?.followUpNotes || '',
     linkedLeadId: initial?.linkedLeadId || '',
     registrationDate:
@@ -635,6 +644,54 @@ export function ApplicantFormModal({
     form.status === 'ragu'
       ? DOUBT_REASON_CATEGORIES
       : WITHDRAWAL_REASON_CATEGORIES;
+
+  const youngerSiblings = form.youngerSiblings || [];
+  const kkSiblingReminder = getApplicantKkSiblingStatus({
+    reRegistrationDocs: editingApplicant?.reRegistrationDocs,
+    hasNoYoungerSibling: form.hasNoYoungerSibling,
+    youngerSiblings,
+  });
+
+  const handleAddYoungerSibling = () => {
+    setForm((prev) => {
+      const current = prev.youngerSiblings || [];
+      if (current.length >= 10) return prev;
+      const nextEntry: ApplicantSiblingEntry = {
+        id: `sib_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: '',
+        gender: '',
+        birthYear: '',
+        notes: '',
+      };
+      return {
+        ...prev,
+        hasNoYoungerSibling: false,
+        youngerSiblings: [...current, nextEntry],
+      };
+    });
+  };
+
+  const handleUpdateYoungerSibling = (
+    idx: number,
+    patch: Partial<ApplicantSiblingEntry>
+  ) => {
+    setForm((prev) => {
+      const current = [...(prev.youngerSiblings || [])];
+      if (!current[idx]) return prev;
+      current[idx] = { ...current[idx], ...patch };
+      return {
+        ...prev,
+        youngerSiblings: current,
+      };
+    });
+  };
+
+  const handleRemoveYoungerSibling = (idx: number) => {
+    setForm((prev) => ({
+      ...prev,
+      youngerSiblings: (prev.youngerSiblings || []).filter((_, i) => i !== idx),
+    }));
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
@@ -1295,6 +1352,20 @@ export function ApplicantFormModal({
                     ? 'Detail Alasan Ragu-ragu (Wajib)'
                     : 'Detail Alasan Mengundurkan Diri (Wajib)'}
                 </div>
+                {form.status === 'ragu' && (
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-md text-[11px] text-amber-900 leading-snug">
+                    <span className="font-bold">
+                      Definisi{' '}
+                      {form.track === 'internal_sma'
+                        ? 'Internal Ragu'
+                        : 'Eksternal Ragu'}
+                      :
+                    </span>{' '}
+                    {form.track === 'internal_sma'
+                      ? 'Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.'
+                      : 'Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).'}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1348,6 +1419,215 @@ export function ApplicantFormModal({
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
               />
             </div>
+          </div>
+
+          {/* Section 6: Data Adik Kandung (Berdasarkan KK) */}
+          <div className="p-4 bg-sky-50/60 border border-sky-200 rounded-xl space-y-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <Users className="w-4 h-4 text-sky-800 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-sky-900">
+                    Data Adik Kandung (Berdasarkan KK)
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Input data adik dari Kartu Keluarga agar estimasi Tahun Ajaran PSB otomatis terhitung dan terbawa ke Data Santri Aktif.
+                  </p>
+                </div>
+              </div>
+              {kkSiblingReminder.isDone ? (
+                <span className="inline-flex items-center px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md shrink-0">
+                  ✅ Data Adik KK Selesai
+                </span>
+              ) : kkSiblingReminder.needsCheck ? (
+                <span className="inline-flex items-center px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-md shrink-0">
+                  ⚠️ Adik KK Belum Dicek
+                </span>
+              ) : null}
+            </div>
+
+            <label className="flex items-center gap-2.5 p-2.5 bg-white border border-sky-200 rounded-lg cursor-pointer hover:bg-sky-50/50 transition-colors">
+              <input
+                type="checkbox"
+                checked={form.hasNoYoungerSibling === true}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setForm((prev) => ({
+                    ...prev,
+                    hasNoYoungerSibling: checked,
+                  }));
+                }}
+                className="w-4 h-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600 cursor-pointer shrink-0"
+              />
+              <div>
+                <div className="text-xs font-semibold text-slate-800">
+                  Tidak memiliki adik / Anak bungsu
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Centang jika di Kartu Keluarga (KK) tidak tercantum adik kandung di bawah pendaftar.
+                </div>
+              </div>
+            </label>
+
+            {form.hasNoYoungerSibling !== true && (
+              <div className="space-y-3">
+                {youngerSiblings.length === 0 ? (
+                  <div className="p-3 bg-white border border-dashed border-sky-300 rounded-lg flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-slate-600">
+                      Belum ada data adik kandung yang diinput dari KK.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAddYoungerSibling}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Adik dari KK</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {youngerSiblings.map((sib, idx) => {
+                      const proj = estimateSiblingPsbProjection(sib.birthYear);
+                      return (
+                        <div
+                          key={sib.id || idx}
+                          className="p-3.5 bg-white border border-sky-200 rounded-lg space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800">
+                              Adik Kandung #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveYoungerSibling(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hapus</span>
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Nama Adik *
+                              </label>
+                              <input
+                                type="text"
+                                value={sib.name}
+                                onChange={(e) =>
+                                  handleUpdateYoungerSibling(idx, {
+                                    name: e.target.value,
+                                  })
+                                }
+                                placeholder="Contoh: Zaydan Al-Fatih"
+                                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Jenis Kelamin (L/P)
+                              </label>
+                              <select
+                                value={sib.gender}
+                                onChange={(e) =>
+                                  handleUpdateYoungerSibling(idx, {
+                                    gender: e.target
+                                      .value as ApplicantSiblingGender,
+                                  })
+                                }
+                                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                              >
+                                <option value="">Pilih L / P (Opsional)</option>
+                                <option value="L">Laki-laki (L)</option>
+                                <option value="P">Perempuan (P)</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Tahun Lahir (4 Digit) *
+                              </label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={4}
+                                value={sib.birthYear}
+                                onChange={(e) =>
+                                  handleUpdateYoungerSibling(idx, {
+                                    birthYear: e.target.value
+                                      .replace(/\D/g, '')
+                                      .slice(0, 4),
+                                  })
+                                }
+                                placeholder="Contoh: 2016"
+                                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono tabular-nums focus:outline-none focus:border-teal-700"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-900">
+                              Estimasi Otomatis Tahun Ajaran (TA) PSB
+                            </div>
+                            {proj ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
+                                  {proj.smpBadgeLabel}
+                                </span>
+                                <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                                  {proj.smaBadgeLabel}
+                                </span>
+                                {proj.isBelowSmpAge &&
+                                  proj.estimatedSdGradeLabel && (
+                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
+                                      {proj.estimatedSdGradeLabel}
+                                    </span>
+                                  )}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-slate-500">
+                                Isi 4 digit Tahun Lahir adik dari KK untuk menghitung otomatis TA PSB SMP (Tahun Lahir + 12) dan SMA (Tahun Lahir + 15).
+                              </p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Catatan / Kelas Saat Ini (Opsional)
+                            </label>
+                            <input
+                              type="text"
+                              value={sib.notes}
+                              onChange={(e) =>
+                                handleUpdateYoungerSibling(idx, {
+                                  notes: e.target.value,
+                                })
+                              }
+                              placeholder="Opsional, misal: Kelas 4 SD / TK B / minat SMP IT"
+                              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {youngerSiblings.length < 10 && (
+                      <button
+                        type="button"
+                        onClick={handleAddYoungerSibling}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white border border-sky-300 rounded-lg hover:bg-sky-50 transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Adik Lain</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
           </div>
 

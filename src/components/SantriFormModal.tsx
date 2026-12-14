@@ -4,11 +4,13 @@ import { DEFAULT_ACADEMIC_YEAR, Gender, TargetLevel } from '../types/psb';
 import {
   ActiveStudent,
   ActiveStudentFormInput,
+  estimateSiblingPsbProjection,
   GradeLevel,
+  normalizeSiblingGender,
   PARENT_OCCUPATION_OPTIONS,
-  SIBLING_EDUCATION_OPTIONS,
   SIBLING_FOLLOWUP_LABELS,
   SiblingFollowUpStatus,
+  SiblingGender,
   SMA_GRADES,
   SMP_GRADES,
 } from '../types/santri';
@@ -50,6 +52,8 @@ function buildInitial(
       parentOccupation: editing.parentOccupation,
       siblingFollowUpStatus: editing.siblingFollowUpStatus || 'tidak_ada',
       siblingName: editing.siblingName || '',
+      siblingGender: normalizeSiblingGender(editing.siblingGender),
+      siblingBirthYear: editing.siblingBirthYear || '',
       siblingEducationLevel: editing.siblingEducationLevel || '',
       siblingTargetYear: editing.siblingTargetYear || '',
       siblingNotes: editing.siblingNotes || '',
@@ -73,6 +77,8 @@ function buildInitial(
     parentOccupation: PARENT_OCCUPATION_OPTIONS[2],
     siblingFollowUpStatus: 'tidak_ada',
     siblingName: '',
+    siblingGender: '',
+    siblingBirthYear: '',
     siblingEducationLevel: '',
     siblingTargetYear: '',
     siblingNotes: '',
@@ -481,14 +487,6 @@ export function SantriFormModal({
                   setForm((prev) => ({
                     ...prev,
                     siblingFollowUpStatus: nextStatus,
-                    siblingEducationLevel:
-                      nextStatus !== 'tidak_ada' && !prev.siblingEducationLevel
-                        ? SIBLING_EDUCATION_OPTIONS[3]
-                        : prev.siblingEducationLevel,
-                    siblingTargetYear:
-                      nextStatus !== 'tidak_ada' && !prev.siblingTargetYear
-                        ? '2027/2028'
-                        : prev.siblingTargetYear,
                   }));
                 }}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -508,59 +506,123 @@ export function SantriFormModal({
               </select>
             </div>
 
-            {form.siblingFollowUpStatus !== 'tidak_ada' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Nama Saudara Kandung *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={form.siblingName}
-                      onChange={(e) =>
-                        setForm({ ...form, siblingName: e.target.value })
-                      }
-                      placeholder="Contoh: Zaydan Al-Fatih"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                    />
-                  </div>
+            {form.siblingFollowUpStatus !== 'tidak_ada' && (() => {
+              const siblingProjection = estimateSiblingPsbProjection(
+                form.siblingBirthYear
+              );
+              return (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Nama Lengkap Saudara/Adik *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={form.siblingName}
+                        onChange={(e) =>
+                          setForm({ ...form, siblingName: e.target.value })
+                        }
+                        placeholder="Contoh: Zaydan Al-Fatih"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Jenjang / Kelas Saat Ini
-                    </label>
-                    <select
-                      value={
-                        SIBLING_EDUCATION_OPTIONS.includes(
-                          form.siblingEducationLevel
-                        )
-                          ? form.siblingEducationLevel
-                          : '__custom__'
-                      }
-                      onChange={(e) => {
-                        if (e.target.value === '__custom__') {
-                          setForm({ ...form, siblingEducationLevel: '' });
-                        } else {
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Jenis Kelamin (L/P)
+                      </label>
+                      <select
+                        value={form.siblingGender}
+                        onChange={(e) =>
                           setForm({
                             ...form,
-                            siblingEducationLevel: e.target.value,
-                          });
+                            siblingGender: e.target.value as SiblingGender,
+                          })
                         }
-                      }}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                    >
-                      {SIBLING_EDUCATION_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                      <option value="__custom__">Tulis Jenjang Lain...</option>
-                    </select>
-                    {!SIBLING_EDUCATION_OPTIONS.includes(
-                      form.siblingEducationLevel
-                    ) && (
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        <option value="">Pilih L / P (Opsional)</option>
+                        <option value="L">Laki-laki (L)</option>
+                        <option value="P">Perempuan (P)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Tahun Lahir (4 Digit) *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        required
+                        value={form.siblingBirthYear}
+                        onChange={(e) => {
+                          const nextDigits = e.target.value
+                            .replace(/\D/g, '')
+                            .slice(0, 4);
+                          setForm((prev) => {
+                            const prevProj = estimateSiblingPsbProjection(
+                              prev.siblingBirthYear
+                            );
+                            const nextProj =
+                              estimateSiblingPsbProjection(nextDigits);
+                            const shouldAutoSyncTarget =
+                              !prev.siblingTargetYear.trim() ||
+                              (prevProj &&
+                                prev.siblingTargetYear ===
+                                  prevProj.defaultTargetYear);
+                            return {
+                              ...prev,
+                              siblingBirthYear: nextDigits,
+                              siblingTargetYear: shouldAutoSyncTarget
+                                ? nextProj?.defaultTargetYear || ''
+                                : prev.siblingTargetYear,
+                            };
+                          });
+                        }}
+                        placeholder="Contoh: 2016"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Estimasi Otomatis TA Follow-Up PSB */}
+                  <div className="p-3 bg-white border border-sky-200 rounded-lg space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-sky-900">
+                      Estimasi Otomatis Tahun Ajaran (TA) Follow-Up PSB
+                    </div>
+                    {siblingProjection ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
+                          {siblingProjection.smpBadgeLabel}
+                        </span>
+                        <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                          {siblingProjection.smaBadgeLabel}
+                        </span>
+                        {siblingProjection.isBelowSmpAge &&
+                          siblingProjection.estimatedSdGradeLabel && (
+                            <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
+                              {siblingProjection.estimatedSdGradeLabel}
+                            </span>
+                          )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        {form.siblingBirthYear.trim().length > 0
+                          ? 'Lengkapi 4 digit tahun lahir (misal: 2016) untuk menghitung otomatis TA PSB SMP & SMA.'
+                          : 'Isi 4 digit Tahun Lahir adik dari Kartu Keluarga (KK) agar Siap PSB SMP (Tahun Lahir + 12) dan SMA (Tahun Lahir + 15) terhitung otomatis.'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Catatan / Kelas Saat Ini (Opsional)
+                      </label>
                       <input
                         type="text"
                         value={form.siblingEducationLevel}
@@ -570,44 +632,29 @@ export function SantriFormModal({
                             siblingEducationLevel: e.target.value,
                           })
                         }
-                        placeholder="Misal: SD Kelas 4"
-                        className="mt-1.5 w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+                        placeholder="Opsional, misal: Kelas 4 SD / TK B (boleh kosong)"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                       />
-                    )}
-                  </div>
+                    </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Target Tahun PSB
-                    </label>
-                    <input
-                      type="text"
-                      value={form.siblingTargetYear}
-                      onChange={(e) =>
-                        setForm({ ...form, siblingTargetYear: e.target.value })
-                      }
-                      placeholder="Contoh: 2027/2028"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono"
-                    />
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Catatan Follow Up PSB (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={form.siblingNotes}
+                        onChange={(e) =>
+                          setForm({ ...form, siblingNotes: e.target.value })
+                        }
+                        placeholder="Contoh: Minat masuk SMP IT, tawarkan promo saudara kandung."
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Catatan Follow Up PSB Saudara
-                  </label>
-                  <input
-                    type="text"
-                    value={form.siblingNotes}
-                    onChange={(e) =>
-                      setForm({ ...form, siblingNotes: e.target.value })
-                    }
-                    placeholder="Contoh: Minat masuk SMP IT tahun depan, tawarkan promo saudara kandung."
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  />
-                </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">

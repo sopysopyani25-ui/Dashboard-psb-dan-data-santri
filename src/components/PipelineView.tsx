@@ -20,8 +20,13 @@ import {
   Applicant,
   computeReRegistrationDocsProgress,
   formatRupiah,
+  getApplicantKkSiblingStatus,
+  getRaguDefinition,
   getReRegistrationDocItems,
+  normalizeApplicantSiblings,
   PAYMENT_STATUS_LABELS,
+  RAGU_DEFINITION_EKSTERNAL,
+  RAGU_DEFINITION_INTERNAL,
   RegistrationStatus,
   RegistrationTrack,
   REREGISTRATION_DOC_ITEMS,
@@ -31,6 +36,7 @@ import {
   STATUS_LABELS,
   TRACK_LABELS,
 } from '../types/psb';
+import { estimateSiblingPsbProjection } from '../types/santri';
 
 interface PipelineViewProps {
   applicants: Applicant[];
@@ -76,11 +82,19 @@ const STATUS_BADGE_CONFIG: Record<
   },
 };
 
-function StatusBadge({ status }: { status: RegistrationStatus }) {
+function StatusBadge({
+  status,
+  track,
+}: {
+  status: RegistrationStatus;
+  track?: RegistrationTrack;
+}) {
   const { badgeClass, Icon } = STATUS_BADGE_CONFIG[status];
+  const tooltip = status === 'ragu' ? getRaguDefinition(track) : undefined;
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border rounded-md whitespace-nowrap ${badgeClass}`}
+      title={tooltip}
+      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border rounded-md whitespace-nowrap ${badgeClass} ${tooltip ? 'cursor-help' : ''}`}
     >
       <Icon className="w-3 h-3 shrink-0" />
       <span>{STATUS_LABELS[status]}</span>
@@ -212,6 +226,8 @@ const ALLOWED_FIRESTORE_APPLICANT_KEYS = new Set([
   'internalDiscountScheme',
   'internalCustomDiscountAmount',
   'reRegistrationDocs',
+  'hasNoYoungerSibling',
+  'youngerSiblings',
   'followUpNotes',
   'linkedLeadId',
   'registrationDate',
@@ -587,10 +603,21 @@ export function PipelineView({
       >
         {visibleStages.map((stage) => {
           const active = selectedStatus === stage;
+          const activeTrackForTooltip =
+            trackFilter === 'ALL' ? undefined : trackFilter;
+          const raguNote =
+            stage === 'ragu'
+              ? trackFilter === 'internal_sma'
+                ? RAGU_DEFINITION_INTERNAL
+                : trackFilter === 'ALL'
+                  ? 'Internal: belum daftar lanjut & belum mundur · Eksternal: baru mendaftar saja'
+                  : RAGU_DEFINITION_EKSTERNAL
+              : null;
           return (
             <button
               key={stage}
               type="button"
+              title={stage === 'ragu' ? getRaguDefinition(activeTrackForTooltip) : undefined}
               onClick={() => {
                 const next = selectedStatus === stage ? 'ALL' : stage;
                 setSelectedStatus(next);
@@ -604,13 +631,18 @@ export function PipelineView({
                   : 'bg-white border-slate-200 hover:border-slate-300'
               }`}
             >
-              <StatusBadge status={stage} />
+              <StatusBadge status={stage} track={activeTrackForTooltip} />
               <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-2.5">
                 {countsByStatus[stage]}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
                 {active ? 'Klik untuk tampilkan semua' : 'Klik untuk filter tahap'}
               </div>
+              {raguNote && (
+                <div className="text-[10.5px] text-amber-800 mt-1.5 leading-snug">
+                  {raguNote}
+                </div>
+              )}
             </button>
           );
         })}
@@ -833,6 +865,10 @@ export function PipelineView({
             const isSavingThisDoc = savingDocApplicantId === item.id;
             const annualBadge = getAnnualPaymentBadge(item);
             const waUrl = buildWhatsappUrl(item, docProgress);
+            const kkSiblingStatus = getApplicantKkSiblingStatus(item);
+            const applicantSiblings = normalizeApplicantSiblings(
+              item.youngerSiblings
+            ).filter((s) => s.name.length >= 2 && /^\d{4}$/.test(s.birthYear));
 
             const isRegPaid =
               item.track === 'internal_sma' || item.paymentStatus !== 'belum_bayar';
@@ -859,7 +895,31 @@ export function PipelineView({
                       <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md tabular-nums">
                         {item.registrationCode}
                       </span>
-                      <StatusBadge status={item.status} />
+                      <StatusBadge status={item.status} track={item.track} />
+                      {kkSiblingStatus.needsCheck && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(item)}
+                          title="Berkas KK sudah dicentang namun data adik kandung belum dicek. Klik untuk input data adik atau tandai anak bungsu."
+                          className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-md hover:bg-amber-100 transition-colors cursor-pointer"
+                        >
+                          ⚠️ Adik KK Belum Dicek
+                        </button>
+                      )}
+                      {kkSiblingStatus.isDone && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(item)}
+                          title={
+                            kkSiblingStatus.siblingCount > 0
+                              ? `${kkSiblingStatus.siblingCount} adik kandung terdata dari KK`
+                              : 'Ditandai tidak memiliki adik / anak bungsu'
+                          }
+                          className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100 transition-colors cursor-pointer"
+                        >
+                          ✅ Data Adik KK Selesai
+                        </button>
+                      )}
                     </div>
 
                     <p className="text-xs text-slate-500 leading-relaxed">
@@ -879,7 +939,7 @@ export function PipelineView({
 
                     {(item.status === 'ragu' ||
                       item.status === 'mengundurkan_diri') && (
-                      <div className="mt-1.5 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-0.5">
+                      <div className="mt-1.5 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
                         <div className="text-xs font-semibold text-slate-800">
                           {item.status === 'ragu'
                             ? 'Alasan Ragu-ragu'
@@ -888,6 +948,11 @@ export function PipelineView({
                             ? ` — ${item.statusCategoryReason}`
                             : ''}
                         </div>
+                        {item.status === 'ragu' && (
+                          <div className="text-[11px] text-amber-800 leading-snug">
+                            {getRaguDefinition(item.track)}
+                          </div>
+                        )}
                         <p className="text-xs text-slate-600 leading-relaxed">
                           {item.statusReason || 'Belum ada rincian alasan.'}
                         </p>
@@ -1165,6 +1230,49 @@ export function PipelineView({
                           {item.infoSourceDetail ? ` (${item.infoSourceDetail})` : ''}
                         </div>
                       </div>
+
+                      {(applicantSiblings.length > 0 || item.hasNoYoungerSibling) && (
+                        <div className="sm:col-span-2 lg:col-span-4 pt-2 border-t border-slate-200/80">
+                          <div className="text-[11px] font-semibold text-sky-900">
+                            Data Adik Kandung (Berdasarkan KK)
+                          </div>
+                          {item.hasNoYoungerSibling ? (
+                            <div className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                              ✅ Tidak memiliki adik / Anak bungsu
+                            </div>
+                          ) : (
+                            <div className="mt-1.5 flex flex-wrap gap-2">
+                              {applicantSiblings.map((sib) => {
+                                const proj = estimateSiblingPsbProjection(sib.birthYear);
+                                return (
+                                  <div
+                                    key={sib.id}
+                                    className="px-2.5 py-1.5 bg-white border border-sky-200 rounded-md text-[11px]"
+                                  >
+                                    <span className="font-semibold text-slate-900">
+                                      {sib.name}
+                                    </span>
+                                    {sib.gender && (
+                                      <span className="text-slate-600"> ({sib.gender})</span>
+                                    )}
+                                    <span className="text-slate-500 font-mono">
+                                      {' '}· Lahir {sib.birthYear}
+                                    </span>
+                                    {proj && (
+                                      <span className="text-emerald-800 font-mono font-semibold">
+                                        {' '}· {proj.smpBadgeLabel}
+                                      </span>
+                                    )}
+                                    {sib.notes && (
+                                      <span className="text-slate-500"> · {sib.notes}</span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

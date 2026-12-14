@@ -140,6 +140,7 @@ service cloud.firestore {
         'statusCategoryReason', 'statusReason', 'selectionSchedule',
         'paymentStatus', 'registrationFeeAmount', 'annualFeePaidAmount', 'annualFeePayments',
         'internalDiscountScheme', 'internalCustomDiscountAmount', 'reRegistrationDocs',
+        'hasNoYoungerSibling', 'youngerSiblings',
         'followUpNotes', 'linkedLeadId', 'registrationDate', 'createdBy', 'createdByEmail',
         'createdAt', 'updatedAt'
       ]) &&
@@ -189,6 +190,24 @@ service cloud.firestore {
       (!('internalDiscountScheme' in data) || (data.internalDiscountScheme is string && data.internalDiscountScheme in ['none', 'juara_kelas', 'tasmi_7_juz', 'anak_karyawan'])) &&
       (!('internalCustomDiscountAmount' in data) || (data.internalCustomDiscountAmount is number && data.internalCustomDiscountAmount >= 0 && data.internalCustomDiscountAmount <= 500000000)) &&
       (!('reRegistrationDocs' in data) || isValidReRegistrationDocs(data.reRegistrationDocs)) &&
+      (!('hasNoYoungerSibling' in data) || data.hasNoYoungerSibling is bool) &&
+      (!('youngerSiblings' in data) || (
+        data.youngerSiblings is list &&
+        data.youngerSiblings.size() <= 10 &&
+        (
+          data.youngerSiblings.size() == 0 ||
+          (
+            data.youngerSiblings[0] is map &&
+            data.youngerSiblings[0].keys().hasAll(['id', 'name', 'gender', 'birthYear', 'notes']) &&
+            data.youngerSiblings[0].keys().hasOnly(['id', 'name', 'gender', 'birthYear', 'notes']) &&
+            data.youngerSiblings[0].id is string && data.youngerSiblings[0].id.size() >= 1 && data.youngerSiblings[0].id.size() <= 64 &&
+            data.youngerSiblings[0].name is string && data.youngerSiblings[0].name.size() >= 2 && data.youngerSiblings[0].name.size() <= 120 &&
+            data.youngerSiblings[0].gender is string && data.youngerSiblings[0].gender in ['', 'L', 'P'] &&
+            data.youngerSiblings[0].birthYear is string && data.youngerSiblings[0].birthYear.size() == 4 && data.youngerSiblings[0].birthYear.matches('^[0-9]{4}$') &&
+            data.youngerSiblings[0].notes is string && data.youngerSiblings[0].notes.size() <= 200
+          )
+        )
+      )) &&
       data.followUpNotes is string && data.followUpNotes.size() <= 500 &&
       data.linkedLeadId is string && data.linkedLeadId.size() <= 128 &&
       (!('registrationDate' in data) || (data.registrationDate is string && data.registrationDate.size() <= 10 && (data.registrationDate == '' || data.registrationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
@@ -267,7 +286,8 @@ service cloud.firestore {
         'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
         'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
         'guardianName', 'guardianPhone', 'parentOccupation',
-        'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
+        'siblingFollowUpStatus', 'siblingName', 'siblingGender', 'siblingBirthYear',
+        'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
         'sourceApplicantId', 'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       isValidAcademicYear(data.academicYear) &&
@@ -290,6 +310,8 @@ service cloud.firestore {
       data.parentOccupation is string && data.parentOccupation.size() >= 2 && data.parentOccupation.size() <= 80 &&
       data.siblingFollowUpStatus is string && data.siblingFollowUpStatus in ['tidak_ada', 'potensial_psb', 'sudah_difollow_up', 'sudah_daftar'] &&
       data.siblingName is string && data.siblingName.size() <= 120 &&
+      (!('siblingGender' in data) || (data.siblingGender is string && data.siblingGender in ['', 'L', 'P'])) &&
+      (!('siblingBirthYear' in data) || (data.siblingBirthYear is string && data.siblingBirthYear.size() <= 4 && (data.siblingBirthYear == '' || data.siblingBirthYear.matches('^[0-9]{4}$')))) &&
       data.siblingEducationLevel is string && data.siblingEducationLevel.size() <= 80 &&
       data.siblingTargetYear is string && data.siblingTargetYear.size() <= 20 &&
       data.siblingNotes is string && data.siblingNotes.size() <= 300 &&
@@ -496,7 +518,7 @@ service cloud.firestore {
                 'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
                 'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
                 'statusCategoryReason', 'statusReason', 'selectionSchedule',
-                'paymentStatus', 'registrationFeeAmount',
+                'paymentStatus', 'registrationFeeAmount', 'hasNoYoungerSibling', 'youngerSiblings',
                 'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
               ])
             )
@@ -586,7 +608,8 @@ service cloud.firestore {
             'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
             'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
             'guardianName', 'guardianPhone', 'parentOccupation',
-            'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
+            'siblingFollowUpStatus', 'siblingName', 'siblingGender', 'siblingBirthYear',
+            'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
             'sourceApplicantId', 'updatedAt'
           ])
         );

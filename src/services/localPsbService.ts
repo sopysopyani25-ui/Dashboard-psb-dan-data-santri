@@ -13,6 +13,7 @@ import {
   LeadFormInput,
   normalizeAnnualFeeAmount,
   normalizeAnnualFeePayments,
+  normalizeApplicantSiblings,
   normalizeInfoSourceOption,
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
@@ -111,6 +112,8 @@ function toApplicant(raw: StoredApplicant): Applicant {
       raw.internalCustomDiscountAmount
     ),
     reRegistrationDocs: normalizeReRegistrationDocs(raw.reRegistrationDocs),
+    hasNoYoungerSibling: raw.hasNoYoungerSibling === true,
+    youngerSiblings: normalizeApplicantSiblings(raw.youngerSiblings),
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),

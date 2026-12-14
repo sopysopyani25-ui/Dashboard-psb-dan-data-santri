@@ -1,7 +1,9 @@
 import {
   ActiveStudentFormInput,
   AlumniFormInput,
+  estimateSiblingPsbProjection,
   GradeLevel,
+  normalizeSiblingGender,
   SMP_GRADES,
 } from '../types/santri';
 import { TargetLevel } from '../types/psb';
@@ -57,11 +59,19 @@ export function validateActiveStudentInput(
   if (input.parentOccupation.trim().length < 2) {
     return 'Profesi / pekerjaan orang tua wajib diisi.';
   }
-  if (
-    input.siblingFollowUpStatus !== 'tidak_ada' &&
-    input.siblingName.trim().length < 2
-  ) {
-    return 'Nama saudara kandung minimal 2 karakter jika didata untuk follow up PSB.';
+  if (input.siblingFollowUpStatus !== 'tidak_ada') {
+    if (input.siblingName.trim().length < 2) {
+      return 'Nama saudara kandung minimal 2 karakter jika didata untuk follow up PSB.';
+    }
+    const birthYearClean = (input.siblingBirthYear || '').trim();
+    const maxYear = new Date().getFullYear() + 1;
+    if (!/^\d{4}$/.test(birthYearClean)) {
+      return 'Tahun lahir saudara kandung wajib diisi 4 digit angka (contoh: 2016).';
+    }
+    const numericYear = Number(birthYearClean);
+    if (numericYear < 1995 || numericYear > maxYear) {
+      return `Tahun lahir saudara kandung harus di antara 1995 sampai ${maxYear}.`;
+    }
   }
   return null;
 }
@@ -70,6 +80,17 @@ export function sanitizeActiveStudentPayload(
   input: ActiveStudentFormInput
 ): ActiveStudentFormInput {
   const hasSibling = input.siblingFollowUpStatus !== 'tidak_ada';
+  const rawBirthYear = hasSibling
+    ? (input.siblingBirthYear || '').replace(/\D/g, '').slice(0, 4)
+    : '';
+  const birthYear = /^\d{4}$/.test(rawBirthYear) ? rawBirthYear : '';
+  const projection = birthYear ? estimateSiblingPsbProjection(birthYear) : null;
+  const resolvedTargetYear = hasSibling
+    ? clamp(input.siblingTargetYear || '', 20) ||
+      projection?.defaultTargetYear ||
+      ''
+    : '';
+
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     nis: sanitizeNis(input.nis),
@@ -87,11 +108,13 @@ export function sanitizeActiveStudentPayload(
     parentOccupation: clamp(input.parentOccupation, 80),
     siblingFollowUpStatus: input.siblingFollowUpStatus || 'tidak_ada',
     siblingName: hasSibling ? clamp(input.siblingName, 120) : '',
+    siblingGender: hasSibling ? normalizeSiblingGender(input.siblingGender) : '',
+    siblingBirthYear: birthYear,
     siblingEducationLevel: hasSibling
-      ? clamp(input.siblingEducationLevel, 80)
+      ? clamp(input.siblingEducationLevel || '', 80)
       : '',
-    siblingTargetYear: hasSibling ? clamp(input.siblingTargetYear, 20) : '',
-    siblingNotes: hasSibling ? clamp(input.siblingNotes, 300) : '',
+    siblingTargetYear: resolvedTargetYear,
+    siblingNotes: hasSibling ? clamp(input.siblingNotes || '', 300) : '',
     sourceApplicantId: clamp(input.sourceApplicantId || '', 128),
   };
 }

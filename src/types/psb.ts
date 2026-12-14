@@ -69,6 +69,16 @@ export interface ReRegistrationDocs {
   akte: boolean;
 }
 
+export type ApplicantSiblingGender = '' | 'L' | 'P';
+
+export interface ApplicantSiblingEntry {
+  id: string;
+  name: string;
+  gender: ApplicantSiblingGender;
+  birthYear: string;
+  notes: string;
+}
+
 export interface Applicant {
   id: string;
   academicYear: string;
@@ -100,6 +110,8 @@ export interface Applicant {
   internalDiscountScheme?: InternalDiscountScheme;
   internalCustomDiscountAmount?: number;
   reRegistrationDocs?: ReRegistrationDocs;
+  hasNoYoungerSibling?: boolean;
+  youngerSiblings?: ApplicantSiblingEntry[];
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate?: string;
@@ -134,6 +146,8 @@ export interface ApplicantFormInput {
   selectionSchedule: string;
   paymentStatus: PaymentStatus;
   registrationFeeAmount: number;
+  hasNoYoungerSibling?: boolean;
+  youngerSiblings?: ApplicantSiblingEntry[];
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate: string;
@@ -218,6 +232,20 @@ export const STATUS_LABELS: Record<RegistrationStatus, string> = {
   diterima: 'Diterima',
   mengundurkan_diri: 'Mengundurkan Diri',
 };
+
+export const RAGU_DEFINITION_INTERNAL =
+  'Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.';
+
+export const RAGU_DEFINITION_EKSTERNAL =
+  'Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).';
+
+export function getRaguDefinition(track?: RegistrationTrack): string {
+  if (track === 'internal_sma') return RAGU_DEFINITION_INTERNAL;
+  if (track === 'eksternal_smp' || track === 'eksternal_sma') {
+    return RAGU_DEFINITION_EKSTERNAL;
+  }
+  return `Internal: ${RAGU_DEFINITION_INTERNAL} · Eksternal: ${RAGU_DEFINITION_EKSTERNAL}`;
+}
 
 export const DEFAULT_PAYMENT_STATUS: PaymentStatus = 'belum_bayar';
 export const DEFAULT_REGISTRATION_FEE = 300000;
@@ -392,6 +420,76 @@ export function computeReRegistrationDocsProgress(
     progressPct,
     isComplete: checkedCount === totalCount,
     missingLabels,
+  };
+}
+
+export function normalizeApplicantSiblings(
+  value: unknown
+): ApplicantSiblingEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === 'object'
+    )
+    .slice(0, 10)
+    .map((item, idx) => {
+      const rawGender = item.gender;
+      const gender: ApplicantSiblingGender =
+        rawGender === 'L' || rawGender === 'Putra'
+          ? 'L'
+          : rawGender === 'P' || rawGender === 'Putri'
+            ? 'P'
+            : '';
+      const rawYear =
+        typeof item.birthYear === 'string' || typeof item.birthYear === 'number'
+          ? String(item.birthYear).replace(/\D/g, '').slice(0, 4)
+          : '';
+      return {
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim().slice(0, 64)
+            : `sib_${idx + 1}`,
+        name:
+          typeof item.name === 'string' ? item.name.trim().slice(0, 120) : '',
+        gender,
+        birthYear: rawYear,
+        notes:
+          typeof item.notes === 'string' ? item.notes.trim().slice(0, 200) : '',
+      };
+    });
+}
+
+export interface ApplicantKkSiblingStatus {
+  siblingCount: number;
+  hasNoYoungerSibling: boolean;
+  isKkChecked: boolean;
+  isDone: boolean;
+  needsCheck: boolean;
+}
+
+export function getApplicantKkSiblingStatus(
+  applicant: Pick<
+    Applicant,
+    'reRegistrationDocs' | 'youngerSiblings' | 'hasNoYoungerSibling'
+  >
+): ApplicantKkSiblingStatus {
+  const validSiblings = normalizeApplicantSiblings(
+    applicant.youngerSiblings
+  ).filter((s) => s.name.length >= 2 || /^\d{4}$/.test(s.birthYear));
+  const siblingCount = validSiblings.length;
+  const hasNoYoungerSibling = applicant.hasNoYoungerSibling === true;
+  const isKkChecked = normalizeReRegistrationDocs(
+    applicant.reRegistrationDocs
+  ).fc_kk;
+  const isDone = siblingCount > 0 || hasNoYoungerSibling;
+  const needsCheck = isKkChecked && !isDone;
+  return {
+    siblingCount,
+    hasNoYoungerSibling,
+    isKkChecked,
+    isDone,
+    needsCheck,
   };
 }
 

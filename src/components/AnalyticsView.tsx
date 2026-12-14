@@ -204,35 +204,7 @@ export function AnalyticsView({
       ? Math.max(leads.length, applicants.length)
       : applicants.length;
 
-  // Kartu 2: Komposisi Jenjang & Gender
-  const levelGenderRows = [
-    {
-      label: 'SMP IT - Putra',
-      count: applicants.filter(
-        (a) => a.targetLevel === 'SMP IT' && a.gender === 'Putra'
-      ).length,
-    },
-    {
-      label: 'SMP IT - Putri',
-      count: applicants.filter(
-        (a) => a.targetLevel === 'SMP IT' && a.gender === 'Putri'
-      ).length,
-    },
-    {
-      label: 'SMA IT - Putra',
-      count: applicants.filter(
-        (a) => a.targetLevel === 'SMA IT' && a.gender === 'Putra'
-      ).length,
-    },
-    {
-      label: 'SMA IT - Putri',
-      count: applicants.filter(
-        (a) => a.targetLevel === 'SMA IT' && a.gender === 'Putri'
-      ).length,
-    },
-  ];
-
-  // Kartu 3: Status Pembayaran & Distribusi Promo
+  // Kartu 2: Status Pembayaran & Distribusi Promo
   const paymentRows = PAYMENT_STATUS_OPTIONS.map((pst) => ({
     label: PAYMENT_STATUS_LABELS[pst],
     count: applicants.filter((a) => a.paymentStatus === pst).length,
@@ -712,32 +684,18 @@ export function AnalyticsView({
         )}
       </div>
 
-      {/* Rekap Tahapan & Komposisi Jenjang */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {renderRankingCard(
-          'Rekap Tahapan PSB',
-          'Tahapan mulai dari kontak leads hingga resmi daftar ulang',
-          funnelRows,
-          funnelTotal,
-          {
-            limit: funnelRows.length,
-            barColorClass: 'bg-emerald-600',
-            collapsible: false,
-          }
-        )}
-
-        {renderRankingCard(
-          'Komposisi Jenjang & Gender',
-          'Sebaran pendaftar berdasarkan jenjang tujuan dan jenis kelamin',
-          levelGenderRows,
-          applicants.length,
-          {
-            limit: levelGenderRows.length,
-            barColorClass: 'bg-emerald-600',
-            collapsible: false,
-          }
-        )}
-      </div>
+      {/* Rekap Tahapan PSB */}
+      {renderRankingCard(
+        'Rekap Tahapan PSB',
+        'Tahapan mulai dari kontak leads hingga resmi daftar ulang',
+        funnelRows,
+        funnelTotal,
+        {
+          limit: funnelRows.length,
+          barColorClass: 'bg-emerald-600',
+          collapsible: false,
+        }
+      )}
 
       {/* Kartu Status Pembayaran & Distribusi Promo */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">

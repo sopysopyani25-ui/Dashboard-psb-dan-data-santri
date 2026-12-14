@@ -2,6 +2,7 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   LeadFormInput,
+  normalizeApplicantSiblings,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
@@ -85,6 +86,34 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
   ) {
     return 'Nominal Biaya Pendaftaran harus berupa angka 0 s.d. 100.000.000.';
   }
+  if (
+    input.hasNoYoungerSibling !== true &&
+    Array.isArray(input.youngerSiblings)
+  ) {
+    for (let i = 0; i < input.youngerSiblings.length; i += 1) {
+      const sib = input.youngerSiblings[i];
+      if (!sib) continue;
+      const hasAnyInput =
+        (sib.name || '').trim().length > 0 ||
+        (sib.birthYear || '').trim().length > 0 ||
+        (sib.notes || '').trim().length > 0 ||
+        Boolean(sib.gender);
+      if (!hasAnyInput) continue;
+      if ((sib.name || '').trim().length < 2) {
+        return `Nama lengkap adik kandung #${i + 1} minimal 2 karakter.`;
+      }
+      const cleanYear = (sib.birthYear || '').trim();
+      const yearNum = Number(cleanYear);
+      if (
+        !/^\d{4}$/.test(cleanYear) ||
+        !Number.isFinite(yearNum) ||
+        yearNum < 1990 ||
+        yearNum > 2050
+      ) {
+        return `Tahun lahir adik kandung #${i + 1} harus 4 digit angka yang valid (contoh: 2016).`;
+      }
+    }
+  }
   return null;
 }
 
@@ -155,6 +184,13 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
       input.track === 'internal_sma'
         ? 0
         : normalizeRegistrationFee(input.registrationFeeAmount),
+    hasNoYoungerSibling: input.hasNoYoungerSibling === true,
+    youngerSiblings:
+      input.hasNoYoungerSibling === true
+        ? []
+        : normalizeApplicantSiblings(input.youngerSiblings).filter(
+            (s) => s.name.length >= 2 && /^\d{4}$/.test(s.birthYear)
+          ),
     followUpNotes: clamp(input.followUpNotes, 500),
     linkedLeadId: clamp(input.linkedLeadId, 128),
     registrationDate: /^\d{4}-\d{2}-\d{2}$/.test(

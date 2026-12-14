@@ -9,6 +9,7 @@ import {
   DEFAULT_REREGISTRATION_DOCS,
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
+  getRaguDefinition,
   getReRegistrationDocItems,
   INITIAL_PAYMENT_STATUS_OPTIONS,
   normalizePaymentStatus,
@@ -295,6 +296,14 @@ export function StatusReasonModal({
 
           {needsReason && (
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+              {status === 'ragu' && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-md text-[11px] text-amber-900 leading-snug">
+                  <span className="font-bold">
+                    Definisi {isInternalTrack ? 'Internal Ragu' : 'Eksternal Ragu'}:
+                  </span>{' '}
+                  {getRaguDefinition(applicant.track)}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   {status === 'ragu'

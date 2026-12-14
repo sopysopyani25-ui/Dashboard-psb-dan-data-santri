@@ -84,12 +84,13 @@ export function PortalHub({
   const isCloudUser = Boolean(user && user.emailVerified);
   const isCloudMode = Boolean(authReady && isCloudUser);
 
-  // PSB metrics
-  const psbActiveApplicants = applicants.filter(
-    (a) => a.status !== 'mengundurkan_diri'
+  // PSB metrics (capaian kuota dihitung dari status Diterima; Ragu & Mundur tidak masuk hitungan)
+  const psbAcceptedApplicants = applicants.filter(
+    (a) => a.status === 'diterima'
   );
-  const psbPutra = psbActiveApplicants.filter((a) => a.gender === 'Putra').length;
-  const psbPutri = psbActiveApplicants.filter((a) => a.gender === 'Putri').length;
+  const psbPutra = psbAcceptedApplicants.filter((a) => a.gender === 'Putra').length;
+  const psbPutri = psbAcceptedApplicants.filter((a) => a.gender === 'Putri').length;
+  const psbRaguCount = applicants.filter((a) => a.status === 'ragu').length;
 
   const totalQuotaTarget = useMemo(() => {
     void quotaVersion;
@@ -106,7 +107,7 @@ export function PortalHub({
 
   const quotaProgressPct =
     totalQuotaTarget > 0
-      ? Math.min(Math.round((psbActiveApplicants.length / totalQuotaTarget) * 100), 999)
+      ? Math.min(Math.round((psbAcceptedApplicants.length / totalQuotaTarget) * 100), 999)
       : 0;
 
   // Santri Aktif metrics
@@ -504,10 +505,10 @@ export function PortalHub({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 group-hover:bg-emerald-50/50 border border-slate-200/70 rounded-xl px-3.5 py-3 transition-colors">
                     <div className="text-xs font-medium text-slate-500">
-                      Total Pendaftar
+                      Santri Diterima
                     </div>
                     <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
-                      {loading ? '—' : psbActiveApplicants.length}
+                      {loading ? '—' : psbAcceptedApplicants.length}
                     </div>
                     <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
                       {psbPutra} Putra · {psbPutri} Putri
@@ -522,7 +523,9 @@ export function PortalHub({
                       {totalQuotaTarget}
                     </div>
                     <div className="text-[11px] text-emerald-700 font-medium font-mono tabular-nums mt-0.5">
-                      {loading ? '—' : `${quotaProgressPct}% terisi`}
+                      {loading
+                        ? '—'
+                        : `${quotaProgressPct}% terisi${psbRaguCount > 0 ? ` (${psbRaguCount} ragu terpisah)` : ''}`}
                     </div>
                   </div>
                 </div>

@@ -245,8 +245,6 @@ export function MonthlyRegistrationRecap({
     let ragu = 0;
     let proses = 0;
     let mundur = 0;
-    let activeMonths = 0;
-    let peak: MonthBucket | null = null;
 
     for (const b of buckets) {
       total += b.total;
@@ -257,12 +255,7 @@ export function MonthlyRegistrationRecap({
       ragu += b.ragu;
       proses += b.proses;
       mundur += b.mengundurkanDiri;
-      if (b.total > 0) activeMonths += 1;
-      if (!peak || b.total > peak.total) {
-        peak = b;
-      }
     }
-    const avg = activeMonths > 0 ? (total / activeMonths).toFixed(1) : '0.0';
     return {
       total,
       internal,
@@ -273,8 +266,6 @@ export function MonthlyRegistrationRecap({
       proses,
       mundur,
       netActive: total - mundur,
-      avg,
-      peak: peak && peak.total > 0 ? peak : null,
     };
   }, [buckets]);
 
@@ -325,8 +316,8 @@ export function MonthlyRegistrationRecap({
       </div>
 
       {/* Summary Chips */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5">
           <div className="text-[11px] font-semibold uppercase text-slate-500">
             Total Periode Ini
           </div>
@@ -341,33 +332,7 @@ export function MonthlyRegistrationRecap({
           </div>
         </div>
 
-        <div className="bg-teal-50 border border-teal-200 rounded-lg p-3">
-          <div className="text-[11px] font-semibold uppercase text-teal-800">
-            Bulan Tertinggi
-          </div>
-          <div className="text-base sm:text-lg font-bold text-teal-900 font-mono tabular-nums mt-0.5 truncate">
-            {periodSummary.peak
-              ? `${periodSummary.peak.shortLabel} (${periodSummary.peak.total})`
-              : 'Belum ada'}
-          </div>
-          <div className="text-[11px] text-teal-700 mt-0.5">
-            Puncak pendaftaran
-          </div>
-        </div>
-
-        <div className="bg-sky-50 border border-sky-200 rounded-lg p-3">
-          <div className="text-[11px] font-semibold uppercase text-sky-800">
-            Rata-rata / Bulan Aktif
-          </div>
-          <div className="text-xl font-bold text-sky-900 font-mono tabular-nums mt-0.5">
-            {periodSummary.avg}
-          </div>
-          <div className="text-[11px] text-sky-700 mt-0.5">
-            Pendaftar per bulan
-          </div>
-        </div>
-
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5">
           <div className="text-[11px] font-semibold uppercase text-emerald-800">
             Berstatus Diterima
           </div>

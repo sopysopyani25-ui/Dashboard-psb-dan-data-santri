@@ -37,6 +37,7 @@ import {
   LeadFormInput,
   normalizeAnnualFeeAmount,
   normalizeAnnualFeePayments,
+  normalizeApplicantSiblings,
   normalizeInfoSourceOption,
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
@@ -128,6 +129,8 @@ export function subscribeApplicants(
             data.internalCustomDiscountAmount
           ),
           reRegistrationDocs: normalizeReRegistrationDocs(data.reRegistrationDocs),
+          hasNoYoungerSibling: data.hasNoYoungerSibling === true,
+          youngerSiblings: normalizeApplicantSiblings(data.youngerSiblings),
           registrationDate: data.registrationDate || fallbackDate,
         };
       });
@@ -239,6 +242,8 @@ const ALLOWED_APPLICANT_KEYS = new Set([
   'internalDiscountScheme',
   'internalCustomDiscountAmount',
   'reRegistrationDocs',
+  'hasNoYoungerSibling',
+  'youngerSiblings',
   'followUpNotes',
   'linkedLeadId',
   'registrationDate',
@@ -649,6 +654,20 @@ function buildLegacyApplicantRepairPatch(
   }
 
   if (
+    'hasNoYoungerSibling' in existingData &&
+    typeof existingData.hasNoYoungerSibling !== 'boolean'
+  ) {
+    patch.hasNoYoungerSibling = false;
+  }
+
+  if (
+    'youngerSiblings' in existingData &&
+    !Array.isArray(existingData.youngerSiblings)
+  ) {
+    patch.youngerSiblings = [];
+  }
+
+  if (
     typeof existingData.followUpNotes !== 'string' ||
     existingData.followUpNotes.length > 500
   ) {
@@ -968,6 +987,52 @@ function collectApplicantRuleIssues(
       );
     if (!validDocs) {
       issues.push('reRegistrationDocs tidak valid');
+    }
+  }
+
+  if (
+    'hasNoYoungerSibling' in merged &&
+    typeof merged.hasNoYoungerSibling !== 'boolean'
+  ) {
+    issues.push('hasNoYoungerSibling harus boolean');
+  }
+
+  if ('youngerSiblings' in merged) {
+    if (!Array.isArray(merged.youngerSiblings)) {
+      issues.push('youngerSiblings bukan array');
+    } else if (merged.youngerSiblings.length > 10) {
+      issues.push('youngerSiblings melebihi 10 entri');
+    } else if (merged.youngerSiblings.length > 0) {
+      const firstSib = merged.youngerSiblings[0] as Record<string, unknown>;
+      const allowedSibKeys = new Set([
+        'id',
+        'name',
+        'gender',
+        'birthYear',
+        'notes',
+      ]);
+      const sibKeys =
+        firstSib && typeof firstSib === 'object' ? Object.keys(firstSib) : [];
+      const validFirstSib =
+        firstSib &&
+        typeof firstSib === 'object' &&
+        sibKeys.every((k) => allowedSibKeys.has(k)) &&
+        typeof firstSib.id === 'string' &&
+        firstSib.id.length >= 1 &&
+        firstSib.id.length <= 64 &&
+        typeof firstSib.name === 'string' &&
+        firstSib.name.length >= 2 &&
+        firstSib.name.length <= 120 &&
+        (firstSib.gender === '' ||
+          firstSib.gender === 'L' ||
+          firstSib.gender === 'P') &&
+        typeof firstSib.birthYear === 'string' &&
+        /^\d{4}$/.test(firstSib.birthYear) &&
+        typeof firstSib.notes === 'string' &&
+        firstSib.notes.length <= 200;
+      if (!validFirstSib) {
+        issues.push('struktur youngerSiblings[0] tidak valid');
+      }
     }
   }
 
