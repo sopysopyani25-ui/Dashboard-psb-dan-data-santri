@@ -251,7 +251,17 @@ function buildDefaultForm(
       domicileCity: editing.domicileCity,
       domicileProvince: editing.domicileProvince,
       domicileAddress: editing.domicileAddress,
-      originSchoolLevel: editing.originSchoolLevel,
+      originSchoolLevel:
+        editing.track === 'internal_sma'
+          ? 'SMP IT (Internal)'
+          : editing.originSchoolLevel === 'SD / MI' ||
+              editing.originSchoolLevel === 'SMP IT (Internal)' ||
+              editing.originSchoolLevel === 'SMP / MTs (Eksternal)' ||
+              editing.originSchoolLevel === 'PKBM / Lainnya'
+            ? editing.originSchoolLevel
+            : editing.track === 'eksternal_smp'
+              ? 'SD / MI'
+              : 'SMP / MTs (Eksternal)',
       originSchoolName: editing.originSchoolName,
       promoName:
         normalizePromoName(editing.promoName) || 'Reguler / Tanpa Promo',

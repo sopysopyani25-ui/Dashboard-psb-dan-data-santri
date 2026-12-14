@@ -416,6 +416,7 @@ export function PipelineView({
   const [expandedDetailsMap, setExpandedDetailsMap] = useState<Record<string, boolean>>({});
   const [savingDocApplicantId, setSavingDocApplicantId] = useState<string | null>(null);
   const [docSaveError, setDocSaveError] = useState<string | null>(null);
+  const [docSaveErrorApplicantId, setDocSaveErrorApplicantId] = useState<string | null>(null);
 
   const totalDocsCount = REREGISTRATION_DOC_ITEMS.length;
 
@@ -528,11 +529,13 @@ export function PipelineView({
       [key]: !current[key],
     };
     setDocSaveError(null);
+    setDocSaveErrorApplicantId(null);
     setSavingDocApplicantId(applicant.id);
     try {
       await onUpdateReRegistrationDocs(applicant.id, nextDocs);
     } catch (err) {
       setDocSaveError(formatDocSaveErrorMessage(err, applicant));
+      setDocSaveErrorApplicantId(applicant.id);
     } finally {
       setSavingDocApplicantId(null);
     }
@@ -550,11 +553,13 @@ export function PipelineView({
       akte: checked,
     };
     setDocSaveError(null);
+    setDocSaveErrorApplicantId(null);
     setSavingDocApplicantId(applicant.id);
     try {
       await onUpdateReRegistrationDocs(applicant.id, nextDocs);
     } catch (err) {
       setDocSaveError(formatDocSaveErrorMessage(err, applicant));
+      setDocSaveErrorApplicantId(applicant.id);
     } finally {
       setSavingDocApplicantId(null);
     }
@@ -1056,6 +1061,11 @@ export function PipelineView({
                         );
                       })}
                     </div>
+                    {docSaveError && docSaveErrorApplicantId === item.id && (
+                      <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed break-words">
+                        {docSaveError}
+                      </div>
+                    )}
                   </div>
                 )}
 
