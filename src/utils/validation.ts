@@ -3,6 +3,7 @@ import {
   DEFAULT_ACADEMIC_YEAR,
   LeadFormInput,
   normalizePaymentStatus,
+  normalizePromoName,
   normalizeRegistrationFee,
   PAYMENT_STATUS_OPTIONS,
   RegistrationTrack,
@@ -105,7 +106,10 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
         ? 'SMP IT (Internal)'
         : input.originSchoolLevel,
     originSchoolName: clamp(input.originSchoolName, 120),
-    promoName: clamp(input.promoName || 'Reguler / Tanpa Promo', 100),
+    promoName: clamp(
+      normalizePromoName(input.promoName) || 'Reguler / Tanpa Promo',
+      100
+    ),
     promoBenefit: clamp(
       (input.promoBenefit || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' '),
       150
@@ -202,7 +206,7 @@ export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
     originSchoolName: clamp(input.originSchoolName, 120),
     infoSource: clamp(input.infoSource, 80),
     infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
-    promoInterest: clamp(input.promoInterest, 100),
+    promoInterest: clamp(normalizePromoName(input.promoInterest), 100),
     existingSantriRef:
       input.leadCategory === 'wali_santri_mendaftar_kembali'
         ? clamp(input.existingSantriRef, 120)

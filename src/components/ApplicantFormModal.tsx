@@ -19,6 +19,7 @@ import {
   isStandardPromoBenefitPreset,
   normalizeInfoSourceOption,
   normalizePaymentStatus,
+  normalizePromoName,
   normalizeRegistrationFee,
   OriginSchoolLevel,
   PAYMENT_STATUS_LABELS,
@@ -211,10 +212,31 @@ function getTrackCodePrefix(track: RegistrationTrack): string {
   return 'PSB-SMA';
 }
 
+function generateNextRegistrationCode(
+  track: RegistrationTrack,
+  existingApplicants: Applicant[]
+): string {
+  const prefix = getTrackCodePrefix(track);
+  const pattern = new RegExp(`^${prefix}-(\\d{1,6})$`, 'i');
+  let maxSeq = 0;
+  for (const item of existingApplicants) {
+    const code = (item.registrationCode || '').trim().toUpperCase();
+    const match = code.match(pattern);
+    if (match) {
+      const num = Number.parseInt(match[1], 10);
+      if (Number.isFinite(num) && num > maxSeq) {
+        maxSeq = num;
+      }
+    }
+  }
+  return `${prefix}-${String(maxSeq + 1).padStart(4, '0')}`;
+}
+
 function buildDefaultForm(
   editing: Applicant | null,
   defaultAcademicYear: string,
   memory: PromoBenefitMemory,
+  recentApplicants: Applicant[],
   initial?: Partial<ApplicantFormInput>
 ): ApplicantFormInput {
   if (editing) {
@@ -231,7 +253,8 @@ function buildDefaultForm(
       domicileAddress: editing.domicileAddress,
       originSchoolLevel: editing.originSchoolLevel,
       originSchoolName: editing.originSchoolName,
-      promoName: editing.promoName,
+      promoName:
+        normalizePromoName(editing.promoName) || 'Reguler / Tanpa Promo',
       promoBenefit: shouldMigrateKeluargaJauhPromoTo70(
         editing.promoName,
         editing.promoBenefit
@@ -265,9 +288,9 @@ function buildDefaultForm(
 
   const track: RegistrationTrack = initial?.track || 'internal_sma';
   const targetLevel = deriveTargetLevel(track);
-  const randomDigits = Math.floor(100 + Math.random() * 900);
-  const prefix = getTrackCodePrefix(track);
-  const initialPromo = initial?.promoName || 'Reguler / Tanpa Promo';
+  const autoCode = generateNextRegistrationCode(track, recentApplicants);
+  const initialPromo =
+    normalizePromoName(initial?.promoName) || 'Reguler / Tanpa Promo';
   const initialCleanBenefit =
     initial?.promoBenefit && !isLegacyPromoBenefit(initial.promoBenefit)
       ? shouldMigrateKeluargaJauhPromoTo70(initialPromo, initial.promoBenefit)
@@ -285,7 +308,7 @@ function buildDefaultForm(
 
   return {
     academicYear: initial?.academicYear || defaultAcademicYear,
-    registrationCode: initial?.registrationCode || `${prefix}-${randomDigits}`,
+    registrationCode: initial?.registrationCode || autoCode,
     fullName: initial?.fullName || '',
     gender: initial?.gender || 'Putra',
     track,
@@ -353,11 +376,17 @@ export function ApplicantFormModal({
   const promoMemoryRef = useRef(promoMemory);
   promoMemoryRef.current = promoMemory;
 
+  const recentApplicantsRef = useRef(recentApplicants);
+  recentApplicantsRef.current = recentApplicants;
+
+  const hasCustomManualCodeRef = useRef(false);
+
   const [form, setForm] = useState<ApplicantFormInput>(() =>
     buildDefaultForm(
       editingApplicant,
       defaultAcademicYear,
       promoMemory,
+      recentApplicants,
       initialValues
     )
   );
@@ -367,6 +396,7 @@ export function ApplicantFormModal({
         editingApplicant,
         defaultAcademicYear,
         promoMemory,
+        recentApplicants,
         initialValues
       ).registrationFeeAmount
     )
@@ -379,10 +409,14 @@ export function ApplicantFormModal({
 
   useEffect(() => {
     if (open) {
+      hasCustomManualCodeRef.current = Boolean(
+        editingApplicant || initialValues?.registrationCode
+      );
       const nextForm = buildDefaultForm(
         editingApplicant,
         defaultAcademicYear,
         promoMemoryRef.current,
+        recentApplicantsRef.current,
         initialValues
       );
       setForm(nextForm);
@@ -406,13 +440,13 @@ export function ApplicantFormModal({
           : 'SMP / MTs (Eksternal)';
 
     setForm((prev) => {
-      const nextPrefix = getTrackCodePrefix(track);
-      const autoCodeMatch = prev.registrationCode.match(
-        /^PSB-(INT|EKS|SMP|SMA)-([A-Z0-9-]+)$/
+      const hasStandardPrefix = /^PSB-(INT|EKS|SMP|SMA)-/i.test(
+        prev.registrationCode.trim()
       );
       const nextRegistrationCode =
-        !editingApplicant && autoCodeMatch
-          ? `${nextPrefix}-${autoCodeMatch[2]}`
+        !editingApplicant &&
+        (!hasCustomManualCodeRef.current || hasStandardPrefix)
+          ? generateNextRegistrationCode(track, recentApplicantsRef.current)
           : prev.registrationCode;
 
       const nextInfoSource =
@@ -665,15 +699,19 @@ export function ApplicantFormModal({
               <input
                 type="text"
                 value={form.registrationCode}
-                onChange={(e) =>
-                  setForm({ ...form, registrationCode: e.target.value.toUpperCase() })
-                }
-                placeholder="PSB-INT-001"
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  hasCustomManualCodeRef.current = !/^PSB-(INT|SMP|SMA)-/i.test(
+                    val.trim()
+                  );
+                  setForm({ ...form, registrationCode: val });
+                }}
+                placeholder="PSB-INT-0001"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />
               <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                ID unik pendaftar (otomatis ikut jalur atau isi nomor formulir sendiri)
+                Otomatis lanjut 4 digit sesuai jalur (tetap bisa diedit manual)
               </p>
             </div>
 

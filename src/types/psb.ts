@@ -654,6 +654,9 @@ export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
 export const DEFAULT_PROMO_BENEFIT = 'Potongan 60% uang bangunan';
 export const PROMO_KELUARGA_JAUH_NAME = 'Promo Keluarga Jauh Karyawan';
 export const PROMO_KELUARGA_JAUH_BENEFIT = 'Potongan 70% uang bangunan';
+export const PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME =
+  'Promo Adik Kandung/Mahrom Alumni';
+const LEGACY_PROMO_MAHROM_ALUMNI_NAME = 'Promo Mahrom Alumni';
 
 export const PROMO_BENEFIT_PRESETS: string[] = [
   'Potongan 80% uang bangunan',
@@ -706,7 +709,7 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
     benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
-    name: 'Promo Mahrom Alumni',
+    name: PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME,
     benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
@@ -739,8 +742,21 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
   },
 ];
 
+export function normalizePromoName(raw: unknown): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  if (lower === LEGACY_PROMO_MAHROM_ALUMNI_NAME.toLowerCase()) {
+    return PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME;
+  }
+  const canonicalMatch = PROMO_OPTIONS.find(
+    (opt) => opt.name.toLowerCase() === lower
+  );
+  return canonicalMatch ? canonicalMatch.name : trimmed;
+}
+
 export function getDefaultPromoBenefitForName(promoName: string): string {
-  const cleanName = (promoName || '').trim().toLowerCase();
+  const cleanName = normalizePromoName(promoName).toLowerCase();
   const matched = PROMO_OPTIONS.find((p) => p.name.toLowerCase() === cleanName);
   return matched ? matched.benefit : DEFAULT_PROMO_BENEFIT;
 }

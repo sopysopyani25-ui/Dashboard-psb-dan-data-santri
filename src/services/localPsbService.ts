@@ -16,9 +16,11 @@ import {
   normalizeInfoSourceOption,
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
+  normalizePromoName,
   normalizeRegistrationFee,
   normalizeReRegistrationDocs,
   PaymentStatus,
+  PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME,
   PROMO_KELUARGA_JAUH_BENEFIT,
   PROMO_KELUARGA_JAUH_NAME,
   RegistrationStatus,
@@ -91,6 +93,7 @@ function toApplicant(raw: StoredApplicant): Applicant {
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    promoName: normalizePromoName(raw.promoName) || 'Reguler / Tanpa Promo',
     promoBenefit,
     infoSource: normalizeInfoSourceOption(raw.infoSource),
     infoSourceDetail: raw.infoSourceDetail || '',
@@ -120,6 +123,7 @@ function toLead(raw: StoredLead): Lead {
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
     infoSource: normalizeInfoSourceOption(raw.infoSource),
     infoSourceDetail: raw.infoSourceDetail || '',
+    promoInterest: normalizePromoName(raw.promoInterest),
     followUpStatus: normalizeLeadFollowUpStatus(raw.followUpStatus),
     nextFollowUpDate: raw.nextFollowUpDate || '',
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
@@ -216,8 +220,12 @@ export function ensureLocalPsbDataMigration(): void {
         .replace(/\s{2,}/g, ' ')
         .trim();
       const hasMultiLinePromo = /[\r\n]/.test(rawPromoOriginal);
+      const normalizedPromoName = normalizePromoName(item.promoName);
+      const needsPromoNameRename =
+        normalizedPromoName !== (item.promoName || '').trim() &&
+        normalizedPromoName !== '';
       const needsKeluargaJauh70Update = shouldMigrateKeluargaJauhPromoTo70(
-        item.promoName,
+        normalizedPromoName || item.promoName,
         rawPromo
       );
       const needsPromoUpdate =
@@ -228,12 +236,18 @@ export function ensureLocalPsbDataMigration(): void {
       const hasInfoDetail = typeof item.infoSourceDetail === 'string';
       const needsSiblingSourceUpdate =
         !hasRunSiblingSweep && shouldMigrateApplicantInfoSourceToSibling(item);
-      if (!needsPromoUpdate && hasInfoDetail && !needsSiblingSourceUpdate) {
+      if (
+        !needsPromoNameRename &&
+        !needsPromoUpdate &&
+        hasInfoDetail &&
+        !needsSiblingSourceUpdate
+      ) {
         return item;
       }
       appsChanged = true;
       return {
         ...item,
+        promoName: needsPromoNameRename ? normalizedPromoName : item.promoName,
         promoBenefit: needsPromoUpdate
           ? needsKeluargaJauh70Update
             ? PROMO_KELUARGA_JAUH_BENEFIT
@@ -679,7 +693,7 @@ export function seedLocalSampleData(
       domicileAddress: 'Jl. Margonda Raya No. 42, Beji',
       originSchoolLevel: 'SMP IT (Internal)',
       originSchoolName: 'SMP IT Darul Hikmah (Internal)',
-      promoName: 'Promo Mahrom Alumni',
+      promoName: PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME,
       promoBenefit: DEFAULT_PROMO_BENEFIT,
       infoSource: 'Santri Internal Kelas IX',
       parentName: 'H. Ahmad Fauzi',
