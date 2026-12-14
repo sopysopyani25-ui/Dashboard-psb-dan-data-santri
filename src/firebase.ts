@@ -94,7 +94,14 @@ export function formatFirestoreErrorForUi(
       operationType = parsed.operationType || '';
     }
   } catch {
-    // raw is already plain text
+    // Plain text message: if already formatted in Indonesian diagnostics, return verbatim
+    if (
+      raw.startsWith('Gagal ') ||
+      raw.startsWith('Akses akun ') ||
+      raw.startsWith('Akun ini ')
+    ) {
+      return raw;
+    }
   }
 
   const lower = innerError.toLowerCase();

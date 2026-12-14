@@ -371,7 +371,11 @@ function diagnoseApplicantRuleViolation(item: Applicant): string[] {
 
 function formatDocSaveErrorMessage(err: unknown, applicant: Applicant): string {
   const raw = err instanceof Error ? err.message : String(err || '');
-  if (raw.startsWith('Gagal menyimpan ceklis berkas')) {
+  if (
+    raw.startsWith('Gagal ') ||
+    raw.startsWith('Akses akun ') ||
+    raw.startsWith('Akun ini ')
+  ) {
     return raw;
   }
   const lower = raw.toLowerCase();

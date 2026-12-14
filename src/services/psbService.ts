@@ -16,7 +16,13 @@ import {
   writeBatch,
   Timestamp,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isBootstrappedAdminEmail,
+  OperationType,
+} from '../firebase';
 import {
   AnnualFeePaymentEntry,
   Applicant,
@@ -262,14 +268,17 @@ export async function updateApplicant(
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message.toLowerCase() : '';
     if (rawMsg.includes('permission') || rawMsg.includes('insufficient')) {
+      let existingData: Record<string, unknown> | null = null;
+      let repairedKeys: string[] = [];
       try {
         const snap = await getDoc(docRef);
         if (snap.exists()) {
-          const existingData = snap.data() as Record<string, unknown>;
+          existingData = snap.data() as Record<string, unknown>;
           const repairPatch = buildLegacyApplicantRepairPatch(existingData, {
             repairReRegistrationDocs: true,
           });
-          if (Object.keys(repairPatch).length > 0) {
+          repairedKeys = Object.keys(repairPatch);
+          if (repairedKeys.length > 0) {
             await updateDoc(docRef, {
               ...repairPatch,
               ...clean,
@@ -278,9 +287,24 @@ export async function updateApplicant(
             return;
           }
         }
-      } catch {
-        // Fall through to standard error handler below
+      } catch (retryError) {
+        const diagMessage = await buildApplicantPermissionDiagnostic(
+          'Edit Data Pendaftar',
+          existingData,
+          clean as unknown as Record<string, unknown>,
+          repairedKeys,
+          retryError
+        );
+        throw new Error(diagMessage);
       }
+      const diagMessage = await buildApplicantPermissionDiagnostic(
+        'Edit Data Pendaftar',
+        existingData,
+        clean as unknown as Record<string, unknown>,
+        repairedKeys,
+        error
+      );
+      throw new Error(diagMessage);
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -587,12 +611,26 @@ function buildLegacyApplicantRepairPatch(
 
   if (options.repairReRegistrationDocs && 'reRegistrationDocs' in existingData) {
     const rawDocs = existingData.reRegistrationDocs;
+    const allowedDocKeys = new Set([
+      'fc_ktp_ortu',
+      'fc_kk',
+      'mou',
+      'fc_nisn',
+      'fc_raport',
+      'fc_ijazah',
+      'akte',
+    ]);
     const isValidDocMap =
       rawDocs &&
       typeof rawDocs === 'object' &&
       !Array.isArray(rawDocs) &&
       ['fc_ktp_ortu', 'fc_kk', 'mou', 'fc_nisn', 'fc_raport', 'fc_ijazah'].every(
         (k) => typeof (rawDocs as Record<string, unknown>)[k] === 'boolean'
+      ) &&
+      (!('akte' in rawDocs) ||
+        typeof (rawDocs as Record<string, unknown>).akte === 'boolean') &&
+      Object.keys(rawDocs as Record<string, unknown>).every((k) =>
+        allowedDocKeys.has(k)
       );
     if (!isValidDocMap) {
       patch.reRegistrationDocs = normalizeReRegistrationDocs(rawDocs);
@@ -655,6 +693,123 @@ function buildLegacyApplicantRepairPatch(
   return patch;
 }
 
+async function buildApplicantPermissionDiagnostic(
+  actionName: string,
+  existingData: Record<string, unknown> | null,
+  attemptedPatch: Record<string, unknown>,
+  repairedKeys: string[],
+  rawError: unknown
+): Promise<string> {
+  const currentUser = auth.currentUser;
+  const uid = currentUser?.uid || '';
+  const emailLower = (
+    currentUser?.email ||
+    currentUser?.providerData?.[0]?.email ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const detailText =
+    rawError instanceof Error ? rawError.message : String(rawError || '');
+
+  let isFirestoreAdmin = isBootstrappedAdminEmail(emailLower);
+  let hasAdminUidDoc = false;
+  let hasAdminEmailDoc = false;
+  let hasTeamPinDoc = false;
+  let hasTuPinDoc = false;
+
+  if (uid) {
+    const [adminUidSnap, adminEmailSnap, teamMemberSnap, tuMemberSnap] =
+      await Promise.all([
+        getDoc(doc(db, 'admins', uid)).catch(() => null),
+        emailLower
+          ? getDoc(doc(db, 'adminEmails', emailLower)).catch(() => null)
+          : Promise.resolve(null),
+        getDoc(doc(db, 'teamMembers', uid)).catch(() => null),
+        getDoc(doc(db, 'tuMembers', uid)).catch(() => null),
+      ]);
+    hasAdminUidDoc = Boolean(adminUidSnap?.exists());
+    hasAdminEmailDoc = Boolean(adminEmailSnap?.exists());
+    hasTeamPinDoc = Boolean(teamMemberSnap?.exists());
+    hasTuPinDoc = Boolean(tuMemberSnap?.exists());
+    if (hasAdminUidDoc || hasAdminEmailDoc) {
+      isFirestoreAdmin = true;
+    }
+  }
+
+  const schemaIssues: string[] = [];
+  if (existingData) {
+    const merged: Record<string, unknown> = {
+      ...existingData,
+      ...attemptedPatch,
+    };
+    const unknownKeys = Object.keys(merged).filter(
+      (k) => !ALLOWED_APPLICANT_KEYS.has(k)
+    );
+    if (unknownKeys.length > 0) {
+      schemaIssues.push(`kolom tidak dikenal (${unknownKeys.join(', ')})`);
+    }
+    if (
+      Array.isArray(merged.annualFeePayments) &&
+      merged.annualFeePayments.length > 0
+    ) {
+      if (merged.annualFeePayments.length > 50) {
+        schemaIssues.push('riwayat cicilan TU melebihi 50 entri');
+      } else {
+        const first = merged.annualFeePayments[0] as Record<string, unknown>;
+        const validFirst =
+          first &&
+          typeof first === 'object' &&
+          typeof first.id === 'string' &&
+          first.id.length >= 1 &&
+          first.id.length <= 64 &&
+          typeof first.amount === 'number' &&
+          first.amount >= 0 &&
+          typeof first.date === 'string' &&
+          typeof first.note === 'string' &&
+          typeof first.recordedBy === 'string';
+        if (!validFirst) {
+          schemaIssues.push('struktur riwayat cicilan TU tidak valid');
+        }
+      }
+    }
+    const existingPay = existingData.paymentStatus;
+    const nextPay = merged.paymentStatus;
+    if (
+      'paymentStatus' in attemptedPatch &&
+      (existingPay === 'cicilan_daftar_ulang' ||
+        existingPay === 'lunas_daftar_ulang') &&
+      nextPay !== existingPay
+    ) {
+      schemaIssues.push(
+        `status pembayaran terkunci oleh Tim TU (${String(existingPay)})`
+      );
+    }
+  }
+
+  if (!isFirestoreAdmin && !hasTeamPinDoc) {
+    if (hasTuPinDoc) {
+      return `Gagal ${actionName}: akun ${emailLower || uid} saat ini hanya terverifikasi sebagai Tim TU (khusus Keuangan Awal Tahun), belum memiliki hak akses Admin / PIN Tim PSB. Minta Admin menambahkan email Anda di Kelola TA & Tim PSB atau masukkan Kode PIN Tim.`;
+    }
+    return `Gagal ${actionName}: email ${emailLower || '-'} (UID: ${uid || '-'}) belum terdaftar di Daftar Admin Firestore (adminEmails/admins) dan belum terhubung via Kode PIN Tim. Minta Admin utama mendaftarkan email ini di menu Kelola TA & Tim PSB → Tambah Email Admin Baru.`;
+  }
+
+  if (!isFirestoreAdmin && hasTeamPinDoc) {
+    return `Gagal ${actionName}: akun ${emailLower || uid} menggunakan verifikasi PIN Tim, tetapi PIN Tim di perangkat ini kemungkinan sudah diganti/dinonaktifkan oleh Admin (atau ditolak oleh aturan Firestore). Minta Admin cek Kode PIN Tim terbaru atau daftarkan email Anda langsung di Daftar Email Admin Baru.${schemaIssues.length > 0 ? ` Catatan kolom: ${schemaIssues.join('; ')}.` : ''}`;
+  }
+
+  const repairedNote =
+    repairedKeys.length > 0
+      ? ` (sudah coba perbaiki: ${repairedKeys.join(', ')})`
+      : '';
+  const schemaNote =
+    schemaIssues.length > 0
+      ? ` Masalah data terdeteksi: ${schemaIssues.join('; ')}.`
+      : '';
+
+  return `Gagal ${actionName} pada akun Admin (${emailLower || uid})${repairedNote}: ditolak oleh Firestore.${schemaNote} Pastikan aplikasi & aturan Firestore terbaru sudah sinkron (Sync/Publish). Detail: ${detailText}`;
+}
+
 export async function updateApplicantStatus(
   applicantId: string,
   payload: {
@@ -714,14 +869,17 @@ export async function updateApplicantStatus(
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message.toLowerCase() : '';
     if (rawMsg.includes('permission') || rawMsg.includes('insufficient')) {
+      let existingData: Record<string, unknown> | null = null;
+      let repairedKeys: string[] = [];
       try {
         const snap = await getDoc(docRef);
         if (snap.exists()) {
-          const repairPatch = buildLegacyApplicantRepairPatch(
-            snap.data() as Record<string, unknown>,
-            { repairReRegistrationDocs: payload.reRegistrationDocs === undefined }
-          );
-          if (Object.keys(repairPatch).length > 0) {
+          existingData = snap.data() as Record<string, unknown>;
+          const repairPatch = buildLegacyApplicantRepairPatch(existingData, {
+            repairReRegistrationDocs: payload.reRegistrationDocs === undefined,
+          });
+          repairedKeys = Object.keys(repairPatch);
+          if (repairedKeys.length > 0) {
             await updateDoc(docRef, {
               ...repairPatch,
               ...updateBody,
@@ -730,9 +888,24 @@ export async function updateApplicantStatus(
             return;
           }
         }
-      } catch {
-        // Fall through to standard error handler below
+      } catch (retryError) {
+        const diagMessage = await buildApplicantPermissionDiagnostic(
+          'Perbarui Status',
+          existingData,
+          updateBody,
+          repairedKeys,
+          retryError
+        );
+        throw new Error(diagMessage);
       }
+      const diagMessage = await buildApplicantPermissionDiagnostic(
+        'Perbarui Status',
+        existingData,
+        updateBody,
+        repairedKeys,
+        error
+      );
+      throw new Error(diagMessage);
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -745,43 +918,50 @@ export async function updateApplicantReRegistrationDocs(
   const path = `applicants/${applicantId}`;
   const docRef = doc(db, 'applicants', applicantId);
   const cleanDocs = normalizeReRegistrationDocs(reRegistrationDocs);
+  const attemptBody = {
+    reRegistrationDocs: cleanDocs,
+    updatedAt: serverTimestamp(),
+  };
   try {
-    await updateDoc(docRef, {
-      reRegistrationDocs: cleanDocs,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(docRef, attemptBody);
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message.toLowerCase() : '';
     if (rawMsg.includes('permission') || rawMsg.includes('insufficient')) {
+      let rawExisting: Record<string, unknown> | null = null;
+      let repairedKeys: string[] = [];
       try {
         const snap = await getDoc(docRef);
         if (snap.exists()) {
-          const rawExisting = snap.data() as Record<string, unknown>;
+          rawExisting = snap.data() as Record<string, unknown>;
           const repairPatch = buildLegacyApplicantRepairPatch(rawExisting);
-          const repairedKeys = Object.keys(repairPatch);
+          repairedKeys = Object.keys(repairPatch);
           if (repairedKeys.length > 0) {
-            try {
-              await updateDoc(docRef, {
-                ...repairPatch,
-                reRegistrationDocs: cleanDocs,
-                updatedAt: serverTimestamp(),
-              });
-              return;
-            } catch (retryError) {
-              throw new Error(
-                `Gagal menyimpan ceklis berkas meskipun sudah mencoba memperbaiki kolom (${repairedKeys.join(', ')}). Kemungkinan akun belum masuk Admin/PIN Tim PSB aktif atau aturan Firestore perlu di-publish. Detail: ${retryError instanceof Error ? retryError.message : String(retryError)}`
-              );
-            }
+            await updateDoc(docRef, {
+              ...repairPatch,
+              reRegistrationDocs: cleanDocs,
+              updatedAt: serverTimestamp(),
+            });
+            return;
           }
         }
-      } catch (diagErr) {
-        if (
-          diagErr instanceof Error &&
-          diagErr.message.startsWith('Gagal menyimpan ceklis berkas')
-        ) {
-          throw diagErr;
-        }
+      } catch (retryError) {
+        const diagMessage = await buildApplicantPermissionDiagnostic(
+          'Ceklis Berkas Daftar Ulang',
+          rawExisting,
+          attemptBody,
+          repairedKeys,
+          retryError
+        );
+        throw new Error(diagMessage);
       }
+      const diagMessage = await buildApplicantPermissionDiagnostic(
+        'Ceklis Berkas Daftar Ulang',
+        rawExisting,
+        attemptBody,
+        repairedKeys,
+        error
+      );
+      throw new Error(diagMessage);
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

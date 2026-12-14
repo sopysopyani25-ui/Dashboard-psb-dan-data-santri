@@ -33,14 +33,24 @@ service cloud.firestore {
 
     function isAdmisiDefault() {
       return isVerified() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
         request.auth.token.email.lower() == 'admisihumasmedia@gmail.com';
     }
 
     function isAdmin() {
       return isVerified() && (
-        request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com'] ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com']
+        ) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
+        )
       );
     }
 
@@ -48,6 +58,8 @@ service cloud.firestore {
       return isVerified() &&
         exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/workspaceSecret/teamPin) &&
+        'pinHash' in get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data &&
+        'pinHash' in get(/databases/$(database)/documents/workspaceSecret/teamPin).data &&
         get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.pinHash ==
           get(/databases/$(database)/documents/workspaceSecret/teamPin).data.pinHash;
     }
@@ -60,6 +72,8 @@ service cloud.firestore {
       return isVerified() &&
         exists(/databases/$(database)/documents/tuMembers/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/workspaceSecret/tuPin) &&
+        'pinHash' in get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data &&
+        'pinHash' in get(/databases/$(database)/documents/workspaceSecret/tuPin).data &&
         get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data.pinHash ==
           get(/databases/$(database)/documents/workspaceSecret/tuPin).data.pinHash;
     }
@@ -69,7 +83,7 @@ service cloud.firestore {
     }
 
     function isOwner(data) {
-      return isVerified() && data.createdBy == request.auth.uid;
+      return isVerified() && ('createdBy' in data) && data.createdBy == request.auth.uid;
     }
 
     // --- Validation Blueprints (Synchronized with firebase-blueprint.json) ---
@@ -406,11 +420,11 @@ service cloud.firestore {
         isValidId(applicantId) &&
         isValidApplicant(incoming()) &&
         (
-          (existing().createdBy is string && existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$') && incoming().createdBy == existing().createdBy) ||
+          (('createdBy' in existing()) && existing().createdBy is string && existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$') && incoming().createdBy == existing().createdBy) ||
           (hasTeamAccess() && (!('createdBy' in existing()) || !(existing().createdBy is string) || !existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$')) && incoming().createdBy == request.auth.uid)
         ) &&
         (
-          (existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
+          (('createdAt' in existing()) && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
           ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time)
         ) &&
         incoming().updatedAt == request.time &&
@@ -451,7 +465,7 @@ service cloud.firestore {
           ) ||
           (
             isOwner(existing()) &&
-            existing().status != 'mengundurkan_diri' &&
+            (!('status' in existing()) || existing().status != 'mengundurkan_diri') &&
             !incoming().diff(existing()).affectedKeys().hasAny([
               'annualFeePaidAmount', 'annualFeePayments',
               'internalDiscountScheme', 'internalCustomDiscountAmount'
@@ -644,7 +658,7 @@ service cloud.firestore {
 
     // --- Collection: adminEmails ---
     match /adminEmails/{emailKey} {
-      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || request.auth.token.email.lower() == emailKey);
+      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == emailKey));
       allow list: if isAdmin();
       allow create, update: if isAdmin() &&
         isValidEmailDocId(emailKey) &&
