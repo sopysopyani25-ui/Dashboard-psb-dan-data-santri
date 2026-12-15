@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -748,4 +749,232 @@ export async function joinWithTuPin(input: {
   }
 }
 
+// --- Report Access PIN (4-6 Digits for Non-Admin Read-Only Viewers) ---
+export const DEFAULT_REPORT_PIN = '2026';
+
+export interface CloudReportPinInfo {
+  displayPin: string;
+  pinHash: string;
+  updatedBy: string;
+  isDefault: boolean;
+}
+
+export interface CloudReportViewer {
+  uid: string;
+  email: string;
+  name: string;
+}
+
+export async function hashReportPin(rawPin: string): Promise<string> {
+  const normalized = `UQ-REPORT-PIN:${rawPin.trim()}`;
+  const encoded = new TextEncoder().encode(normalized);
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  throw new Error('Browser tidak mendukung enkripsi PIN (Web Crypto API).');
+}
+
+export function subscribeReportPinSecret(
+  onData: (info: CloudReportPinInfo) => void
+) {
+  let cancelled = false;
+  return onSnapshot(
+    doc(db, 'workspaceSecret', 'reportPin'),
+    async (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as {
+          displayPin?: string;
+          pinHash?: string;
+          updatedBy?: string;
+        };
+        const cleanPin = (data.displayPin || '').trim();
+        if (/^[A-Za-z0-9]{4,6}$/.test(cleanPin)) {
+          const pinHash =
+            data.pinHash || (await hashReportPin(cleanPin).catch(() => ''));
+          if (!cancelled) {
+            onData({
+              displayPin: cleanPin,
+              pinHash,
+              updatedBy: data.updatedBy || 'Admin',
+              isDefault: false,
+            });
+          }
+          return;
+        }
+      }
+
+      const defaultHash = await hashReportPin(DEFAULT_REPORT_PIN).catch(
+        () => ''
+      );
+      if (!cancelled) {
+        onData({
+          displayPin: DEFAULT_REPORT_PIN,
+          pinHash: defaultHash,
+          updatedBy: 'Bawaan Sistem',
+          isDefault: true,
+        });
+      }
+    },
+    async () => {
+      const defaultHash = await hashReportPin(DEFAULT_REPORT_PIN).catch(
+        () => ''
+      );
+      if (!cancelled) {
+        onData({
+          displayPin: DEFAULT_REPORT_PIN,
+          pinHash: defaultHash,
+          updatedBy: 'Bawaan Sistem',
+          isDefault: true,
+        });
+      }
+    }
+  );
+}
+
+export async function saveReportPinSecret(input: {
+  pin: string;
+  updatedBy: string;
+}): Promise<void> {
+  const cleanPin = input.pin.trim();
+  if (!/^[A-Za-z0-9]{4,6}$/.test(cleanPin)) {
+    throw new Error(
+      'PIN Akses Laporan harus berupa 4 sampai 6 karakter (angka atau huruf tanpa spasi, contoh: 2026).'
+    );
+  }
+  const pinHash = await hashReportPin(cleanPin);
+  const cleanUpdatedBy = (input.updatedBy || 'Admin').trim().slice(0, 150);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'workspaceSecret', 'reportPin'), {
+      pinHash,
+      displayPin: cleanPin,
+      updatedBy: cleanUpdatedBy,
+      updatedAt: serverTimestamp(),
+    });
+    // Revoke outdated viewer sessions so non-admins must enter the new PIN
+    const existingViewers = await getDocs(collection(db, 'reportViewers'));
+    existingViewers.docs.forEach((viewerDoc) => {
+      const vData = viewerDoc.data() as { pinHash?: string };
+      if (vData.pinHash !== pinHash) {
+        batch.delete(viewerDoc.ref);
+      }
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'workspaceSecret/reportPin'
+    );
+  }
+}
+
+export function subscribeReportViewers(
+  onData: (viewers: CloudReportViewer[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'reportViewers'),
+    (snap) => {
+      const rows: CloudReportViewer[] = snap.docs.map((d) => {
+        const data = d.data() as { email?: string; name?: string };
+        return {
+          uid: d.id,
+          email: data.email || '-',
+          name: data.name || 'Pengunjung Laporan',
+        };
+      });
+      onData(rows);
+    },
+    () => onData([])
+  );
+}
+
+export async function removeReportViewer(uid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'reportViewers', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `reportViewers/${uid}`);
+  }
+}
+
+export async function verifyReportViewerPin(input: {
+  uid: string;
+  email: string;
+  name: string;
+  pin: string;
+}): Promise<void> {
+  const cleanPin = input.pin.trim();
+  if (!/^[A-Za-z0-9]{4,6}$/.test(cleanPin)) {
+    throw new Error(
+      'Masukkan PIN Akses Laporan berupa 4–6 karakter (angka atau huruf tanpa spasi).'
+    );
+  }
+
+  let expectedHash = '';
+  try {
+    const secretSnap = await getDoc(doc(db, 'workspaceSecret', 'reportPin'));
+    if (secretSnap.exists()) {
+      const data = secretSnap.data() as {
+        pinHash?: string;
+        displayPin?: string;
+      };
+      if (data.pinHash) {
+        expectedHash = data.pinHash;
+      } else if (data.displayPin) {
+        expectedHash = await hashReportPin(data.displayPin);
+      }
+    }
+  } catch {
+    // Fall back to default PIN check if read fails unexpectedly
+  }
+
+  if (!expectedHash) {
+    expectedHash = await hashReportPin(DEFAULT_REPORT_PIN);
+  }
+
+  const enteredHash = await hashReportPin(cleanPin);
+  if (enteredHash !== expectedHash) {
+    throw new Error(
+      'PIN Akses Laporan salah. Akses ditolak — silakan hubungi Admin untuk PIN terbaru.'
+    );
+  }
+
+  const cleanUid = input.uid.trim();
+  const cleanEmail = (input.email || 'viewer@pesantren.id')
+    .trim()
+    .slice(0, 150);
+  const cleanName = (input.name || cleanEmail).trim().slice(0, 120);
+
+  try {
+    await setDoc(doc(db, 'reportViewers', cleanUid), {
+      uid: cleanUid,
+      email: cleanEmail,
+      name: cleanName,
+      pinHash: enteredHash,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `reportViewers/${cleanUid}`
+    );
+  }
+}
+
+export async function revokeReportViewerSession(uid: string): Promise<void> {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return;
+  try {
+    await deleteDoc(doc(db, 'reportViewers', cleanUid));
+  } catch {
+    // Best-effort cleanup on logout
+  }
+}
+
 export const CLOUD_ADMIN_QUERY_LIMIT = limit;
+

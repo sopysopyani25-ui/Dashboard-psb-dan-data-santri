@@ -26,6 +26,7 @@ interface AnalyticsViewProps {
   leads: Lead[];
   activeYear?: string;
   tuTariffs?: TuTariffConfig;
+  readOnly?: boolean;
 }
 
 interface InfoSourceDetailItem {
@@ -99,7 +100,8 @@ function buildInfoSourceBreakdown(applicants: Applicant[]): InfoSourceGroup[] {
 }
 
 function buildPromoDiscountBreakdown(
-  applicants: Applicant[]
+  applicants: Applicant[],
+  hideNominal = false
 ): Array<{ label: string; count: number }> {
   const groups = new Map<
     string,
@@ -108,13 +110,15 @@ function buildPromoDiscountBreakdown(
 
   applicants.forEach((a) => {
     const promoName = (a.promoName || '').trim() || 'Reguler / Tanpa Promo';
-    const discountTag = extractPromoDiscountTag(a.promoBenefit);
+    const discountTag = hideNominal ? '' : extractPromoDiscountTag(a.promoBenefit);
     const entry = groups.get(promoName) || {
       count: 0,
       discounts: new Map<string, number>(),
     };
     entry.count += 1;
-    entry.discounts.set(discountTag, (entry.discounts.get(discountTag) || 0) + 1);
+    if (discountTag) {
+      entry.discounts.set(discountTag, (entry.discounts.get(discountTag) || 0) + 1);
+    }
     groups.set(promoName, entry);
   });
 
@@ -124,7 +128,10 @@ function buildPromoDiscountBreakdown(
         .sort((a, b) => b[1] - a[1])
         .map(([tag]) => tag);
       return {
-        label: `${promoName} (Diskon ${sortedDiscounts.join(', ')})`,
+        label:
+          hideNominal || sortedDiscounts.length === 0
+            ? promoName
+            : `${promoName} (Diskon ${sortedDiscounts.join(', ')})`,
         count: entry.count,
       };
     })
@@ -136,6 +143,7 @@ export function AnalyticsView({
   leads,
   activeYear,
   tuTariffs,
+  readOnly = false,
 }: AnalyticsViewProps) {
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [annualProgressLevel, setAnnualProgressLevel] = useState<
@@ -170,34 +178,56 @@ export function AnalyticsView({
   );
 
   // Kartu 1: Rekap Tahapan PSB
-  const funnelRows = [
-    { label: 'Kontak Leads', count: leads.length },
-    { label: 'Mengisi Formulir', count: applicants.length },
-    {
-      label: 'Lunas Pendaftaran',
-      count: applicants.filter((a) => a.paymentStatus !== 'belum_bayar').length,
-    },
-    {
-      label: 'Ikut Seleksi',
-      count: applicants.filter(
-        (a) => a.status === 'tes_seleksi' || a.status === 'diterima'
-      ).length,
-    },
-    {
-      label: 'Belum Tes Seleksi',
-      count: applicants.filter(
-        (a) => a.status === 'mendaftar' || a.status === 'ragu'
-      ).length,
-    },
-    {
-      label: 'Resmi Daftar Ulang',
-      count: applicants.filter(
-        (a) =>
-          a.paymentStatus === 'lunas_daftar_ulang' &&
-          a.status !== 'mengundurkan_diri'
-      ).length,
-    },
-  ];
+  const funnelRows = readOnly
+    ? [
+        { label: 'Kontak Leads', count: leads.length },
+        { label: 'Mengisi Formulir', count: applicants.length },
+        {
+          label: 'Ikut Seleksi',
+          count: applicants.filter(
+            (a) => a.status === 'tes_seleksi' || a.status === 'diterima'
+          ).length,
+        },
+        {
+          label: 'Belum Tes Seleksi',
+          count: applicants.filter(
+            (a) => a.status === 'mendaftar' || a.status === 'ragu'
+          ).length,
+        },
+        {
+          label: 'Diterima',
+          count: applicants.filter((a) => a.status === 'diterima').length,
+        },
+      ]
+    : [
+        { label: 'Kontak Leads', count: leads.length },
+        { label: 'Mengisi Formulir', count: applicants.length },
+        {
+          label: 'Lunas Pendaftaran',
+          count: applicants.filter((a) => a.paymentStatus !== 'belum_bayar')
+            .length,
+        },
+        {
+          label: 'Ikut Seleksi',
+          count: applicants.filter(
+            (a) => a.status === 'tes_seleksi' || a.status === 'diterima'
+          ).length,
+        },
+        {
+          label: 'Belum Tes Seleksi',
+          count: applicants.filter(
+            (a) => a.status === 'mendaftar' || a.status === 'ragu'
+          ).length,
+        },
+        {
+          label: 'Resmi Daftar Ulang',
+          count: applicants.filter(
+            (a) =>
+              a.paymentStatus === 'lunas_daftar_ulang' &&
+              a.status !== 'mengundurkan_diri'
+          ).length,
+        },
+      ];
   const funnelTotal =
     leads.length > 0
       ? Math.max(leads.length, applicants.length)
@@ -216,7 +246,7 @@ export function AnalyticsView({
     (sum, a) => sum + (Number.isFinite(a.registrationFeeAmount) ? a.registrationFeeAmount : 0),
     0
   );
-  const promoDiscountRows = buildPromoDiscountBreakdown(applicants);
+  const promoDiscountRows = buildPromoDiscountBreakdown(applicants, readOnly);
 
   // Progres Pembayaran Awal Tahun (Privasi Nominal: hanya persentase)
   const annualProgressMap = new Map<string, number>();
@@ -300,15 +330,13 @@ export function AnalyticsView({
       'Jenjang Asal Sekolah',
       'Nama Sekolah Asal',
       'Program Promo Awal Tahun',
-      'Persentase Diskon Promo',
-      'Rincian Potongan Promo',
+      ...(readOnly ? [] : ['Persentase Diskon Promo', 'Rincian Potongan Promo']),
       'Sumber Info Pesantren',
       'Detail Sumber Info',
       'Nama Wali',
       'No WA Wali',
       'Status Proses',
-      'Status Pembayaran',
-      'Progres Pembayaran Awal Tahun (%)',
+      ...(readOnly ? [] : ['Status Pembayaran', 'Progres Pembayaran Awal Tahun (%)']),
       'Kelengkapan Berkas Daftar Ulang',
       'Progres Berkas Daftar Ulang (%)',
       'Kategori Alasan',
@@ -338,15 +366,20 @@ export function AnalyticsView({
         a.originSchoolLevel,
         a.originSchoolName,
         a.promoName,
-        extractPromoDiscountTag(a.promoBenefit),
-        a.promoBenefit,
+        ...(readOnly
+          ? []
+          : [extractPromoDiscountTag(a.promoBenefit), a.promoBenefit]),
         a.infoSource,
         a.infoSourceDetail || '',
         a.parentName,
         a.parentPhone,
         STATUS_LABELS[a.status],
-        PAYMENT_STATUS_LABELS[a.paymentStatus],
-        `${annualProgressMap.get(a.id) ?? 0}%`,
+        ...(readOnly
+          ? []
+          : [
+              PAYMENT_STATUS_LABELS[a.paymentStatus],
+              `${annualProgressMap.get(a.id) ?? 0}%`,
+            ]),
         `${docProg.checkedCount}/${docProg.totalCount}`,
         `${docProg.progressPct}%`,
         a.statusCategoryReason,
@@ -678,28 +711,36 @@ export function AnalyticsView({
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Status Pembayaran &amp; Distribusi Promo
+              {readOnly
+                ? 'Distribusi Program Promo'
+                : 'Status Pembayaran & Distribusi Promo'}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Rekap jenjang status pembayaran, pemasukan biaya pendaftaran, dan rincian diskon promo
+              {readOnly
+                ? 'Rekap pemakaian program promo oleh pendaftar (nominal disembunyikan di Mode Hanya Baca)'
+                : 'Rekap jenjang status pembayaran, pemasukan biaya pendaftaran, dan rincian diskon promo'}
             </p>
           </div>
 
-          {renderProgressRows(paymentRows, applicants.length, 'bg-emerald-600')}
+          {!readOnly && (
+            <>
+              {renderProgressRows(paymentRows, applicants.length, 'bg-emerald-600')}
 
-          <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-emerald-900">
-                Total Pemasukan Biaya Pendaftaran
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-emerald-900">
+                    Total Pemasukan Biaya Pendaftaran
+                  </div>
+                  <div className="text-[11px] text-emerald-700 mt-0.5 tabular-nums">
+                    Dihitung dari {paidApplicants.length} pendaftar berstatus selain Belum Bayar
+                  </div>
+                </div>
+                <div className="text-lg font-bold font-mono tabular-nums text-emerald-800">
+                  {formatRupiah(totalRegistrationRevenue)}
+                </div>
               </div>
-              <div className="text-[11px] text-emerald-700 mt-0.5 tabular-nums">
-                Dihitung dari {paidApplicants.length} pendaftar berstatus selain Belum Bayar
-              </div>
-            </div>
-            <div className="text-lg font-bold font-mono tabular-nums text-emerald-800">
-              {formatRupiah(totalRegistrationRevenue)}
-            </div>
-          </div>
+            </>
+          )}
 
           {(() => {
             const promoCardKey = 'Rincian Pemakaian Promo';
@@ -712,14 +753,18 @@ export function AnalyticsView({
                 : promoDiscountRows;
 
             return (
-              <div className="pt-2 border-t border-slate-100 space-y-3">
+              <div className={`${readOnly ? '' : 'pt-2 border-t border-slate-100 '}space-y-3`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h4 className="text-xs font-bold text-slate-800">
-                      Rincian Pemakaian Promo &amp; Persentase Diskon
+                      {readOnly
+                        ? 'Rincian Pemakaian Program Promo'
+                        : 'Rincian Pemakaian Promo & Persentase Diskon'}
                     </h4>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Jumlah pemakaian tiap nama promo beserta besaran potongannya
+                      {readOnly
+                        ? 'Jumlah pemakaian tiap nama promo oleh pendaftar'
+                        : 'Jumlah pemakaian tiap nama promo beserta besaran potongannya'}
                     </p>
                   </div>
                   {isPromoCollapsible && (
@@ -759,8 +804,8 @@ export function AnalyticsView({
         </div>
       </div>
 
-      {/* Kartu Rekap Progres Pembayaran Awal Tahun (Privasi Nominal: Hanya Persentase) */}
-      {(() => {
+      {/* Kartu Rekap Progres Pembayaran Awal Tahun (Khusus Admin) */}
+      {!readOnly && (() => {
         const annualCardKey = 'Rekap Progres Pembayaran Awal Tahun';
         const annualDefaultLimit = 5;
         const isAnnualCollapsible = annualProgressRows.length > annualDefaultLimit;

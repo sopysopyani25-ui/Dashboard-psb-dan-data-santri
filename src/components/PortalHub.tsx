@@ -6,14 +6,12 @@ import {
   CalendarRange,
   CheckCircle2,
   ChevronDown,
-  Copy,
+  Eye,
   GraduationCap,
-  KeyRound,
-  LogIn,
   LogOut,
   Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   AcademicYearConfig,
@@ -35,12 +33,6 @@ interface PortalHubProps {
   totalAllApplicantsCount?: number;
   quotaVersion?: number;
   loading: boolean;
-  requestPending?: boolean;
-  requestingAccess?: boolean;
-  pendingRequestsCount?: number;
-  onJoinWithPin?: (pin: string) => Promise<void>;
-  onJoinWithTuPin?: (pin: string) => Promise<void>;
-  onRequestAccess?: () => Promise<void>;
   onChangeActiveYear: (year: string) => void;
   onOpenTaModal: () => void;
   onSelectPortal: (portal: 'psb' | 'santri' | 'alumni') => void;
@@ -58,35 +50,12 @@ export function PortalHub({
   totalAllApplicantsCount,
   quotaVersion = 0,
   loading,
-  requestPending = false,
-  requestingAccess = false,
-  pendingRequestsCount = 0,
-  onJoinWithPin,
-  onJoinWithTuPin,
-  onRequestAccess,
   onChangeActiveYear,
   onOpenTaModal,
   onSelectPortal,
 }: PortalHubProps) {
-  const {
-    user,
-    authReady,
-    isAdmin,
-    hasTeamAccess,
-    hasTuAccess,
-    authError,
-    signingIn,
-    clearAuthError,
-    signInWithGoogle,
-    logout,
-  } = useAuth();
-  const [copiedUid, setCopiedUid] = useState(false);
-  const [pinMode, setPinMode] = useState<'team' | 'tu'>('team');
-  const [pinInput, setPinInput] = useState('');
-  const [verifyingPin, setVerifyingPin] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
-  const isCloudUser = Boolean(user && user.emailVerified);
-  const isCloudMode = Boolean(authReady && isCloudUser);
+  const { user, isAdmin, isViewer, authError, clearAuthError, logout } =
+    useAuth();
 
   // PSB metrics
   const psbActiveApplicants = applicants.filter(
@@ -141,13 +110,6 @@ export function PortalHub({
           ? `PSB TA ${taConfig.activeYear} · Santri Aktif TA ${santriYear}`
           : `Tahun Ajaran ${taConfig.activeYear}`;
 
-  const handleCopyUid = () => {
-    if (!user?.uid) return;
-    navigator.clipboard?.writeText(user.uid);
-    setCopiedUid(true);
-    setTimeout(() => setCopiedUid(false), 2000);
-  };
-
   return (
     <div className="min-h-screen bg-slate-100/80 flex flex-col">
       {/* Compact Modern Emerald App Header */}
@@ -168,8 +130,15 @@ export function PortalHub({
             </div>
           </div>
 
-          {/* Right Controls: TA Dropdown + Kelola TA + Account */}
-          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
+          {/* Right Controls: TA Dropdown + (Admin) Kelola TA + Viewer Badge + Account */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
+            {isViewer && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-amber-400 text-slate-950 rounded-lg shadow-xs whitespace-nowrap">
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>Mode Hanya Baca</span>
+              </span>
+            )}
+
             <div className="inline-flex items-center gap-1 bg-white/10 ring-1 ring-white/20 rounded-xl p-1">
               <div className="relative">
                 <select
@@ -197,44 +166,29 @@ export function PortalHub({
                 <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
               </div>
 
-              <button
-                type="button"
-                onClick={onOpenTaModal}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/15 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <CalendarRange className="w-3.5 h-3.5 text-emerald-200" />
-                <span>Kelola TA</span>
-                {isCloudMode && isAdmin && pendingRequestsCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-400 text-slate-950 rounded">
-                    {pendingRequestsCount}
-                  </span>
-                )}
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenTaModal}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/15 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <CalendarRange className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>Kelola TA</span>
+                </button>
+              )}
             </div>
 
-            {isCloudUser ? (
-              <button
-                type="button"
-                onClick={logout}
-                title="Keluar akun Google"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 ring-1 ring-white/20 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5 text-emerald-200" />
-                <span className="max-w-[120px] truncate">
-                  {user?.email ? user.email.split('@')[0] : 'Akun'}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                disabled={signingIn}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-950 bg-white hover:bg-emerald-50 disabled:opacity-60 rounded-xl shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>{signingIn ? 'Memuat...' : 'Masuk Cloud'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={logout}
+              title="Keluar akun Google"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 ring-1 ring-white/20 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 text-emerald-200" />
+              <span className="max-w-[120px] truncate">
+                {user?.email ? user.email.split('@')[0] : 'Keluar'}
+              </span>
+            </button>
           </div>
         </div>
       </header>
@@ -259,198 +213,6 @@ export function PortalHub({
             </div>
           )}
 
-          {/* Compact Sync / PIN Access Notice */}
-          {isCloudUser ? (
-            !authReady ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-600 shadow-sm">
-                Memeriksa akses admin dan tim cloud...
-              </div>
-            ) : hasTeamAccess ? (
-              isAdmin &&
-              pendingRequestsCount > 0 && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
-                  <div className="text-xs text-amber-900">
-                    <span className="font-bold">
-                      {pendingRequestsCount} permintaan akses tim menunggu ACC.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenTaModal}
-                    className="px-3 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg hover:bg-amber-800 transition-colors cursor-pointer shrink-0"
-                  >
-                    Tinjau di Kelola TA
-                  </button>
-                </div>
-              )
-            ) : hasTuAccess ? (
-              <div className="bg-teal-50 border border-teal-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
-                <div className="text-xs text-teal-950">
-                  <span className="font-bold">Akses Tim TU Aktif:</span> Akun Anda terhubung khusus ke fitur <span className="font-semibold">Keuangan Awal Tahun &amp; Input Pembayaran</span>.
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onSelectPortal('psb')}
-                  className="px-3.5 py-1.5 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer shrink-0"
-                >
-                  Buka Keuangan TU
-                </button>
-              </div>
-            ) : (
-              <div className="bg-white border border-teal-200 rounded-2xl p-4 space-y-3 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1 max-w-2xl">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-teal-950">
-                      <KeyRound className="w-4 h-4 text-teal-700 shrink-0" />
-                      <span>
-                        {pinMode === 'tu'
-                          ? 'Masukkan 1x Kode PIN Khusus Tim TU (Keuangan Awal Tahun)'
-                          : 'Masukkan Kode PIN Tim untuk Akses Data Bersama'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Akun <span className="font-mono font-semibold text-slate-800">{user?.email}</span> terhubung.{' '}
-                      {pinMode === 'tu'
-                        ? 'Khusus petugas TU: masukkan PIN Khusus Tim TU dari Admisi Default (1x di awal) untuk membuka Keuangan Awal Tahun & Input Pembayaran.'
-                        : 'Masukkan PIN panitia untuk membuka sinkronisasi cloud PSB, Santri Aktif & Alumni.'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {onJoinWithTuPin && (
-                      <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPinMode('team');
-                            setPinError(null);
-                          }}
-                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${
-                            pinMode === 'team'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          PIN Panitia
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPinMode('tu');
-                            setPinError(null);
-                          }}
-                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${
-                            pinMode === 'tu'
-                              ? 'bg-teal-700 text-white shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          PIN Tim TU
-                        </button>
-                      </div>
-                    )}
-                    {user?.uid && (
-                      <button
-                        type="button"
-                        onClick={handleCopyUid}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-mono font-semibold rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
-                      >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedUid ? 'Tersalin' : 'Salin ID'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {(onJoinWithPin || onJoinWithTuPin) && (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      setPinError(null);
-                      setVerifyingPin(true);
-                      try {
-                        if (pinMode === 'tu' && onJoinWithTuPin) {
-                          await onJoinWithTuPin(pinInput);
-                        } else if (onJoinWithPin) {
-                          await onJoinWithPin(pinInput);
-                        }
-                        setPinInput('');
-                      } catch (err) {
-                        setPinError(
-                          err instanceof Error
-                            ? err.message
-                            : 'Kode PIN tidak sesuai.'
-                        );
-                      } finally {
-                        setVerifyingPin(false);
-                      }
-                    }}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <input
-                      type="text"
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value)}
-                      placeholder={
-                        pinMode === 'tu'
-                          ? 'Masukkan Kode PIN Khusus Tim TU...'
-                          : 'Masukkan Kode PIN Tim...'
-                      }
-                      className="flex-1 min-w-[180px] max-w-xs px-3.5 py-2 text-sm font-mono font-bold bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-emerald-700 focus:bg-white"
-                    />
-                    <button
-                      type="submit"
-                      disabled={verifyingPin || pinInput.trim().length < 4}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 text-white text-xs font-semibold rounded-xl hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>
-                        {verifyingPin
-                          ? 'Memverifikasi...'
-                          : pinMode === 'tu'
-                            ? 'Buka Keuangan TU'
-                            : 'Buka Data'}
-                      </span>
-                    </button>
-
-                    {pinMode === 'team' && onRequestAccess && (
-                      <button
-                        type="button"
-                        disabled={requestPending || requestingAccess}
-                        onClick={onRequestAccess}
-                        className="px-3 py-2 text-xs font-semibold text-emerald-800 hover:underline disabled:opacity-60 cursor-pointer"
-                      >
-                        {requestPending
-                          ? 'Permintaan dikirim ke admin'
-                          : 'Belum punya PIN? Minta ACC'}
-                      </button>
-                    )}
-                  </form>
-                )}
-
-                {pinError && (
-                  <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                    {pinError}
-                  </div>
-                )}
-              </div>
-            )
-          ) : (
-            <div className="bg-amber-50/90 border border-amber-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
-              <div className="text-xs text-amber-900">
-                <span className="font-bold">Mode Lokal:</span> Data tersimpan di perangkat ini. Masuk Google untuk sinkronisasi tim.
-              </div>
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                disabled={signingIn}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-xl hover:bg-amber-800 disabled:opacity-60 cursor-pointer shrink-0"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>{signingIn ? 'Memuat...' : 'Masuk Google'}</span>
-              </button>
-            </div>
-          )}
-
           {/* Compact Section Header */}
           <div className="flex flex-wrap items-end justify-between gap-2 px-0.5">
             <div>
@@ -458,20 +220,12 @@ export function PortalHub({
                 Pilih Dashboard Data yang Ingin Dibuka
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5 flex items-center gap-1.5">
-                {isCloudMode && hasTeamAccess && (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                )}
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>
                   {yearSummaryLine} ·{' '}
-                  {isCloudUser
-                    ? !authReady
-                      ? 'Memeriksa Akses Cloud...'
-                      : hasTeamAccess
-                        ? 'Cloud Tersinkron'
-                        : hasTuAccess
-                          ? 'Tim TU Aktif (Keuangan Awal Tahun)'
-                          : 'Menunggu Verifikasi PIN'
-                    : 'Mode Lokal'}
+                  {isAdmin
+                    ? 'Mode Admin (Akses Penuh)'
+                    : 'Mode Hanya Baca (Viewer)'}
                 </span>
               </p>
             </div>
@@ -511,7 +265,9 @@ export function PortalHub({
                 </div>
 
                 <p className="text-sm text-slate-600 leading-snug">
-                  Kelola pendaftar baru, target kuota, dan prospek wali.
+                  {isViewer
+                    ? 'Lihat ringkasan pendaftar baru, capaian kuota, laporan & profil santri.'
+                    : 'Kelola pendaftar baru, target kuota, dan prospek wali.'}
                 </p>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -549,11 +305,7 @@ export function PortalHub({
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
               >
-                <span>
-                  {!hasTeamAccess && hasTuAccess
-                    ? 'Masuk ke Keuangan TU'
-                    : 'Masuk ke PSB'}
-                </span>
+                <span>Masuk ke PSB</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             </div>

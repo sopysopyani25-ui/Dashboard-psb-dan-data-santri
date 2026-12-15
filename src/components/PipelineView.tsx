@@ -41,6 +41,7 @@ interface PipelineViewProps {
     applicantId: string,
     docs: ReRegistrationDocs
   ) => Promise<void>;
+  readOnly?: boolean;
 }
 
 type DocFilter = 'ALL' | 'COMPLETE' | 'INCOMPLETE';
@@ -287,6 +288,7 @@ export function PipelineView({
   onChangeStatus,
   onEdit,
   onUpdateReRegistrationDocs,
+  readOnly = false,
 }: PipelineViewProps) {
   const [selectedStatus, setSelectedStatus] = useState<
     'ALL' | RegistrationStatus
@@ -383,12 +385,14 @@ export function PipelineView({
       if (selectedStatus !== 'ALL' && a.status !== selectedStatus) return false;
       if (trackFilter !== 'ALL' && a.track !== trackFilter) return false;
 
-      if (paymentFilter === 'lunas_pendaftaran') {
-        if (a.paymentStatus !== 'lunas_pendaftaran') return false;
-      } else if (paymentFilter === 'belum_lunas_awal_tahun') {
-        if (a.paymentStatus === 'lunas_daftar_ulang') return false;
-      } else if (paymentFilter === 'lunas_semua') {
-        if (a.paymentStatus !== 'lunas_daftar_ulang') return false;
+      if (!readOnly) {
+        if (paymentFilter === 'lunas_pendaftaran') {
+          if (a.paymentStatus !== 'lunas_pendaftaran') return false;
+        } else if (paymentFilter === 'belum_lunas_awal_tahun') {
+          if (a.paymentStatus === 'lunas_daftar_ulang') return false;
+        } else if (paymentFilter === 'lunas_semua') {
+          if (a.paymentStatus !== 'lunas_daftar_ulang') return false;
+        }
       }
 
       if (docFilter !== 'ALL') {
@@ -419,6 +423,7 @@ export function PipelineView({
     paymentFilter,
     docFilter,
     searchQuery,
+    readOnly,
   ]);
 
   const toggleDocPanel = (id: string) => {
@@ -592,7 +597,7 @@ export function PipelineView({
       {/* Filter Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
-          <div className="xl:col-span-4">
+          <div className={readOnly ? 'xl:col-span-5' : 'xl:col-span-4'}>
             <label
               htmlFor="pipeline-search-input"
               className="block text-[11px] font-semibold text-slate-600 mb-1"
@@ -612,7 +617,7 @@ export function PipelineView({
             </div>
           </div>
 
-          <div className="xl:col-span-2">
+          <div className={readOnly ? 'xl:col-span-3' : 'xl:col-span-2'}>
             <label
               htmlFor="pipeline-track-filter"
               className="block text-[11px] font-semibold text-slate-600 mb-1"
@@ -641,31 +646,33 @@ export function PipelineView({
             </select>
           </div>
 
-          <div className="xl:col-span-3">
-            <label
-              htmlFor="pipeline-payment-filter"
-              className="block text-[11px] font-semibold text-slate-600 mb-1"
-            >
-              Status Pembayaran
-            </label>
-            <select
-              id="pipeline-payment-filter"
-              value={paymentFilter}
-              onChange={(e) =>
-                setPaymentFilter(e.target.value as PaymentQuickFilter)
-              }
-              className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
-            >
-              <option value="ALL">Semua</option>
-              <option value="lunas_pendaftaran">Lunas Pendaftaran</option>
-              <option value="belum_lunas_awal_tahun">
-                Belum Lunas Awal Tahun
-              </option>
-              <option value="lunas_semua">Lunas Semua</option>
-            </select>
-          </div>
+          {!readOnly && (
+            <div className="xl:col-span-3">
+              <label
+                htmlFor="pipeline-payment-filter"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                Status Pembayaran
+              </label>
+              <select
+                id="pipeline-payment-filter"
+                value={paymentFilter}
+                onChange={(e) =>
+                  setPaymentFilter(e.target.value as PaymentQuickFilter)
+                }
+                className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
+              >
+                <option value="ALL">Semua</option>
+                <option value="lunas_pendaftaran">Lunas Pendaftaran</option>
+                <option value="belum_lunas_awal_tahun">
+                  Belum Lunas Awal Tahun
+                </option>
+                <option value="lunas_semua">Lunas Semua</option>
+              </select>
+            </div>
+          )}
 
-          <div className="xl:col-span-3">
+          <div className={readOnly ? 'xl:col-span-4' : 'xl:col-span-3'}>
             <label
               htmlFor="pipeline-doc-filter"
               className="block text-[11px] font-semibold text-slate-600 mb-1"
@@ -788,7 +795,7 @@ export function PipelineView({
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
                   {/* Left: Identity & Status */}
-                  <div className="lg:col-span-5 min-w-0 space-y-2">
+                  <div className={`${readOnly ? 'lg:col-span-7' : 'lg:col-span-5'} min-w-0 space-y-2`}>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-bold text-slate-900 leading-snug">
                         {item.fullName}
@@ -797,30 +804,47 @@ export function PipelineView({
                         {item.registrationCode}
                       </span>
                       <StatusLabel status={item.status} track={item.track} />
-                      {kkSummary.needsCheck && (
-                        <button
-                          type="button"
-                          onClick={() => onEdit(item)}
-                          title="Berkas KK sudah dicentang namun data adik kandung belum dicek. Klik untuk input data adik atau tandai anak bungsu."
-                          className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-md hover:bg-amber-100 transition-colors cursor-pointer"
-                        >
-                          ⚠️ Adik KK Belum Dicek
-                        </button>
-                      )}
-                      {kkSummary.isDone && (
-                        <button
-                          type="button"
-                          onClick={() => onEdit(item)}
-                          title={
-                            kkSummary.siblingCount > 0
-                              ? `${kkSummary.siblingCount} adik kandung terdata dari KK`
-                              : 'Ditandai tidak memiliki adik / anak bungsu'
-                          }
-                          className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100 transition-colors cursor-pointer"
-                        >
-                          ✅ Data Adik KK Selesai
-                        </button>
-                      )}
+                      {kkSummary.needsCheck &&
+                        (readOnly ? (
+                          <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-md">
+                            ⚠️ Adik KK Belum Dicek
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            title="Berkas KK sudah dicentang namun data adik kandung belum dicek. Klik untuk input data adik atau tandai anak bungsu."
+                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-md hover:bg-amber-100 transition-colors cursor-pointer"
+                          >
+                            ⚠️ Adik KK Belum Dicek
+                          </button>
+                        ))}
+                      {kkSummary.isDone &&
+                        (readOnly ? (
+                          <span
+                            title={
+                              kkSummary.siblingCount > 0
+                                ? `${kkSummary.siblingCount} adik kandung terdata dari KK`
+                                : 'Ditandai tidak memiliki adik / anak bungsu'
+                            }
+                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md"
+                          >
+                            ✅ Data Adik KK Selesai
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            title={
+                              kkSummary.siblingCount > 0
+                                ? `${kkSummary.siblingCount} adik kandung terdata dari KK`
+                                : 'Ditandai tidak memiliki adik / anak bungsu'
+                            }
+                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100 transition-colors cursor-pointer"
+                          >
+                            ✅ Data Adik KK Selesai
+                          </button>
+                        ))}
                     </div>
 
                     <p className="text-xs text-slate-500 leading-relaxed">
@@ -862,23 +886,25 @@ export function PipelineView({
                   </div>
 
                   {/* Center: Payment Badges & Docs Progress */}
-                  <div className="lg:col-span-4 min-w-0 space-y-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md tabular-nums whitespace-nowrap ${
-                          regPaid
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            : 'bg-red-50 text-red-700 border-red-200'
-                        }`}
-                      >
-                        {regBadgeText}
-                      </span>
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md whitespace-nowrap ${annualBadge.badgeClass}`}
-                      >
-                        {annualBadge.label}
-                      </span>
-                    </div>
+                  <div className={`${readOnly ? 'lg:col-span-5' : 'lg:col-span-4'} min-w-0 space-y-3`}>
+                    {!readOnly && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md tabular-nums whitespace-nowrap ${
+                            regPaid
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-red-50 text-red-700 border-red-200'
+                          }`}
+                        >
+                          {regBadgeText}
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md whitespace-nowrap ${annualBadge.badgeClass}`}
+                        >
+                          {annualBadge.label}
+                        </span>
+                      </div>
+                    )}
 
                     {showDocsPanel ? (
                       <div className="space-y-1.5">
@@ -929,80 +955,82 @@ export function PipelineView({
                   </div>
 
                   {/* Right: 2x2 Action Grid */}
-                  <div className="lg:col-span-3 grid grid-cols-2 gap-2 shrink-0">
-                    {showDocsPanel && onUpdateReRegistrationDocs ? (
+                  {!readOnly && (
+                    <div className="lg:col-span-3 grid grid-cols-2 gap-2 shrink-0">
+                      {showDocsPanel && onUpdateReRegistrationDocs ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleDocPanel(item.id)}
+                          className={`h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                            isDocsExpanded
+                              ? 'bg-teal-50 border-teal-700 text-teal-900'
+                              : 'bg-white border-teal-300 text-teal-800 hover:bg-teal-50'
+                          }`}
+                        >
+                          <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            Ceklis Berkas ({docProgress.checkedCount}/
+                            {docProgress.totalCount})
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          title="Ceklis berkas hanya aktif untuk santri Diterima"
+                          className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed whitespace-nowrap"
+                        >
+                          <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                          <span>Ceklis Berkas</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => toggleDocPanel(item.id)}
-                        className={`h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                          isDocsExpanded
-                            ? 'bg-teal-50 border-teal-700 text-teal-900'
-                            : 'bg-white border-teal-300 text-teal-800 hover:bg-teal-50'
-                        }`}
+                        onClick={() => onChangeStatus(item)}
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <CheckSquare className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          Ceklis Berkas ({docProgress.checkedCount}/
-                          {docProgress.totalCount})
-                        </span>
+                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                        <span>Perbarui Status</span>
                       </button>
-                    ) : (
+
                       <button
                         type="button"
-                        disabled
-                        title="Ceklis berkas hanya aktif untuk santri Diterima"
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed whitespace-nowrap"
+                        onClick={() => onEdit(item)}
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <CheckSquare className="w-3.5 h-3.5 shrink-0" />
-                        <span>Ceklis Berkas</span>
+                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Edit Data</span>
                       </button>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={() => onChangeStatus(item)}
-                      className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                      <span>Perbarui Status</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onEdit(item)}
-                      className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Edit Data</span>
-                    </button>
-
-                    {waUrl ? (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={`Kirim pesan WhatsApp ke ${item.parentPhone}`}
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>WhatsApp</span>
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled
-                        title="Nomor HP/WhatsApp wali belum diisi"
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-slate-50 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg cursor-not-allowed whitespace-nowrap"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>WhatsApp</span>
-                      </button>
-                    )}
-                  </div>
+                      {waUrl ? (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Kirim pesan WhatsApp ke ${item.parentPhone}`}
+                          className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>WhatsApp</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          title="Nomor HP/WhatsApp wali belum diisi"
+                          className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-slate-50 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg cursor-not-allowed whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>WhatsApp</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Inline Expandable Track-Aware Document Checklist */}
-                {showDocsPanel && isDocsExpanded && onUpdateReRegistrationDocs && (
+                {!readOnly && showDocsPanel && isDocsExpanded && onUpdateReRegistrationDocs && (
                   <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -1111,7 +1139,7 @@ export function PipelineView({
                         <div className="font-medium text-slate-800 mt-0.5">
                           {item.promoName || '-'}
                         </div>
-                        {item.promoBenefit && (
+                        {!readOnly && item.promoBenefit && (
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             {item.promoBenefit}
                           </div>

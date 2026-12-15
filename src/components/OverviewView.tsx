@@ -56,6 +56,7 @@ interface OverviewViewProps {
   masukBasis?: MasukBasis;
   hasTuAccess?: boolean;
   tuTariffs?: TuTariffConfig;
+  readOnly?: boolean;
 }
 
 interface GenderSplit {
@@ -338,6 +339,7 @@ export function OverviewView({
   masukBasis: controlledMasukBasis,
   hasTuAccess = false,
   tuTariffs,
+  readOnly = false,
 }: OverviewViewProps) {
   const [targets, setTargets] = useState<PsbQuotaTargets>(() =>
     loadQuotaTargetsForYear(activeYear, availableYears)
@@ -591,24 +593,26 @@ export function OverviewView({
                 Target kuota per jenjang &amp; gender sudah tampil di bawah. Mulai tambahkan pendaftar internal kelas 9, pendaftar eksternal SMP/SMA, atau kontak leads wali santri baru.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => onOpenNewApplicant()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tambah Pendaftar</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenNewLead}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Input Lead</span>
-              </button>
-            </div>
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenNewApplicant()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah Pendaftar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenNewLead}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Input Lead</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {otherYearSummaries.length > 0 && onSelectAcademicYear && (
@@ -851,7 +855,7 @@ export function OverviewView({
             </span>
           </button>
 
-          {activeYear !== 'ALL' && (
+          {!readOnly && activeYear !== 'ALL' && (
             <button
               type="button"
               onClick={() => setQuotaModalOpen(true)}
@@ -1161,14 +1165,16 @@ export function OverviewView({
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onOpenNewApplicant('internal_sma')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-teal-700 text-white text-[11px] font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Tambah Internal</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => onOpenNewApplicant('internal_sma')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-teal-700 text-white text-[11px] font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Internal</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('internal')}
@@ -1355,22 +1361,26 @@ export function OverviewView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onOpenNewApplicant('eksternal_smp')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Eksternal SMP</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenNewApplicant('eksternal_sma')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-300 text-slate-800 text-[11px] font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Eksternal SMA</span>
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenNewApplicant('eksternal_smp')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Eksternal SMP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenNewApplicant('eksternal_sma')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-300 text-slate-800 text-[11px] font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Eksternal SMA</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('external')}
@@ -1906,14 +1916,16 @@ export function OverviewView({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenNewLead}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Input Kontak Lead Baru</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onOpenNewLead}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Input Kontak Lead Baru</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -2219,15 +2231,17 @@ export function OverviewView({
         </div>
       )}
 
-      <QuotaTargetModal
-        open={quotaModalOpen}
-        academicYearLabel={
-          activeYear === 'ALL' ? DEFAULT_ACADEMIC_YEAR : activeYear
-        }
-        targets={targets}
-        onClose={() => setQuotaModalOpen(false)}
-        onSave={handleSaveTargets}
-      />
+      {!readOnly && (
+        <QuotaTargetModal
+          open={quotaModalOpen}
+          academicYearLabel={
+            activeYear === 'ALL' ? DEFAULT_ACADEMIC_YEAR : activeYear
+          }
+          targets={targets}
+          onClose={() => setQuotaModalOpen(false)}
+          onSave={handleSaveTargets}
+        />
+      )}
 
       {rekapShortcut && (
         <div
@@ -2302,12 +2316,16 @@ export function OverviewView({
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pl-5 sm:pl-0 shrink-0">
                       <StatusLabel status={item.status} />
-                      <PaymentStatusBadge status={item.paymentStatus} />
-                      <span className="text-[11px] font-mono tabular-nums text-slate-600">
-                        {item.track === 'internal_sma'
-                          ? 'Rp 0'
-                          : formatRupiah(item.registrationFeeAmount)}
-                      </span>
+                      {!readOnly && (
+                        <>
+                          <PaymentStatusBadge status={item.paymentStatus} />
+                          <span className="text-[11px] font-mono tabular-nums text-slate-600">
+                            {item.track === 'internal_sma'
+                              ? 'Rp 0'
+                              : formatRupiah(item.registrationFeeAmount)}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))

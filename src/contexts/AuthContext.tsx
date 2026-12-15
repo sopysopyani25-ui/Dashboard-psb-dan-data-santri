@@ -13,19 +13,25 @@ import {
   isAdmisiDefaultEmail,
   isBootstrappedAdminEmail,
 } from '../firebase';
+import {
+  DEFAULT_REPORT_PIN,
+  hashReportPin,
+  revokeReportViewerSession,
+  verifyReportViewerPin,
+} from '../services/cloudWorkspaceService';
 
 interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  isViewer: boolean;
   isAdmisiDefault: boolean;
   hasTeamAccess: boolean;
   hasTuAccess: boolean;
   authError: string | null;
   signingIn: boolean;
   clearAuthError: () => void;
-  markPinStale: () => void;
-  markTuPinStale: () => void;
+  verifyReportPin: (pin: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -40,7 +46,7 @@ function formatAuthError(err: unknown): string {
     return `Domain "${host}" belum didaftarkan di Firebase Console. Buka console.firebase.google.com → project gen-lang-client-0452028653 → Authentication → Settings → Authorized domains → Add domain → masukkan "${host}".`;
   }
   if (raw.includes('auth/popup-blocked')) {
-    return 'Popup login diblokir browser. Izinkan popup di pengaturan browser lalu klik Masuk Google (Cloud) lagi.';
+    return 'Popup login diblokir browser. Izinkan popup di pengaturan browser lalu klik Masuk dengan Google lagi.';
   }
   if (raw.includes('auth/popup-closed-by-user')) {
     return 'Login Google dibatalkan sebelum selesai.';
@@ -52,19 +58,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isViewerVerified, setIsViewerVerified] = useState(false);
   const [isAdmisiDefault, setIsAdmisiDefault] = useState(false);
-  const [hasTeamPin, setHasTeamPin] = useState(false);
-  const [hasTuPin, setHasTuPin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     let unsubAdminDoc: (() => void) | null = null;
     let unsubAdminEmailDoc: (() => void) | null = null;
-    let unsubTeamMemberDoc: (() => void) | null = null;
-    let unsubTuMemberDoc: (() => void) | null = null;
+    let unsubReportPinDoc: (() => void) | null = null;
+    let unsubViewerDoc: (() => void) | null = null;
 
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const cleanupSubs = () => {
       if (unsubAdminDoc) {
         unsubAdminDoc();
         unsubAdminDoc = null;
@@ -73,15 +79,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unsubAdminEmailDoc();
         unsubAdminEmailDoc = null;
       }
-      if (unsubTeamMemberDoc) {
-        unsubTeamMemberDoc();
-        unsubTeamMemberDoc = null;
+      if (unsubReportPinDoc) {
+        unsubReportPinDoc();
+        unsubReportPinDoc = null;
       }
-      if (unsubTuMemberDoc) {
-        unsubTuMemberDoc();
-        unsubTuMemberDoc = null;
+      if (unsubViewerDoc) {
+        unsubViewerDoc();
+        unsubViewerDoc = null;
       }
+    };
 
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      cleanupSubs();
       setUser(currentUser);
 
       if (currentUser && currentUser.emailVerified) {
@@ -92,118 +101,152 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         )
           .trim()
           .toLowerCase();
-        if (isAdmisiDefaultEmail(emailLower)) {
-          setIsAdmin(true);
-          setIsAdmisiDefault(true);
-          setHasTeamPin(true);
-          setHasTuPin(true);
-          setAuthReady(true);
-        } else if (isBootstrappedAdminEmail(emailLower)) {
-          // Admin terdaftar lain (mis. sopysopyani25@gmail.com) tetap Admin PSB,
-          // namun tidak memiliki akses otomatis ke Keuangan Awal Tahun / Input Pembayaran TU.
-          setIsAdmin(true);
-          setIsAdmisiDefault(false);
-          setHasTeamPin(true);
-          setHasTuPin(false);
-          setAuthReady(true);
-        } else {
-          setAuthReady(false);
-          setIsAdmin(false);
-          setIsAdmisiDefault(false);
-          setHasTeamPin(false);
-          setHasTuPin(false);
-          let uidAdmin = false;
-          let emailAdmin = false;
-          let pinMember = false;
-          let tuPinMember = false;
-          let uidChecked = false;
-          let emailChecked = !emailLower;
-          let pinChecked = false;
-          let tuPinChecked = false;
 
-          const syncAdminState = () => {
-            const adminFlag = uidAdmin || emailAdmin;
-            setIsAdmin(adminFlag);
-            setIsAdmisiDefault(false);
-            setHasTeamPin(pinMember);
-            setHasTuPin(!adminFlag && tuPinMember);
-            if (uidChecked && emailChecked && pinChecked && tuPinChecked) {
-              setAuthReady(true);
-            }
-          };
+        if (isBootstrappedAdminEmail(emailLower)) {
+          setIsAdmin(true);
+          setIsAdmisiDefault(isAdmisiDefaultEmail(emailLower));
+          setIsViewerVerified(false);
+          setAuthReady(true);
+          return;
+        }
 
-          unsubAdminDoc = onSnapshot(
-            doc(db, 'admins', currentUser.uid),
-            (snap) => {
-              uidAdmin = snap.exists();
-              uidChecked = true;
-              syncAdminState();
-            },
-            () => {
-              uidAdmin = false;
-              uidChecked = true;
-              syncAdminState();
-            }
+        setAuthReady(false);
+        setIsAdmin(false);
+        setIsAdmisiDefault(false);
+        setIsViewerVerified(false);
+
+        let uidAdmin = false;
+        let emailAdmin = false;
+        let activeReportPinHash = '';
+        let defaultPinHash = '';
+        let viewerPinHash = '';
+        let uidChecked = false;
+        let emailChecked = !emailLower;
+        let reportPinChecked = false;
+        let viewerChecked = false;
+
+        const syncState = () => {
+          if (cancelled) return;
+          const adminFlag = uidAdmin || emailAdmin;
+          const expectedHash = activeReportPinHash || defaultPinHash;
+          const pinOk = Boolean(
+            expectedHash && viewerPinHash && viewerPinHash === expectedHash
           );
-
-          if (emailLower) {
-            unsubAdminEmailDoc = onSnapshot(
-              doc(db, 'adminEmails', emailLower),
-              (snap) => {
-                emailAdmin = snap.exists();
-                emailChecked = true;
-                syncAdminState();
-              },
-              () => {
-                emailAdmin = false;
-                emailChecked = true;
-                syncAdminState();
-              }
-            );
+          setIsAdmin(adminFlag);
+          setIsAdmisiDefault(false);
+          setIsViewerVerified(!adminFlag && pinOk);
+          if (
+            uidChecked &&
+            emailChecked &&
+            reportPinChecked &&
+            viewerChecked
+          ) {
+            setAuthReady(true);
           }
+        };
 
-          unsubTeamMemberDoc = onSnapshot(
-            doc(db, 'teamMembers', currentUser.uid),
+        hashReportPin(DEFAULT_REPORT_PIN)
+          .then((hash) => {
+            defaultPinHash = hash;
+            syncState();
+          })
+          .catch(() => {
+            defaultPinHash = '';
+            syncState();
+          });
+
+        unsubAdminDoc = onSnapshot(
+          doc(db, 'admins', currentUser.uid),
+          (snap) => {
+            uidAdmin = snap.exists();
+            uidChecked = true;
+            syncState();
+          },
+          () => {
+            uidAdmin = false;
+            uidChecked = true;
+            syncState();
+          }
+        );
+
+        if (emailLower) {
+          unsubAdminEmailDoc = onSnapshot(
+            doc(db, 'adminEmails', emailLower),
             (snap) => {
-              pinMember = snap.exists();
-              pinChecked = true;
-              syncAdminState();
+              emailAdmin = snap.exists();
+              emailChecked = true;
+              syncState();
             },
             () => {
-              pinMember = false;
-              pinChecked = true;
-              syncAdminState();
-            }
-          );
-
-          unsubTuMemberDoc = onSnapshot(
-            doc(db, 'tuMembers', currentUser.uid),
-            (snap) => {
-              tuPinMember = snap.exists();
-              tuPinChecked = true;
-              syncAdminState();
-            },
-            () => {
-              tuPinMember = false;
-              tuPinChecked = true;
-              syncAdminState();
+              emailAdmin = false;
+              emailChecked = true;
+              syncState();
             }
           );
         }
+
+        unsubReportPinDoc = onSnapshot(
+          doc(db, 'workspaceSecret', 'reportPin'),
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as {
+                pinHash?: string;
+                displayPin?: string;
+              };
+              if (data.pinHash) {
+                activeReportPinHash = data.pinHash;
+              } else if (data.displayPin) {
+                hashReportPin(data.displayPin)
+                  .then((h) => {
+                    activeReportPinHash = h;
+                    syncState();
+                  })
+                  .catch(() => {});
+              } else {
+                activeReportPinHash = '';
+              }
+            } else {
+              activeReportPinHash = '';
+            }
+            reportPinChecked = true;
+            syncState();
+          },
+          () => {
+            activeReportPinHash = '';
+            reportPinChecked = true;
+            syncState();
+          }
+        );
+
+        unsubViewerDoc = onSnapshot(
+          doc(db, 'reportViewers', currentUser.uid),
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as { pinHash?: string };
+              viewerPinHash = data.pinHash || '';
+            } else {
+              viewerPinHash = '';
+            }
+            viewerChecked = true;
+            syncState();
+          },
+          () => {
+            viewerPinHash = '';
+            viewerChecked = true;
+            syncState();
+          }
+        );
       } else {
         setIsAdmin(false);
         setIsAdmisiDefault(false);
-        setHasTeamPin(false);
-        setHasTuPin(false);
+        setIsViewerVerified(false);
         setAuthReady(true);
       }
     });
 
     return () => {
-      if (unsubAdminDoc) unsubAdminDoc();
-      if (unsubAdminEmailDoc) unsubAdminEmailDoc();
-      if (unsubTeamMemberDoc) unsubTeamMemberDoc();
-      if (unsubTuMemberDoc) unsubTuMemberDoc();
+      cancelled = true;
+      cleanupSubs();
       unsubscribe();
     };
   }, []);
@@ -222,14 +265,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const verifyReportPin = async (pin: string) => {
+    if (!user || !user.emailVerified) {
+      throw new Error('Silakan login dengan akun Google terlebih dahulu.');
+    }
+    await verifyReportViewerPin({
+      uid: user.uid,
+      email: user.email || user.providerData?.[0]?.email || '',
+      name: user.displayName || user.email || 'Pengunjung Laporan',
+      pin,
+    });
+    setIsViewerVerified(true);
+  };
+
   const logout = async () => {
     setAuthError(null);
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid && !isAdmin) {
+      await revokeReportViewerSession(currentUid);
+    }
+    setIsViewerVerified(false);
     await signOut(auth);
   };
 
   const clearAuthError = () => setAuthError(null);
-  const markPinStale = () => setHasTeamPin(false);
-  const markTuPinStale = () => setHasTuPin(false);
+  const isViewer = Boolean(
+    authReady && user && user.emailVerified && !isAdmin && isViewerVerified
+  );
 
   return (
     <AuthContext.Provider
@@ -237,14 +299,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         authReady,
         isAdmin,
+        isViewer,
         isAdmisiDefault,
-        hasTeamAccess: isAdmin || hasTeamPin,
-        hasTuAccess: isAdmisiDefault || (!isAdmin && hasTuPin),
+        hasTeamAccess: isAdmin,
+        hasTuAccess: isAdmin,
         authError,
         signingIn,
         clearAuthError,
-        markPinStale,
-        markTuPinStale,
+        verifyReportPin,
         signInWithGoogle,
         logout,
       }}

@@ -17,6 +17,7 @@ interface AlumniViewProps {
   onAddNew: () => void;
   onEdit: (item: Alumni) => void;
   onDelete: (item: Alumni) => void;
+  readOnly?: boolean;
 }
 
 function exportAlumniCsv(items: Alumni[], mode: AlumniActiveTab) {
@@ -74,6 +75,7 @@ export function AlumniView({
   onAddNew,
   onEdit,
   onDelete,
+  readOnly = false,
 }: AlumniViewProps) {
   const [search, setSearch] = useState('');
   const [taFilter, setTaFilter] = useState<string>('ALL');
@@ -279,14 +281,16 @@ export function AlumniView({
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV ({filtered.length})</span>
           </button>
-          <button
-            type="button"
-            onClick={onAddNew}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{addButtonLabel}</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onAddNew}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{addButtonLabel}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -620,13 +624,13 @@ export function AlumniView({
                 <th className="py-3 px-4">Daerah Asal</th>
                 <th className="py-3 px-4">Wali & Kontak</th>
                 <th className="py-3 px-4">Kelanjutan / Catatan</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
+                {!readOnly && <th className="py-3 px-4 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <td colSpan={readOnly ? 6 : 7} className="py-12 text-center text-slate-500">
                     {alumni.length === 0
                       ? 'Belum ada data tercatat. Gunakan tombol "Naik Kelas & Impor PSB" di menu Santri Aktif saat pergantian tahun ajaran, atau tambahkan manual.'
                       : 'Tidak ada data yang cocok dengan filter saat ini.'}
@@ -705,26 +709,28 @@ export function AlumniView({
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onEdit(item)}
-                          title="Edit data alumni"
-                          className="p-1.5 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(item)}
-                          title="Hapus data alumni"
-                          className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
+                    {!readOnly && (
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            title="Edit data alumni"
+                            className="p-1.5 text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDelete(item)}
+                            title="Hapus data alumni"
+                            className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

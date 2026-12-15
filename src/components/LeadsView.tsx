@@ -22,6 +22,7 @@ interface LeadsViewProps {
   onEdit: (lead: Lead) => void;
   onConvertToApplicant: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
+  readOnly?: boolean;
 }
 
 function getLocalTodayIso(): string {
@@ -57,6 +58,7 @@ export function LeadsView({
   onEdit,
   onConvertToApplicant,
   onDelete,
+  readOnly = false,
 }: LeadsViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | LeadCategory>('ALL');
   const [search, setSearch] = useState('');
@@ -187,14 +189,16 @@ export function LeadsView({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onAddNew()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tambah Kontak Lead</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => onAddNew()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Tambah Kontak Lead</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -221,7 +225,7 @@ export function LeadsView({
                   <th className="py-3 px-4">Ringkasan Pertanyaan</th>
                   <th className="py-3 px-4">Tindak Lanjut</th>
                   <th className="py-3 px-4">Jadwal Follow-up</th>
-                  <th className="py-3 px-4 text-right">Aksi</th>
+                  {!readOnly && <th className="py-3 px-4 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -318,47 +322,49 @@ export function LeadsView({
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <a
-                            href={buildLeadWhatsAppUrl(lead)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Buka WhatsApp dengan pesan pembuka otomatis"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            <span>Chat WA</span>
-                          </a>
-                          {lead.followUpStatus !== 'dikonversi' && (
+                      {!readOnly && (
+                        <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <a
+                              href={buildLeadWhatsAppUrl(lead)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Buka WhatsApp dengan pesan pembuka otomatis"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>Chat WA</span>
+                            </a>
+                            {lead.followUpStatus !== 'dikonversi' && (
+                              <button
+                                type="button"
+                                onClick={() => onConvertToApplicant(lead)}
+                                title="Konversi menjadi Pendaftar PSB"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer"
+                              >
+                                <ArrowRightCircle className="w-3.5 h-3.5" />
+                                <span>Daftarkan</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => onConvertToApplicant(lead)}
-                              title="Konversi menjadi Pendaftar PSB"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors cursor-pointer"
+                              onClick={() => onEdit(lead)}
+                              title={`Edit ${LEAD_CATEGORY_LABELS[lead.leadCategory]}`}
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                             >
-                              <ArrowRightCircle className="w-3.5 h-3.5" />
-                              <span>Daftarkan</span>
+                              <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onEdit(lead)}
-                            title={`Edit ${LEAD_CATEGORY_LABELS[lead.leadCategory]}`}
-                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDelete(lead)}
-                            title="Hapus Lead"
-                            className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                            <button
+                              type="button"
+                              onClick={() => onDelete(lead)}
+                              title="Hapus Lead"
+                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

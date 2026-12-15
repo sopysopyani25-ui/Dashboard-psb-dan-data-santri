@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarRange,
   Check,
+  Eye,
   Info,
   Menu,
   Plus,
@@ -20,6 +21,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GradePromotionModal } from './components/GradePromotionModal';
 import { LeadFormModal } from './components/LeadFormModal';
 import { LeadsView } from './components/LeadsView';
+import { LoginScreen, ReportPinGateScreen } from './components/LoginScreen';
 import {
   loadMasukBasis,
   MASUK_BASIS_STORAGE_KEY,
@@ -49,46 +51,28 @@ import {
 import {
   addCloudAdminEmail,
   addCloudAdminMember,
-  approveCloudAccessRequest,
-  CloudAccessRequest,
   CloudAdminEmail,
   CloudAdminMember,
-  CloudTeamMember,
-  CloudTeamPinInfo,
-  CloudTuMember,
-  CloudTuPinInfo,
-  deleteTeamPinSecret,
-  deleteTuPinSecret,
-  joinWithTeamPin,
-  joinWithTuPin,
-  rejectCloudAccessRequest,
+  CloudReportPinInfo,
+  CloudReportViewer,
   removeCloudAdminEmail,
   removeCloudAdminMember,
-  removeCloudTeamMember,
-  removeCloudTuMember,
-  requestCloudTeamAccess,
+  removeReportViewer,
   saveCloudTuTariffs,
   saveCloudWorkspaceSettings,
-  saveTeamPinSecret,
-  saveTuPinSecret,
-  subscribeCloudAccessRequests,
+  saveReportPinSecret,
   subscribeCloudAdminEmails,
   subscribeCloudAdmins,
-  subscribeCloudTeamMembers,
-  subscribeCloudTuMembers,
   subscribeCloudWorkspaceSettings,
-  subscribeOwnAccessRequest,
-  subscribeTeamPinSecret,
-  subscribeTuPinSecret,
+  subscribeReportPinSecret,
+  subscribeReportViewers,
 } from './services/cloudWorkspaceService';
 import {
   createLocalApplicant,
   createLocalLead,
   deleteLocalApplicant,
   deleteLocalLead,
-  ensureInitialLocalSeed,
   exportLocalBackupJson,
-  importLocalBackupJson,
   loadLocalData,
   markLocalLeadConverted,
   updateLocalApplicant,
@@ -103,7 +87,6 @@ import {
   createLocalAlumni,
   deleteLocalActiveStudent,
   deleteLocalAlumni,
-  ensureInitialSantriSeed,
   executeLocalPromotionAndImport,
   loadLocalActiveStudents,
   loadLocalAlumni,
@@ -222,12 +205,10 @@ function DashboardShell() {
     user,
     authReady,
     isAdmin,
+    isViewer,
     isAdmisiDefault,
-    hasTeamAccess,
     hasTuAccess,
     authError,
-    markPinStale,
-    markTuPinStale,
   } = useAuth();
   const [activePortal, setActivePortal] = useState<PortalMode>(() =>
     readPortalFromUrl()
@@ -254,15 +235,10 @@ function DashboardShell() {
   const [cloudAdminEmails, setCloudAdminEmails] = useState<CloudAdminEmail[]>(
     []
   );
-  const [cloudRequests, setCloudRequests] = useState<CloudAccessRequest[]>([]);
-  const [teamPinInfo, setTeamPinInfo] = useState<CloudTeamPinInfo | null>(null);
-  const [cloudTeamMembers, setCloudTeamMembers] = useState<CloudTeamMember[]>(
-    []
+  const [reportPinInfo, setReportPinInfo] = useState<CloudReportPinInfo | null>(
+    null
   );
-  const [tuPinInfo, setTuPinInfo] = useState<CloudTuPinInfo | null>(null);
-  const [cloudTuMembers, setCloudTuMembers] = useState<CloudTuMember[]>([]);
-  const [ownRequestPending, setOwnRequestPending] = useState(false);
-  const [requestingAccess, setRequestingAccess] = useState(false);
+  const [reportViewers, setReportViewers] = useState<CloudReportViewer[]>([]);
 
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -312,24 +288,21 @@ function DashboardShell() {
   const uid = user?.uid;
   const emailVerified = Boolean(user?.emailVerified);
   const isCloudMode = Boolean(authReady && uid && emailVerified);
-  const canManagePromotion = !isCloudMode || isAdmin;
+  const hasSharedReadAccess = isCloudMode && (isAdmin || isViewer);
+  const readOnly = !isAdmin;
+  const canManagePromotion = isCloudMode && isAdmin;
   const [lastPromotionRollback, setLastPromotionRollback] =
     useState<PromotionRollbackRecord | null>(() =>
-      loadLastPromotionRollback('local')
+      loadLastPromotionRollback('cloud')
     );
   const migratedSessionKeyRef = useRef<string>('');
   const hasUserSelectedTaRef = useRef<boolean>(hasSavedAcademicYearConfig());
 
   useEffect(() => {
-    setLastPromotionRollback(
-      loadLastPromotionRollback(isCloudMode ? 'cloud' : 'local')
-    );
+    setLastPromotionRollback(loadLastPromotionRollback('cloud'));
   }, [isCloudMode, promotionModalOpen]);
 
   const switchPortal = (portal: PortalMode) => {
-    if (portal === 'psb' && isCloudMode && !hasTeamAccess && hasTuAccess) {
-      setActiveView('tu_finance');
-    }
     setActivePortal(portal);
     try {
       const url = new URL(window.location.href);
@@ -345,10 +318,10 @@ function DashboardShell() {
   };
 
   useEffect(() => {
-    if (isCloudMode && !hasTeamAccess && hasTuAccess) {
-      setActiveView('tu_finance');
+    if (activeView === 'tu_finance' && !isAdmin) {
+      setActiveView('overview');
     }
-  }, [isCloudMode, hasTeamAccess, hasTuAccess]);
+  }, [activeView, isAdmin]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -404,10 +377,15 @@ function DashboardShell() {
       return;
     }
 
-    if (!isCloudMode || !uid) {
-      ensureInitialLocalSeed();
-      ensureInitialSantriSeed();
-      refreshLocalState();
+    if (!isCloudMode || !uid || !hasSharedReadAccess) {
+      setApplicants([]);
+      setLeads([]);
+      setStudents([]);
+      setAlumni([]);
+      setCloudAdmins([]);
+      setCloudAdminEmails([]);
+      setReportPinInfo(null);
+      setReportViewers([]);
       setDataError(null);
       setLoadingData(false);
       return;
@@ -427,37 +405,21 @@ function DashboardShell() {
     };
 
     const handleSubscriptionError = (err: Error) => {
-      const msg = err.message.toLowerCase();
-      if (msg.includes('permission') || msg.includes('insufficient')) {
-        if (!isAdmin && hasTeamAccess) {
-          markPinStale();
-          setDataError(
-            'Kode PIN Tim telah diganti oleh admin. Masukkan Kode PIN terbaru untuk menyinkronkan data kembali.'
-          );
-        } else if (!isAdmisiDefault && hasTuAccess) {
-          markTuPinStale();
-          setDataError(
-            'Kode PIN Tim TU telah diganti oleh Admisi Default. Masukkan PIN Tim TU terbaru untuk mengakses Keuangan Awal Tahun.'
-          );
-        } else {
-          setDataError(err.message);
-        }
-      } else {
-        setDataError(err.message);
-      }
+      setDataError(err.message);
       setLoadingData(false);
     };
 
-    const hasPsbReadAccess = hasTeamAccess || hasTuAccess;
-    const migrationSessionKey = `${uid}_${hasTeamAccess ? 'team' : hasTuAccess ? 'tu' : 'self'}`;
-    if (migratedSessionKeyRef.current !== migrationSessionKey) {
-      migratedSessionKeyRef.current = migrationSessionKey;
-      migrateCloudPsbPromoAndInfoDetail(uid, hasTeamAccess).catch(() => {});
+    if (isAdmin) {
+      const migrationSessionKey = `${uid}_admin`;
+      if (migratedSessionKeyRef.current !== migrationSessionKey) {
+        migratedSessionKeyRef.current = migrationSessionKey;
+        migrateCloudPsbPromoAndInfoDetail(uid, true).catch(() => {});
+      }
     }
 
     const unsubApplicants = subscribeApplicants(
       uid,
-      hasPsbReadAccess,
+      hasSharedReadAccess,
       (rows) => {
         setApplicants(rows);
         applicantsLoaded = true;
@@ -468,7 +430,7 @@ function DashboardShell() {
 
     const unsubLeads = subscribeLeads(
       uid,
-      hasTeamAccess,
+      hasSharedReadAccess,
       (rows) => {
         setLeads(rows);
         leadsLoaded = true;
@@ -479,7 +441,7 @@ function DashboardShell() {
 
     const unsubStudents = subscribeActiveStudents(
       uid,
-      hasTeamAccess,
+      hasSharedReadAccess,
       (rows) => {
         setStudents(rows);
         studentsLoaded = true;
@@ -490,7 +452,7 @@ function DashboardShell() {
 
     const unsubAlumni = subscribeAlumni(
       uid,
-      hasTeamAccess,
+      hasSharedReadAccess,
       (rows) => {
         setAlumni(rows);
       },
@@ -519,35 +481,17 @@ function DashboardShell() {
           setCloudAdminEmails([]);
         };
 
-    const unsubTeamPin = isAdmin
-      ? subscribeTeamPinSecret((info) => setTeamPinInfo(info))
+    const unsubReportPin = isAdmin
+      ? subscribeReportPinSecret((info) => setReportPinInfo(info))
       : () => {
-          setTeamPinInfo(null);
+          setReportPinInfo(null);
         };
 
-    const unsubTeamMembers = isAdmin
-      ? subscribeCloudTeamMembers((members) => setCloudTeamMembers(members))
+    const unsubReportViewers = isAdmin
+      ? subscribeReportViewers((viewers) => setReportViewers(viewers))
       : () => {
-          setCloudTeamMembers([]);
+          setReportViewers([]);
         };
-
-    const unsubTuPin = isAdmisiDefault
-      ? subscribeTuPinSecret((info) => setTuPinInfo(info))
-      : () => {
-          setTuPinInfo(null);
-        };
-
-    const unsubTuMembers = isAdmisiDefault
-      ? subscribeCloudTuMembers((members) => setCloudTuMembers(members))
-      : () => {
-          setCloudTuMembers([]);
-        };
-
-    const unsubRequests = isAdmin
-      ? subscribeCloudAccessRequests((reqs) => setCloudRequests(reqs))
-      : subscribeOwnAccessRequest(uid, (pending) => {
-          setOwnRequestPending(pending);
-        });
 
     return () => {
       unsubApplicants();
@@ -557,13 +501,10 @@ function DashboardShell() {
       unsubSettings();
       unsubAdmins();
       unsubAdminEmails();
-      unsubTeamPin();
-      unsubTeamMembers();
-      unsubTuPin();
-      unsubTuMembers();
-      unsubRequests();
+      unsubReportPin();
+      unsubReportViewers();
     };
-  }, [authReady, isCloudMode, uid, isAdmin, isAdmisiDefault, hasTeamAccess, hasTuAccess]);
+  }, [authReady, isCloudMode, uid, isAdmin, hasSharedReadAccess]);
 
   // Combine configured years with any years found in records & paired Santri TA (-1 from 2027/2028+)
   const availableYears = useMemo(() => {
@@ -668,13 +609,13 @@ function DashboardShell() {
     const saved = saveAcademicYearConfig(next);
     setTaConfig(saved);
     setSantriYearOverride('AUTO');
-    if (isCloudMode && hasTeamAccess) {
+    if (isCloudMode && isAdmin) {
       saveCloudWorkspaceSettings(saved).catch(() => {});
     }
   };
 
   const handleQuotaSaved = () => {
-    if (isCloudMode && hasTeamAccess) {
+    if (isCloudMode && isAdmin) {
       saveCloudWorkspaceSettings(taConfig).catch(() => {});
     }
   };
@@ -683,10 +624,8 @@ function DashboardShell() {
     academicYear: string,
     nextUnitTariffs: UnitTariffs
   ) => {
-    if (isCloudMode && !hasTuAccess) {
-      throw new Error(
-        'Hanya Tim TU terverifikasi PIN atau Admisi Default yang dapat menyimpan tarif dasar.'
-      );
+    if (!isAdmin) {
+      throw new Error('Hanya Admin yang dapat menyimpan tarif dasar.');
     }
     const nextConfig = updateTuTariffsForYear(
       tuTariffs,
@@ -694,54 +633,14 @@ function DashboardShell() {
       nextUnitTariffs
     );
     setTuTariffs(nextConfig);
-    if (isCloudMode && hasTuAccess) {
+    if (isCloudMode && isAdmin) {
       await saveCloudTuTariffs(taConfig, nextConfig);
-    }
-  };
-
-  const handleJoinWithTeamPin = async (pin: string) => {
-    if (!isCloudMode || !user) return;
-    setDataError(null);
-    await joinWithTeamPin({
-      uid: user.uid,
-      email: user.email || 'tim@pesantren.id',
-      name: user.displayName || user.email || 'Panitia Tim',
-      pin,
-    });
-  };
-
-  const handleJoinWithTuPin = async (pin: string) => {
-    if (!isCloudMode || !user) return;
-    setDataError(null);
-    await joinWithTuPin({
-      uid: user.uid,
-      email: user.email || 'tu@pesantren.id',
-      name: user.displayName || user.email || 'Petugas Tim TU',
-      pin,
-    });
-  };
-
-  const handleRequestTeamAccess = async () => {
-    if (!isCloudMode || !user || isAdmin) return;
-    setRequestingAccess(true);
-    setDataError(null);
-    try {
-      await requestCloudTeamAccess({
-        uid: user.uid,
-        email: user.email || 'tim@pesantren.id',
-        name: user.displayName || user.email || 'Panitia Tim',
-      });
-    } catch (err) {
-      setDataError(
-        err instanceof Error ? err.message : 'Gagal mengirim permintaan akses.'
-      );
-    } finally {
-      setRequestingAccess(false);
     }
   };
 
   // PSB Applicant Handlers
   const handleOpenNewApplicant = (track?: RegistrationTrack) => {
+    if (!isAdmin) return;
     setEditingApplicant(null);
     setConvertingLeadId(null);
     setApplicantInitialValues(
@@ -753,6 +652,7 @@ function DashboardShell() {
   };
 
   const handleOpenEditApplicant = (applicant: Applicant) => {
+    if (!isAdmin) return;
     setEditingApplicant(applicant);
     setConvertingLeadId(null);
     setApplicantInitialValues(undefined);
@@ -760,6 +660,7 @@ function DashboardShell() {
   };
 
   const handleSaveApplicant = async (data: ApplicantFormInput) => {
+    if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat menyimpan data.');
     if (isCloudMode && user) {
       if (editingApplicant) {
         await updateApplicant(editingApplicant.id, data);
@@ -802,6 +703,7 @@ function DashboardShell() {
       reRegistrationDocs?: ReRegistrationDocs;
     }
   ) => {
+    if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat mengubah status.');
     if (isCloudMode) {
       await updateApplicantStatus(applicantId, payload);
       return;
@@ -814,6 +716,7 @@ function DashboardShell() {
     applicantId: string,
     docs: ReRegistrationDocs
   ) => {
+    if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat memperbarui berkas.');
     if (isCloudMode) {
       await updateApplicantReRegistrationDocs(applicantId, docs);
       return;
@@ -826,6 +729,7 @@ function DashboardShell() {
     applicant: Applicant,
     paymentStatus: PaymentStatus
   ) => {
+    if (!isAdmin) return;
     setDataError(null);
     try {
       if (isCloudMode) {
@@ -851,12 +755,10 @@ function DashboardShell() {
       internalCustomDiscountAmount?: number;
     }
   ) => {
+    if (!isAdmin) {
+      throw new Error('Hanya Admin yang dapat mencatat pembayaran biaya awal tahun.');
+    }
     if (isCloudMode) {
-      if (!hasTuAccess) {
-        throw new Error(
-          'Hanya Tim TU terverifikasi PIN atau Admisi Default yang dapat mencatat pembayaran biaya awal tahun.'
-        );
-      }
       await updateApplicantAnnualFeePayments(applicantId, payload);
       return;
     }
@@ -866,18 +768,21 @@ function DashboardShell() {
 
   // PSB Lead Handlers
   const handleOpenNewLead = (category?: LeadCategory) => {
+    if (!isAdmin) return;
     setEditingLead(null);
     setDefaultLeadCategory(category);
     setLeadModalOpen(true);
   };
 
   const handleOpenEditLead = (lead: Lead) => {
+    if (!isAdmin) return;
     setEditingLead(lead);
     setDefaultLeadCategory(undefined);
     setLeadModalOpen(true);
   };
 
   const handleSaveLead = async (data: LeadFormInput) => {
+    if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat menyimpan lead.');
     if (isCloudMode && user) {
       if (editingLead) {
         await updateLead(editingLead.id, data);
@@ -896,6 +801,7 @@ function DashboardShell() {
   };
 
   const handleConvertLeadToApplicant = (lead: Lead) => {
+    if (!isAdmin) return;
     setEditingApplicant(null);
     setConvertingLeadId(lead.id);
     const convertedPromoName =
@@ -927,18 +833,21 @@ function DashboardShell() {
 
   // Active Student Handlers
   const handleOpenNewStudent = (unitLevel: TargetLevel = 'SMP IT') => {
+    if (!isAdmin) return;
     setEditingStudent(null);
     setDefaultStudentUnit(unitLevel);
     setSantriModalOpen(true);
   };
 
   const handleOpenEditStudent = (student: ActiveStudent) => {
+    if (!isAdmin) return;
     setEditingStudent(student);
     setDefaultStudentUnit(student.unitLevel);
     setSantriModalOpen(true);
   };
 
   const handleSaveStudent = async (data: ActiveStudentFormInput) => {
+    if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat menyimpan data santri.');
     if (isCloudMode && user) {
       if (editingStudent) {
         await updateActiveStudent(editingStudent.id, data);
@@ -962,16 +871,19 @@ function DashboardShell() {
 
   // Alumni & Promotion Handlers
   const handleOpenNewAlumni = () => {
+    if (!isAdmin) return;
     setEditingAlumni(null);
     setAlumniModalOpen(true);
   };
 
   const handleOpenEditAlumni = (item: Alumni) => {
+    if (!isAdmin) return;
     setEditingAlumni(item);
     setAlumniModalOpen(true);
   };
 
   const handleSaveAlumni = async (data: AlumniFormInput) => {
+    if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat menyimpan data alumni.');
     if (isCloudMode && user) {
       if (editingAlumni) {
         await updateAlumni(editingAlumni.id, data);
@@ -1047,7 +959,7 @@ function DashboardShell() {
       activeYear: meta.advancePsbYearTo || taConfig.activeYear,
     });
     setTaConfig(updatedConfig);
-    if (isCloudMode && hasTeamAccess) {
+    if (isCloudMode && isAdmin) {
       saveCloudWorkspaceSettings(updatedConfig).catch(() => {});
     }
 
@@ -1087,7 +999,7 @@ function DashboardShell() {
         activeYear: record.previousActiveYear,
       });
       setTaConfig(restoredConfig);
-      if (isCloudMode && hasTeamAccess) {
+      if (isCloudMode && isAdmin) {
         saveCloudWorkspaceSettings(restoredConfig).catch(() => {});
       }
     }
@@ -1131,20 +1043,8 @@ function DashboardShell() {
     URL.revokeObjectURL(url);
   };
 
-  const handleImportBackup = async (jsonText: string) => {
-    const result = importLocalBackupJson(jsonText);
-    if (result.yearsFound.length > 0) {
-      handleUpdateTaConfig({
-        ...taConfig,
-        years: sortAcademicYears([...taConfig.years, ...result.yearsFound]),
-      });
-    }
-    refreshLocalState();
-    return result;
-  };
-
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !isAdmin) return;
     if (isCloudMode) {
       if (deleteTarget.type === 'applicant') {
         await deleteApplicant(deleteTarget.item.id);
@@ -1207,6 +1107,24 @@ function DashboardShell() {
   const alumniSmaCount = alumni.filter((a) => a.unitLevel === 'SMA IT').length;
   const alumniSmpCount = alumni.filter((a) => a.unitLevel === 'SMP IT').length;
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="bg-white border border-slate-200 rounded-2xl px-6 py-5 text-sm font-medium text-slate-700 shadow-sm">
+          Memeriksa sesi login Google &amp; hak akses...
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !user.emailVerified) {
+    return <LoginScreen />;
+  }
+
+  if (!isAdmin && !isViewer) {
+    return <ReportPinGateScreen />;
+  }
+
   return (
     <>
       {activePortal === 'hub' ? (
@@ -1222,16 +1140,12 @@ function DashboardShell() {
           totalAllApplicantsCount={applicants.length}
           quotaVersion={quotaVersion}
           loading={loadingData}
-          requestPending={ownRequestPending}
-          requestingAccess={requestingAccess}
-          pendingRequestsCount={cloudRequests.length}
-          onJoinWithPin={handleJoinWithTeamPin}
-          onJoinWithTuPin={handleJoinWithTuPin}
-          onRequestAccess={handleRequestTeamAccess}
           onChangeActiveYear={(yr) =>
             handleUpdateTaConfig({ ...taConfig, activeYear: yr })
           }
-          onOpenTaModal={() => setTaModalOpen(true)}
+          onOpenTaModal={() => {
+            if (isAdmin) setTaModalOpen(true);
+          }}
           onSelectPortal={(portal) => switchPortal(portal)}
         />
       ) : (
@@ -1241,13 +1155,11 @@ function DashboardShell() {
             activeView={activeView}
             santriTab={santriTab}
             alumniTab={alumniTab}
-            teamName={taConfig.teamName}
-            pendingRequestsCount={cloudRequests.length}
-            onJoinWithPin={handleJoinWithTeamPin}
-            onJoinWithTuPin={handleJoinWithTuPin}
-            onOpenTaModal={() => setTaModalOpen(true)}
             onSwitchPortal={switchPortal}
-            onNavigatePsb={setActiveView}
+            onNavigatePsb={(view) => {
+              if (view === 'tu_finance' && !isAdmin) return;
+              setActiveView(view);
+            }}
             onNavigateSantri={setSantriTab}
             onNavigateAlumni={setAlumniTab}
             psbCounts={{
@@ -1291,7 +1203,7 @@ function DashboardShell() {
                       : activePortal === 'santri'
                         ? `Data Santri Aktif (${santriEffectiveYear === 'ALL' ? 'Semua TA' : `TA ${santriEffectiveYear}`})`
                         : 'Arsip Data Alumni (Semua Angkatan)'} ·{' '}
-                    {isCloudMode ? 'Sinkronisasi Cloud' : taConfig.teamName}
+                    {isAdmin ? 'Mode Admin' : 'Mode Hanya Baca'}
                   </div>
                   <h1 className="text-base lg:text-lg font-bold text-slate-900 truncate">
                     {activePortal === 'psb'
@@ -1304,6 +1216,13 @@ function DashboardShell() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {readOnly && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded-lg whitespace-nowrap">
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span>Mode Hanya Baca</span>
+                  </span>
+                )}
+
                 {/* Tahun Ajaran Switcher */}
                 {activePortal === 'psb' ? (
                   <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg p-1">
@@ -1331,20 +1250,17 @@ function DashboardShell() {
                         Semua TA ({applicants.length})
                       </option>
                     </select>
-                    <button
-                      type="button"
-                      onClick={() => setTaModalOpen(true)}
-                      title="Kelola Tahun Ajaran & Tim"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <CalendarRange className="w-3.5 h-3.5 text-teal-700" />
-                      <span className="hidden md:inline">Kelola TA</span>
-                      {isCloudMode && isAdmin && cloudRequests.length > 0 && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-amber-600 text-white rounded">
-                          {cloudRequests.length}
-                        </span>
-                      )}
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setTaModalOpen(true)}
+                        title="Kelola Tahun Ajaran, PIN & Admin"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <CalendarRange className="w-3.5 h-3.5 text-teal-700" />
+                        <span className="hidden md:inline">Kelola TA</span>
+                      </button>
+                    )}
                   </div>
                 ) : activePortal === 'santri' ? (
                   <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg p-1">
@@ -1368,122 +1284,130 @@ function DashboardShell() {
                       ))}
                       <option value="ALL">Semua TA</option>
                     </select>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setTaModalOpen(true)}
+                        title="Kelola Tahun Ajaran, PIN & Admin"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <CalendarRange className="w-3.5 h-3.5 text-sky-700" />
+                        <span className="hidden md:inline">Kelola TA</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  isAdmin && (
                     <button
                       type="button"
                       onClick={() => setTaModalOpen(true)}
-                      title="Kelola Tahun Ajaran & Tim"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                      title="Kelola Tahun Ajaran, PIN & Admin"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <CalendarRange className="w-3.5 h-3.5 text-sky-700" />
+                      <CalendarRange className="w-3.5 h-3.5 text-amber-700" />
                       <span className="hidden md:inline">Kelola TA</span>
                     </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setTaModalOpen(true)}
-                    title="Kelola Tahun Ajaran & Tim"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <CalendarRange className="w-3.5 h-3.5 text-amber-700" />
-                    <span className="hidden md:inline">Kelola TA</span>
-                  </button>
+                  )
                 )}
 
                 {activePortal === 'psb' ? (
-                  isCloudMode && !hasTeamAccess && hasTuAccess ? null : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenNewLead()}
-                        className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span>Input Lead</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleOpenNewApplicant(
-                            activeView === 'internal'
-                              ? 'internal_sma'
-                              : activeView === 'external'
-                                ? 'eksternal_smp'
-                                : undefined
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Tambah Pendaftar</span>
-                      </button>
+                  <>
+                    {isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenNewLead()}
+                          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>Input Lead</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenNewApplicant(
+                              activeView === 'internal'
+                                ? 'internal_sma'
+                                : activeView === 'external'
+                                  ? 'eksternal_smp'
+                                  : undefined
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Tambah Pendaftar</span>
+                        </button>
+                      </>
+                    )}
 
-                      {activeView === 'overview' && (
-                        <>
-                          <div className="relative" ref={statusInfoRef}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setBasisSettingsOpen(false);
-                                setStatusInfoOpen((v) => !v);
-                              }}
-                              aria-expanded={statusInfoOpen}
-                              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                                statusInfoOpen
-                                  ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                              }`}
-                            >
-                              <Info className="w-3.5 h-3.5 text-amber-600" />
-                              <span>Keterangan Status</span>
-                            </button>
+                    {activeView === 'overview' && (
+                      <>
+                        <div className="relative" ref={statusInfoRef}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBasisSettingsOpen(false);
+                              setStatusInfoOpen((v) => !v);
+                            }}
+                            aria-expanded={statusInfoOpen}
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                              statusInfoOpen
+                                ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Info className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Keterangan Status</span>
+                          </button>
 
-                            {statusInfoOpen && (
-                              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 z-50 space-y-2.5 text-left">
-                                <div className="text-xs font-bold text-slate-900">
-                                  Keterangan Aturan Hitung &amp; Status PSB
-                                </div>
-                                <div className="space-y-2 text-[11px] text-slate-600 leading-relaxed">
-                                  <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-                                    <span className="font-bold text-emerald-900">
-                                      Diterima ({countDiterimaOverview}):
-                                    </span>{' '}
-                                    Calon santri telah resmi diterima dan dihitung ke dalam capaian target kuota masuk.
-                                  </div>
-                                  <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
-                                    <span className="font-bold text-amber-950">
-                                      Internal Ragu ({countInternalRaguOverview}):
-                                    </span>{' '}
-                                    Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.
-                                  </div>
-                                  <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
-                                    <span className="font-bold text-amber-950">
-                                      Eksternal Ragu ({countExternalRaguOverview}):
-                                    </span>{' '}
-                                    Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).
-                                  </div>
-                                  <div className="p-2 rounded-lg bg-red-50/70 border border-red-200/80">
-                                    <span className="font-bold text-red-900">
-                                      Mengundurkan Diri ({countMundurOverview}):
-                                    </span>{' '}
-                                    Tidak dihitung ke capaian Masuk/Diterima dan dipantau terpisah sebagai evaluasi panitia.
-                                  </div>
-                                </div>
-                                <div className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
-                                  Status{' '}
-                                  <span className="font-semibold text-amber-900">
-                                    Ragu
+                          {statusInfoOpen && (
+                            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 z-50 space-y-2.5 text-left">
+                              <div className="text-xs font-bold text-slate-900">
+                                Keterangan Aturan Hitung &amp; Status PSB
+                              </div>
+                              <div className="space-y-2 text-[11px] text-slate-600 leading-relaxed">
+                                <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+                                  <span className="font-bold text-emerald-900">
+                                    Diterima ({countDiterimaOverview}):
                                   </span>{' '}
-                                  (total {countRaguTotalOverview}) dan{' '}
-                                  <span className="font-semibold text-red-700">
-                                    Mengundurkan Diri
+                                  Calon santri telah resmi diterima dan dihitung ke dalam capaian target kuota masuk.
+                                </div>
+                                <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
+                                  <span className="font-bold text-amber-950">
+                                    Internal Ragu ({countInternalRaguOverview}):
                                   </span>{' '}
-                                  tidak dihitung ke angka Masuk/Diterima.
+                                  Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.
+                                </div>
+                                <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
+                                  <span className="font-bold text-amber-950">
+                                    Eksternal Ragu ({countExternalRaguOverview}):
+                                  </span>{' '}
+                                  Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).
+                                </div>
+                                <div className="p-2 rounded-lg bg-red-50/70 border border-red-200/80">
+                                  <span className="font-bold text-red-900">
+                                    Mengundurkan Diri ({countMundurOverview}):
+                                  </span>{' '}
+                                  Tidak dihitung ke capaian Masuk/Diterima dan dipantau terpisah sebagai evaluasi panitia.
                                 </div>
                               </div>
-                            )}
-                          </div>
+                              <div className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+                                Status{' '}
+                                <span className="font-semibold text-amber-900">
+                                  Ragu
+                                </span>{' '}
+                                (total {countRaguTotalOverview}) dan{' '}
+                                <span className="font-semibold text-red-700">
+                                  Mengundurkan Diri
+                                </span>{' '}
+                                tidak dihitung ke angka Masuk/Diterima.
+                              </div>
+                            </div>
+                          )}
+                        </div>
 
+                        {isAdmin && (
                           <div className="relative" ref={basisSettingsRef}>
                             <button
                               type="button"
@@ -1566,48 +1490,52 @@ function DashboardShell() {
                               </div>
                             )}
                           </div>
-                        </>
-                      )}
-                    </>
-                  )
+                        )}
+                      </>
+                    )}
+                  </>
                 ) : activePortal === 'santri' ? (
-                  <>
-                    {canManagePromotion && (
+                  isAdmin && (
+                    <>
+                      {canManagePromotion && (
+                        <button
+                          type="button"
+                          onClick={() => setPromotionModalOpen(true)}
+                          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
+                          <span>Naik Kelas &amp; Impor PSB</span>
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setPromotionModalOpen(true)}
-                        className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                        onClick={() =>
+                          handleOpenNewStudent(
+                            santriTab === 'sma' ? 'SMA IT' : 'SMP IT'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
-                        <span>Naik Kelas & Impor PSB</span>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Santri</span>
                       </button>
-                    )}
+                    </>
+                  )
+                ) : (
+                  isAdmin && (
                     <button
                       type="button"
-                      onClick={() =>
-                        handleOpenNewStudent(
-                          santriTab === 'sma' ? 'SMA IT' : 'SMP IT'
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer whitespace-nowrap"
+                      onClick={handleOpenNewAlumni}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah Santri</span>
+                      <span>
+                        {alumniTab === 'smp'
+                          ? 'Tambah Lulusan SMP'
+                          : 'Tambah Alumni'}
+                      </span>
                     </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleOpenNewAlumni}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>
-                      {alumniTab === 'smp'
-                        ? 'Tambah Lulusan SMP'
-                        : 'Tambah Alumni'}
-                    </span>
-                  </button>
+                  )
                 )}
               </div>
             </header>
@@ -1639,8 +1567,9 @@ function DashboardShell() {
                       quotaVersion={quotaVersion}
                       onQuotaSaved={handleQuotaSaved}
                       masukBasis={masukBasis}
-                      hasTuAccess={!isCloudMode || hasTuAccess}
+                      hasTuAccess={isAdmin}
                       tuTariffs={tuTariffs}
+                      readOnly={readOnly}
                     />
                   )}
 
@@ -1648,14 +1577,17 @@ function DashboardShell() {
                     <ApplicantsTableView
                       mode="internal"
                       applicants={scopedApplicants}
-                      hasTuAccess={!isCloudMode || hasTuAccess}
+                      hasTuAccess={isAdmin}
+                      readOnly={readOnly}
                       onAddNew={handleOpenNewApplicant}
                       onEdit={handleOpenEditApplicant}
-                      onChangeStatus={(item) => setStatusTarget(item)}
+                      onChangeStatus={(item) => {
+                        if (isAdmin) setStatusTarget(item);
+                      }}
                       onChangePaymentStatus={handleChangePaymentStatus}
-                      onDelete={(item) =>
-                        setDeleteTarget({ type: 'applicant', item })
-                      }
+                      onDelete={(item) => {
+                        if (isAdmin) setDeleteTarget({ type: 'applicant', item });
+                      }}
                     />
                   )}
 
@@ -1663,51 +1595,59 @@ function DashboardShell() {
                     <ApplicantsTableView
                       mode="external"
                       applicants={scopedApplicants}
-                      hasTuAccess={!isCloudMode || hasTuAccess}
+                      hasTuAccess={isAdmin}
+                      readOnly={readOnly}
                       onAddNew={handleOpenNewApplicant}
                       onEdit={handleOpenEditApplicant}
-                      onChangeStatus={(item) => setStatusTarget(item)}
+                      onChangeStatus={(item) => {
+                        if (isAdmin) setStatusTarget(item);
+                      }}
                       onChangePaymentStatus={handleChangePaymentStatus}
-                      onDelete={(item) =>
-                        setDeleteTarget({ type: 'applicant', item })
-                      }
+                      onDelete={(item) => {
+                        if (isAdmin) setDeleteTarget({ type: 'applicant', item });
+                      }}
                     />
                   )}
 
                   {activeView === 'pipeline' && (
                     <PipelineView
                       applicants={scopedApplicants}
-                      onChangeStatus={(item) => setStatusTarget(item)}
+                      readOnly={readOnly}
+                      onChangeStatus={(item) => {
+                        if (isAdmin) setStatusTarget(item);
+                      }}
                       onEdit={handleOpenEditApplicant}
-                      onUpdateReRegistrationDocs={handleUpdateReRegistrationDocs}
+                      onUpdateReRegistrationDocs={
+                        isAdmin ? handleUpdateReRegistrationDocs : undefined
+                      }
                     />
                   )}
 
                   {activeView === 'leads' && (
                     <LeadsView
                       leads={scopedLeads}
+                      readOnly={readOnly}
                       onAddNew={handleOpenNewLead}
                       onEdit={handleOpenEditLead}
                       onConvertToApplicant={handleConvertLeadToApplicant}
-                      onDelete={(item) => setDeleteTarget({ type: 'lead', item })}
+                      onDelete={(item) => {
+                        if (isAdmin) setDeleteTarget({ type: 'lead', item });
+                      }}
                     />
                   )}
 
-                  {activeView === 'tu_finance' && (
+                  {activeView === 'tu_finance' && isAdmin && (
                     <TuFinanceView
                       applicants={scopedApplicants}
                       activeYear={taConfig.activeYear}
                       tuTariffs={tuTariffs}
                       currentOperatorLabel={
-                        isCloudMode
-                          ? user?.displayName || user?.email || 'Tim TU'
-                          : taConfig.teamName
+                        user?.displayName || user?.email || 'Admin'
                       }
                       isCloudMode={isCloudMode}
                       isAdmin={isAdmin}
                       isAdmisiDefault={isAdmisiDefault}
                       hasTuAccess={hasTuAccess}
-                      onJoinWithTuPin={handleJoinWithTuPin}
                       onSaveTariffs={handleSaveTuTariffs}
                       onSaveAnnualPayments={handleSaveAnnualPayments}
                     />
@@ -1719,6 +1659,7 @@ function DashboardShell() {
                       leads={scopedLeads}
                       activeYear={taConfig.activeYear}
                       tuTariffs={tuTariffs}
+                      readOnly={readOnly}
                     />
                   )}
                 </>
@@ -1731,6 +1672,7 @@ function DashboardShell() {
                       activeYear={santriEffectiveYear}
                       psbYear={taConfig.activeYear}
                       loading={loadingData}
+                      readOnly={readOnly}
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
                       onOpenAlumniPortal={() => switchPortal('alumni')}
@@ -1745,11 +1687,12 @@ function DashboardShell() {
                       mode={santriTab}
                       students={scopedStudents}
                       activeYear={santriEffectiveYear}
+                      readOnly={readOnly}
                       onAddNew={handleOpenNewStudent}
                       onEdit={handleOpenEditStudent}
-                      onDelete={(item) =>
-                        setDeleteTarget({ type: 'student', item })
-                      }
+                      onDelete={(item) => {
+                        if (isAdmin) setDeleteTarget({ type: 'student', item });
+                      }}
                       onOpenPromotion={
                         canManagePromotion
                           ? () => setPromotionModalOpen(true)
@@ -1762,11 +1705,12 @@ function DashboardShell() {
                 <AlumniView
                   mode={alumniTab}
                   alumni={alumni}
+                  readOnly={readOnly}
                   onAddNew={handleOpenNewAlumni}
                   onEdit={handleOpenEditAlumni}
-                  onDelete={(item) =>
-                    setDeleteTarget({ type: 'alumni', item })
-                  }
+                  onDelete={(item) => {
+                    if (isAdmin) setDeleteTarget({ type: 'alumni', item });
+                  }}
                 />
               )}
             </main>
@@ -1774,137 +1718,121 @@ function DashboardShell() {
         </div>
       )}
 
-      {/* Modals (shared across Hub & Dashboards) */}
-      <ApplicantFormModal
-        open={applicantModalOpen}
-        editingApplicant={editingApplicant}
-        initialValues={applicantInitialValues}
-        recentApplicants={applicants}
-        availableYears={availableYears}
-        defaultAcademicYear={defaultFormYear}
-        onClose={() => setApplicantModalOpen(false)}
-        onSubmit={handleSaveApplicant}
-      />
+      {/* Modals (Admin Only) */}
+      {isAdmin && (
+        <>
+          <ApplicantFormModal
+            open={applicantModalOpen}
+            editingApplicant={editingApplicant}
+            initialValues={applicantInitialValues}
+            recentApplicants={applicants}
+            availableYears={availableYears}
+            defaultAcademicYear={defaultFormYear}
+            onClose={() => setApplicantModalOpen(false)}
+            onSubmit={handleSaveApplicant}
+          />
 
-      <StatusReasonModal
-        applicant={statusTarget}
-        hasTuAccess={!isCloudMode || hasTuAccess}
-        onClose={() => setStatusTarget(null)}
-        onSubmit={handleSaveStatus}
-      />
+          <StatusReasonModal
+            applicant={statusTarget}
+            hasTuAccess={isAdmin}
+            onClose={() => setStatusTarget(null)}
+            onSubmit={handleSaveStatus}
+          />
 
-      <LeadFormModal
-        open={leadModalOpen}
-        editingLead={editingLead}
-        defaultCategory={defaultLeadCategory}
-        availableYears={availableYears}
-        defaultAcademicYear={defaultFormYear}
-        onClose={() => setLeadModalOpen(false)}
-        onSubmit={handleSaveLead}
-      />
+          <LeadFormModal
+            open={leadModalOpen}
+            editingLead={editingLead}
+            defaultCategory={defaultLeadCategory}
+            availableYears={availableYears}
+            defaultAcademicYear={defaultFormYear}
+            onClose={() => setLeadModalOpen(false)}
+            onSubmit={handleSaveLead}
+          />
 
-      <SantriFormModal
-        open={santriModalOpen}
-        editingStudent={editingStudent}
-        defaultUnit={defaultStudentUnit}
-        availableYears={availableYears}
-        defaultAcademicYear={defaultSantriFormYear}
-        onClose={() => setSantriModalOpen(false)}
-        onSubmit={handleSaveStudent}
-      />
+          <SantriFormModal
+            open={santriModalOpen}
+            editingStudent={editingStudent}
+            defaultUnit={defaultStudentUnit}
+            availableYears={availableYears}
+            defaultAcademicYear={defaultSantriFormYear}
+            onClose={() => setSantriModalOpen(false)}
+            onSubmit={handleSaveStudent}
+          />
 
-      <AlumniFormModal
-        open={alumniModalOpen}
-        editingAlumni={editingAlumni}
-        defaultUnit={alumniTab === 'smp' ? 'SMP IT' : 'SMA IT'}
-        availableYears={availableYears}
-        defaultAcademicYear={defaultSantriFormYear}
-        onClose={() => setAlumniModalOpen(false)}
-        onSubmit={handleSaveAlumni}
-      />
+          <AlumniFormModal
+            open={alumniModalOpen}
+            editingAlumni={editingAlumni}
+            defaultUnit={alumniTab === 'smp' ? 'SMP IT' : 'SMA IT'}
+            availableYears={availableYears}
+            defaultAcademicYear={defaultSantriFormYear}
+            onClose={() => setAlumniModalOpen(false)}
+            onSubmit={handleSaveAlumni}
+          />
 
-      <GradePromotionModal
-        open={promotionModalOpen}
-        canExecutePromotion={canManagePromotion}
-        lastRollback={lastPromotionRollback}
-        availableYears={availableYears}
-        defaultSantriYear={santriEffectiveYear}
-        defaultPsbYear={taConfig.activeYear}
-        allStudents={students}
-        allApplicants={applicants}
-        allAlumni={alumni}
-        onClose={() => setPromotionModalOpen(false)}
-        onExecute={handleExecutePromotion}
-        onRollback={handleRollbackPromotion}
-      />
+          <GradePromotionModal
+            open={promotionModalOpen}
+            canExecutePromotion={canManagePromotion}
+            lastRollback={lastPromotionRollback}
+            availableYears={availableYears}
+            defaultSantriYear={santriEffectiveYear}
+            defaultPsbYear={taConfig.activeYear}
+            allStudents={students}
+            allApplicants={applicants}
+            allAlumni={alumni}
+            onClose={() => setPromotionModalOpen(false)}
+            onExecute={handleExecutePromotion}
+            onRollback={handleRollbackPromotion}
+          />
 
-      <AcademicYearModal
-        open={taModalOpen}
-        config={{ ...taConfig, years: availableYears }}
-        allApplicants={applicants}
-        allLeads={leads}
-        isCloudMode={isCloudMode}
-        isAdmin={isAdmin}
-        isAdmisiDefault={isAdmisiDefault}
-        hasTeamAccess={hasTeamAccess}
-        hasTuAccess={hasTuAccess}
-        currentUserUid={uid}
-        currentUserEmail={user?.email || undefined}
-        cloudAdmins={cloudAdmins}
-        cloudAdminEmails={cloudAdminEmails}
-        cloudAccessRequests={cloudRequests}
-        teamPinInfo={teamPinInfo}
-        cloudTeamMembers={cloudTeamMembers}
-        tuPinInfo={tuPinInfo}
-        cloudTuMembers={cloudTuMembers}
-        requestPending={ownRequestPending}
-        requestingAccess={requestingAccess}
-        onSaveTeamPin={saveTeamPinSecret}
-        onDeleteTeamPin={deleteTeamPinSecret}
-        onRemoveTeamMember={removeCloudTeamMember}
-        onJoinWithPin={handleJoinWithTeamPin}
-        onSaveTuPin={saveTuPinSecret}
-        onDeleteTuPin={deleteTuPinSecret}
-        onRemoveTuMember={removeCloudTuMember}
-        onJoinWithTuPin={handleJoinWithTuPin}
-        onRequestAccess={handleRequestTeamAccess}
-        onApproveAccessRequest={approveCloudAccessRequest}
-        onRejectAccessRequest={rejectCloudAccessRequest}
-        onAddAdminEmail={addCloudAdminEmail}
-        onRemoveAdminEmail={removeCloudAdminEmail}
-        onAddCloudAdmin={addCloudAdminMember}
-        onRemoveCloudAdmin={removeCloudAdminMember}
-        onClose={() => setTaModalOpen(false)}
-        onUpdateConfig={handleUpdateTaConfig}
-        onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
-      />
+          <AcademicYearModal
+            open={taModalOpen}
+            config={{ ...taConfig, years: availableYears }}
+            allApplicants={applicants}
+            allLeads={leads}
+            isAdmin={isAdmin}
+            currentUserEmail={user?.email || undefined}
+            cloudAdmins={cloudAdmins}
+            cloudAdminEmails={cloudAdminEmails}
+            reportPinInfo={reportPinInfo}
+            reportViewers={reportViewers}
+            onSaveReportPin={saveReportPinSecret}
+            onRemoveReportViewer={removeReportViewer}
+            onAddAdminEmail={addCloudAdminEmail}
+            onRemoveAdminEmail={removeCloudAdminEmail}
+            onAddCloudAdmin={addCloudAdminMember}
+            onRemoveCloudAdmin={removeCloudAdminMember}
+            onClose={() => setTaModalOpen(false)}
+            onUpdateConfig={handleUpdateTaConfig}
+            onExportBackup={handleExportBackup}
+          />
 
-      <ConfirmDeleteModal
-        open={Boolean(deleteTarget)}
-        title={
-          deleteTarget?.type === 'applicant'
-            ? 'Hapus Data Pendaftar'
-            : deleteTarget?.type === 'lead'
-              ? 'Hapus Kontak Lead'
-              : deleteTarget?.type === 'alumni'
-                ? 'Hapus Data Alumni'
-                : 'Hapus Data Santri Aktif'
-        }
-        description={
-          deleteTarget?.type === 'applicant'
-            ? `Apakah Anda yakin ingin menghapus data pendaftar "${deleteTarget.item.fullName}" (${deleteTarget.item.registrationCode})? Tindakan ini tidak dapat dibatalkan.`
-            : deleteTarget?.type === 'lead'
-              ? `Apakah Anda yakin ingin menghapus kontak lead "${deleteTarget.item.contactName}"? Tindakan ini tidak dapat dibatalkan.`
-              : deleteTarget?.type === 'student'
-                ? `Apakah Anda yakin ingin menghapus data santri "${deleteTarget.item.fullName}" (${deleteTarget.item.nis})? Tindakan ini tidak dapat dibatalkan.`
-                : deleteTarget?.type === 'alumni'
-                  ? `Apakah Anda yakin ingin menghapus data alumni "${deleteTarget.item.fullName}" (Angkatan ${deleteTarget.item.graduationYear})? Tindakan ini tidak dapat dibatalkan.`
-                  : ''
-        }
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
-      />
+          <ConfirmDeleteModal
+            open={Boolean(deleteTarget)}
+            title={
+              deleteTarget?.type === 'applicant'
+                ? 'Hapus Data Pendaftar'
+                : deleteTarget?.type === 'lead'
+                  ? 'Hapus Kontak Lead'
+                  : deleteTarget?.type === 'alumni'
+                    ? 'Hapus Data Alumni'
+                    : 'Hapus Data Santri Aktif'
+            }
+            description={
+              deleteTarget?.type === 'applicant'
+                ? `Apakah Anda yakin ingin menghapus data pendaftar "${deleteTarget.item.fullName}" (${deleteTarget.item.registrationCode})? Tindakan ini tidak dapat dibatalkan.`
+                : deleteTarget?.type === 'lead'
+                  ? `Apakah Anda yakin ingin menghapus kontak lead "${deleteTarget.item.contactName}"? Tindakan ini tidak dapat dibatalkan.`
+                  : deleteTarget?.type === 'student'
+                    ? `Apakah Anda yakin ingin menghapus data santri "${deleteTarget.item.fullName}" (${deleteTarget.item.nis})? Tindakan ini tidak dapat dibatalkan.`
+                    : deleteTarget?.type === 'alumni'
+                      ? `Apakah Anda yakin ingin menghapus data alumni "${deleteTarget.item.fullName}" (Angkatan ${deleteTarget.item.graduationYear})? Tindakan ini tidak dapat dibatalkan.`
+                      : ''
+            }
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={handleConfirmDelete}
+          />
+        </>
+      )}
     </>
   );
 }

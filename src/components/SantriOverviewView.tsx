@@ -22,6 +22,7 @@ interface SantriOverviewViewProps {
   onOpenNewStudent: (unitLevel?: 'SMP IT' | 'SMA IT') => void;
   onOpenPromotion?: () => void;
   onOpenAlumniPortal?: () => void;
+  readOnly?: boolean;
 }
 
 function formatPercent(part: number, whole: number): string {
@@ -107,6 +108,7 @@ export function SantriOverviewView({
   onOpenNewStudent,
   onOpenPromotion,
   onOpenAlumniPortal,
+  readOnly = false,
 }: SantriOverviewViewProps) {
   const activeAll = countGender(students);
   const activeSmp = countGender(
@@ -219,26 +221,28 @@ export function SantriOverviewView({
               Tambahkan data santri SMP IT (Kelas 7–9) dan SMA IT (Kelas 10–12) Ummul Quro Tasikmalaya atau jalankan proses Naik Kelas & Impor PSB Diterima.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {onOpenPromotion && (
+          {!readOnly && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {onOpenPromotion && (
+                <button
+                  type="button"
+                  onClick={onOpenPromotion}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-teal-700 text-white text-sm font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Naik Kelas / Impor PSB Diterima</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onOpenPromotion}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-teal-700 text-white text-sm font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
+                onClick={() => onOpenNewStudent('SMP IT')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-slate-800 text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4" />
-                <span>Naik Kelas / Impor PSB Diterima</span>
+                <Plus className="w-4 h-4" />
+                <span>Tambah Santri Baru</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onOpenNewStudent('SMP IT')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-slate-800 text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Santri Baru</span>
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -294,7 +298,7 @@ export function SantriOverviewView({
               <span>Buka Data Alumni ({alumniCount})</span>
             </button>
           )}
-          {onOpenPromotion && (
+          {!readOnly && onOpenPromotion && (
             <button
               type="button"
               onClick={onOpenPromotion}
@@ -764,7 +768,7 @@ export function SantriOverviewView({
               onClick={() => onNavigateTab('all')}
               className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer"
             >
-              Kelola di Data Santri →
+              {readOnly ? 'Lihat di Data Santri →' : 'Kelola di Data Santri →'}
             </button>
           </div>
         </div>

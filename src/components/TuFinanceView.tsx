@@ -5,13 +5,11 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  KeyRound,
   Lock,
   Plus,
   RotateCcw,
   Save,
   Search,
-  ShieldAlert,
   Trash2,
   UserCheck,
   X,
@@ -55,7 +53,6 @@ interface TuFinanceViewProps {
   isAdmin?: boolean;
   isAdmisiDefault?: boolean;
   hasTuAccess?: boolean;
-  onJoinWithTuPin?: (pin: string) => Promise<void>;
   onSaveTariffs: (
     academicYear: string,
     nextUnitTariffs: UnitTariffs
@@ -83,7 +80,6 @@ export function TuFinanceView({
   isAdmin = false,
   isAdmisiDefault = false,
   hasTuAccess = true,
-  onJoinWithTuPin,
   onSaveTariffs,
   onSaveAnnualPayments,
 }: TuFinanceViewProps) {
@@ -824,88 +820,23 @@ export function TuFinanceView({
     activeUnitTariffs.eksternalPutra === 0 ||
     activeUnitTariffs.eksternalPutri === 0;
 
-  if (isCloudMode && !hasTuAccess) {
+  if (isCloudMode && !isAdmin && !hasTuAccess) {
     return (
       <div className="max-w-2xl mx-auto py-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 space-y-5 shadow-sm">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 space-y-4 shadow-sm">
           <div className="flex items-start gap-3.5">
-            <div
-              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
-                isAdmin && !isAdmisiDefault
-                  ? 'bg-amber-50 border border-amber-200 text-amber-700'
-                  : 'bg-teal-50 border border-teal-200 text-teal-700'
-              }`}
-            >
-              {isAdmin && !isAdmisiDefault ? (
-                <ShieldAlert className="w-5 h-5" />
-              ) : (
-                <Lock className="w-5 h-5" />
-              )}
+            <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-amber-50 border border-amber-200 text-amber-700">
+              <Lock className="w-5 h-5" />
             </div>
             <div className="space-y-1">
               <h2 className="text-base font-bold text-slate-900">
-                {isAdmin && !isAdmisiDefault
-                  ? 'Akses Terbatas — Khusus Tim TU & Admisi Default'
-                  : 'Masukkan PIN Khusus Tim TU (1x di Awal)'}
+                Akses Khusus Admin
               </h2>
               <p className="text-xs text-slate-600 leading-relaxed">
-                {isAdmin && !isAdmisiDefault
-                  ? 'Fitur Keuangan Awal Tahun & Input Pembayaran hanya dapat diakses dan diinput oleh petugas Tim TU (terverifikasi PIN Khusus Tim TU) serta akun Admisi Default. Akun Admin terdaftar tidak memiliki akses input/keuangan TU.'
-                  : 'Masukkan 1 Kode PIN Khusus Tim TU yang diberikan oleh Admisi Default untuk menampilkan fitur Keuangan Awal Tahun dan membuka akses Input Pembayaran.'}
+                Menu Pembayaran Awal Tahun hanya dapat dibuka dan dikelola oleh Admin Default atau Email Admin terdata.
               </p>
             </div>
           </div>
-
-          {!isAdmin && onJoinWithTuPin && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setTuPinError(null);
-                setVerifyingTuPin(true);
-                try {
-                  await onJoinWithTuPin(tuPinInput);
-                  setTuPinInput('');
-                } catch (err) {
-                  setTuPinError(
-                    err instanceof Error
-                      ? err.message
-                      : 'Kode PIN Tim TU tidak sesuai.'
-                  );
-                } finally {
-                  setVerifyingTuPin(false);
-                }
-              }}
-              className="space-y-3 pt-1"
-            >
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="text"
-                  value={tuPinInput}
-                  onChange={(e) => setTuPinInput(e.target.value)}
-                  placeholder="Masukkan Kode PIN Khusus Tim TU..."
-                  className="flex-1 min-w-[200px] px-3.5 py-2.5 text-sm font-mono font-bold bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-teal-700 focus:bg-white"
-                />
-                <button
-                  type="submit"
-                  disabled={verifyingTuPin || tuPinInput.trim().length < 4}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>
-                    {verifyingTuPin ? 'Memverifikasi...' : 'Buka Keuangan TU'}
-                  </span>
-                </button>
-              </div>
-              {tuPinError && (
-                <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-                  {tuPinError}
-                </div>
-              )}
-              <p className="text-[11px] text-slate-500">
-                Cukup input 1x di awal. Setelah terverifikasi, akun Google Anda langsung terhubung ke fitur Keuangan Awal Tahun selama PIN belum diganti.
-              </p>
-            </form>
-          )}
         </div>
       </div>
     );
