@@ -33,6 +33,7 @@ interface SidebarProps {
     externalAll: number;
     doubtOrWithdrawn: number;
     leadsTotal: number;
+    siblingProspectsCount?: number;
   };
   santriCounts: {
     totalAll: number;
@@ -287,15 +288,32 @@ export function Sidebar({
                   {isLockedTu ? (
                     <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   ) : (
-                    typeof count === 'number' && (
-                      <span
-                        className={`font-mono text-xs tabular-nums ${
-                          active ? 'text-teal-100' : 'text-slate-400'
-                        }`}
-                      >
-                        {count}
-                      </span>
-                    )
+                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                      {id === 'leads' &&
+                        isAdmin &&
+                        typeof psbCounts.siblingProspectsCount === 'number' &&
+                        psbCounts.siblingProspectsCount > 0 && (
+                          <span
+                            title={`${psbCounts.siblingProspectsCount} prospek adik santri siap follow-up`}
+                            className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded ${
+                              active
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                            }`}
+                          >
+                            +{psbCounts.siblingProspectsCount} Adik
+                          </span>
+                        )}
+                      {typeof count === 'number' && (
+                        <span
+                          className={`font-mono text-xs tabular-nums ${
+                            active ? 'text-teal-100' : 'text-slate-400'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </span>
                   )}
                 </button>
               );

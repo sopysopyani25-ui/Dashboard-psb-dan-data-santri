@@ -30,8 +30,14 @@ import {
   LeadCategory,
   RegistrationStatus,
 } from '../types/psb';
+import {
+  SiblingProspectItem,
+  SiblingProspectStatus,
+  SiblingYearSummary,
+} from '../utils/siblingProspects';
 import { MonthlyRegistrationRecap } from './MonthlyRegistrationRecap';
 import { QuotaTargetModal } from './QuotaTargetModal';
+import { SiblingFollowUpSection } from './SiblingFollowUpSection';
 import { PaymentStatusBadge, StatusLabel } from './StatusLabel';
 
 interface OverviewViewProps {
@@ -51,6 +57,15 @@ interface OverviewViewProps {
     track?: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma'
   ) => void;
   onOpenNewLead: () => void;
+  siblingProspects?: SiblingProspectItem[];
+  siblingYearSummaries?: SiblingYearSummary[];
+  siblingAllYearsTotal?: number;
+  unscheduledSiblingCount?: number;
+  onChangeSiblingFollowUpStatus?: (
+    item: SiblingProspectItem,
+    status: SiblingProspectStatus
+  ) => Promise<void>;
+  onEnrollSibling?: (item: SiblingProspectItem) => void;
   quotaVersion?: number;
   onQuotaSaved?: () => void;
   masukBasis?: MasukBasis;
@@ -334,6 +349,12 @@ export function OverviewView({
   onSelectAcademicYear,
   onOpenNewApplicant,
   onOpenNewLead,
+  siblingProspects = [],
+  siblingYearSummaries = [],
+  siblingAllYearsTotal = 0,
+  unscheduledSiblingCount = 0,
+  onChangeSiblingFollowUpStatus,
+  onEnrollSibling,
   quotaVersion = 0,
   onQuotaSaved,
   masukBasis: controlledMasukBasis,
@@ -834,6 +855,21 @@ export function OverviewView({
           );
         })()}
       </div>
+
+      {!readOnly && onChangeSiblingFollowUpStatus && onEnrollSibling && (
+        <SiblingFollowUpSection
+          variant="compact"
+          activeYear={activeYear}
+          prospects={siblingProspects}
+          yearSummaries={siblingYearSummaries}
+          allYearsTotal={siblingAllYearsTotal}
+          unscheduledCount={unscheduledSiblingCount}
+          onSelectAcademicYear={onSelectAcademicYear}
+          onChangeStatus={onChangeSiblingFollowUpStatus}
+          onEnrollSibling={onEnrollSibling}
+          onOpenLeads={() => onNavigate('leads')}
+        />
+      )}
 
       {/* ACCORDION: TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX (11 KOLOM) */}
       <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">

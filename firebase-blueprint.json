@@ -694,6 +694,24 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "name", "pinHash", "createdAt"]
+    },
+    "SiblingFollowUp": {
+      "title": "SiblingFollowUp",
+      "description": "Status follow-up prospek adik santri yang jadwal masuk SMP IT / SMA IT-nya sesuai Tahun Ajaran PSB.",
+      "type": "object",
+      "properties": {
+        "prospectKey": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "targetYear": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "targetLevel": { "type": "string", "enum": ["SMP IT", "SMA IT"] },
+        "siblingName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "enum": ["belum_dihubungi", "sudah_dihubungi", "akan_daftar", "tidak_lanjut"]
+        },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prospectKey", "targetYear", "targetLevel", "siblingName", "status", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -768,6 +786,12 @@
         "$ref": "#/entities/TuMember"
       },
       "description": "Daftar akun petugas Tim TU yang telah memverifikasi Kode PIN Khusus Tim TU aktif."
+    },
+    "/siblingFollowUps/{followUpId}": {
+      "schema": {
+        "$ref": "#/entities/SiblingFollowUp"
+      },
+      "description": "Dokumen status follow-up prospek adik santri per Tahun Ajaran dan jenjang target."
     }
   }
 }

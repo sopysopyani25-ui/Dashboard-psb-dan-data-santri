@@ -123,6 +123,12 @@ import {
   updateAlumni,
 } from './services/santriService';
 import {
+  loadLocalSiblingFollowUps,
+  saveCloudSiblingFollowUpStatus,
+  saveLocalSiblingFollowUpStatus,
+  subscribeSiblingFollowUps,
+} from './services/siblingFollowUpService';
+import {
   loadTuTariffs,
   TuTariffConfig,
   UnitTariffs,
@@ -162,6 +168,14 @@ import {
   PromotionRollbackRecord,
   saveLastPromotionRollback,
 } from './utils/promotionPlanner';
+import {
+  buildSiblingApplicantInitialValues,
+  buildSiblingProspectRecap,
+  buildSiblingProspectsForYear,
+  SiblingFollowUpRecord,
+  SiblingProspectItem,
+  SiblingProspectStatus,
+} from './utils/siblingProspects';
 
 type PortalMode = 'hub' | 'psb' | 'santri' | 'alumni';
 
@@ -244,6 +258,9 @@ function DashboardShell() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [students, setStudents] = useState<ActiveStudent[]>([]);
   const [alumni, setAlumni] = useState<Alumni[]>([]);
+  const [siblingFollowUps, setSiblingFollowUps] = useState<
+    Record<string, SiblingFollowUpRecord>
+  >(() => loadLocalSiblingFollowUps());
   const [santriYearOverride, setSantriYearOverride] = useState<string>('AUTO');
   const [loadingData, setLoadingData] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -386,6 +403,7 @@ function DashboardShell() {
       setCloudAdminEmails([]);
       setReportPinInfo(null);
       setReportViewers([]);
+      setSiblingFollowUps({});
       setDataError(null);
       setLoadingData(false);
       return;
@@ -493,6 +511,12 @@ function DashboardShell() {
           setReportViewers([]);
         };
 
+    const unsubSiblingFollowUps = isAdmin
+      ? subscribeSiblingFollowUps((records) => setSiblingFollowUps(records))
+      : () => {
+          setSiblingFollowUps({});
+        };
+
     return () => {
       unsubApplicants();
       unsubLeads();
@@ -503,22 +527,46 @@ function DashboardShell() {
       unsubAdminEmails();
       unsubReportPin();
       unsubReportViewers();
+      unsubSiblingFollowUps();
     };
   }, [authReady, isCloudMode, uid, isAdmin, hasSharedReadAccess]);
 
-  // Combine configured years with any years found in records & paired Santri TA (-1 from 2027/2028+)
+  const siblingRecap = useMemo(() => {
+    if (!isAdmin) {
+      return {
+        allYearsTotal: 0,
+        yearSummaries: [],
+        unscheduledStudentSiblingsCount: 0,
+      };
+    }
+    return buildSiblingProspectRecap({
+      allStudents: students,
+      allApplicants: applicants,
+      followUpRecords: siblingFollowUps,
+    });
+  }, [isAdmin, students, applicants, siblingFollowUps]);
+
+  // Combine configured years with any years found in records & sibling prospect target years
   const availableYears = useMemo(() => {
     const dataYears = [
       ...applicants.map((a) => a.academicYear),
       ...leads.map((l) => l.academicYear),
       ...students.map((s) => s.academicYear),
+      ...siblingRecap.yearSummaries.map((s) => s.year),
       ...(taConfig.activeYear !== 'ALL' &&
       isPairedCyclePsbYear(taConfig.activeYear)
         ? [shiftAcademicYear(taConfig.activeYear, -1)]
         : []),
     ];
     return sortAcademicYears([...taConfig.years, ...dataYears]);
-  }, [taConfig.years, taConfig.activeYear, applicants, leads, students]);
+  }, [
+    taConfig.years,
+    taConfig.activeYear,
+    applicants,
+    leads,
+    students,
+    siblingRecap.yearSummaries,
+  ]);
 
   // PSB 2027/2028+ runs +1 year ahead of Santri Aktif 2026/2027+; 2025/2026-2026/2027 PSB are standalone basis data
   const pairedSantriYear = useMemo(
@@ -544,6 +592,16 @@ function DashboardShell() {
     if (santriEffectiveYear === 'ALL') return students;
     return students.filter((s) => s.academicYear === santriEffectiveYear);
   }, [students, santriEffectiveYear]);
+
+  const siblingProspects = useMemo(() => {
+    if (!isAdmin) return [];
+    return buildSiblingProspectsForYear({
+      selectedAcademicYear: taConfig.activeYear,
+      allStudents: students,
+      allApplicants: applicants,
+      followUpRecords: siblingFollowUps,
+    });
+  }, [isAdmin, taConfig.activeYear, students, applicants, siblingFollowUps]);
 
   const defaultFormYear =
     taConfig.activeYear === 'ALL'
@@ -614,6 +672,18 @@ function DashboardShell() {
     }
   };
 
+  const handleSelectPsbAcademicYear = (yr: string) => {
+    const nextYears =
+      yr === 'ALL'
+        ? taConfig.years
+        : sortAcademicYears([...taConfig.years, yr]);
+    handleUpdateTaConfig({
+      ...taConfig,
+      years: nextYears,
+      activeYear: yr,
+    });
+  };
+
   const handleQuotaSaved = () => {
     if (isCloudMode && isAdmin) {
       saveCloudWorkspaceSettings(taConfig).catch(() => {});
@@ -636,6 +706,48 @@ function DashboardShell() {
     if (isCloudMode && isAdmin) {
       await saveCloudTuTariffs(taConfig, nextConfig);
     }
+  };
+
+  const handleChangeSiblingFollowUpStatus = async (
+    item: SiblingProspectItem,
+    status: SiblingProspectStatus
+  ) => {
+    if (!isAdmin) return;
+    setDataError(null);
+    const updatedBy = user?.displayName || user?.email || 'Admin';
+    const record: SiblingFollowUpRecord = {
+      prospectKey: item.prospectKey,
+      targetYear: item.targetYear,
+      targetLevel: item.targetLevel,
+      siblingName: item.siblingName,
+      status,
+      updatedBy,
+    };
+
+    if (isCloudMode) {
+      try {
+        await saveCloudSiblingFollowUpStatus(record);
+      } catch (err) {
+        setDataError(
+          formatFirestoreErrorForUi(
+            err,
+            'Gagal memperbarui status follow-up adik santri.'
+          )
+        );
+      }
+      return;
+    }
+
+    const next = saveLocalSiblingFollowUpStatus(record);
+    setSiblingFollowUps(next);
+  };
+
+  const handleEnrollSibling = (item: SiblingProspectItem) => {
+    if (!isAdmin) return;
+    setEditingApplicant(null);
+    setConvertingLeadId(null);
+    setApplicantInitialValues(buildSiblingApplicantInitialValues(item));
+    setApplicantModalOpen(true);
   };
 
   // PSB Applicant Handlers
@@ -1140,9 +1252,7 @@ function DashboardShell() {
           totalAllApplicantsCount={applicants.length}
           quotaVersion={quotaVersion}
           loading={loadingData}
-          onChangeActiveYear={(yr) =>
-            handleUpdateTaConfig({ ...taConfig, activeYear: yr })
-          }
+          onChangeActiveYear={handleSelectPsbAcademicYear}
           onOpenTaModal={() => {
             if (isAdmin) setTaModalOpen(true);
           }}
@@ -1168,6 +1278,7 @@ function DashboardShell() {
               externalAll: externalCount,
               doubtOrWithdrawn: doubtOrWithdrawnCount,
               leadsTotal: scopedLeads.length,
+              siblingProspectsCount: siblingProspects.length,
             }}
             santriCounts={{
               totalAll: scopedStudents.length,
@@ -1230,10 +1341,7 @@ function DashboardShell() {
                       aria-label="Pilih Tahun Ajaran PSB"
                       value={taConfig.activeYear}
                       onChange={(e) =>
-                        handleUpdateTaConfig({
-                          ...taConfig,
-                          activeYear: e.target.value,
-                        })
+                        handleSelectPsbAcademicYear(e.target.value)
                       }
                       className="bg-white text-xs font-mono font-bold text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 focus:outline-none focus:border-teal-700 cursor-pointer"
                     >
@@ -1559,11 +1667,19 @@ function DashboardShell() {
                       otherYearSummaries={otherYearSummaries}
                       loading={loadingData}
                       onNavigate={setActiveView}
-                      onSelectAcademicYear={(yr) =>
-                        handleUpdateTaConfig({ ...taConfig, activeYear: yr })
-                      }
+                      onSelectAcademicYear={handleSelectPsbAcademicYear}
                       onOpenNewApplicant={handleOpenNewApplicant}
                       onOpenNewLead={() => handleOpenNewLead()}
+                      siblingProspects={siblingProspects}
+                      siblingYearSummaries={siblingRecap.yearSummaries}
+                      siblingAllYearsTotal={siblingRecap.allYearsTotal}
+                      unscheduledSiblingCount={
+                        siblingRecap.unscheduledStudentSiblingsCount
+                      }
+                      onChangeSiblingFollowUpStatus={
+                        handleChangeSiblingFollowUpStatus
+                      }
+                      onEnrollSibling={handleEnrollSibling}
                       quotaVersion={quotaVersion}
                       onQuotaSaved={handleQuotaSaved}
                       masukBasis={masukBasis}
@@ -1626,6 +1742,18 @@ function DashboardShell() {
                   {activeView === 'leads' && (
                     <LeadsView
                       leads={scopedLeads}
+                      activeYear={taConfig.activeYear}
+                      siblingProspects={siblingProspects}
+                      siblingYearSummaries={siblingRecap.yearSummaries}
+                      siblingAllYearsTotal={siblingRecap.allYearsTotal}
+                      unscheduledSiblingCount={
+                        siblingRecap.unscheduledStudentSiblingsCount
+                      }
+                      onSelectAcademicYear={handleSelectPsbAcademicYear}
+                      onChangeSiblingFollowUpStatus={
+                        handleChangeSiblingFollowUpStatus
+                      }
+                      onEnrollSibling={handleEnrollSibling}
                       readOnly={readOnly}
                       onAddNew={handleOpenNewLead}
                       onEdit={handleOpenEditLead}
@@ -1659,6 +1787,13 @@ function DashboardShell() {
                       leads={scopedLeads}
                       activeYear={taConfig.activeYear}
                       tuTariffs={tuTariffs}
+                      siblingYearSummaries={siblingRecap.yearSummaries}
+                      siblingAllYearsTotal={siblingRecap.allYearsTotal}
+                      unscheduledSiblingCount={
+                        siblingRecap.unscheduledStudentSiblingsCount
+                      }
+                      onSelectAcademicYear={handleSelectPsbAcademicYear}
+                      onOpenLeads={() => setActiveView('leads')}
                       readOnly={readOnly}
                     />
                   )}

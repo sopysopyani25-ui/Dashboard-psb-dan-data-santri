@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import {
   Applicant,
   computeAnnualFeeSummary,
@@ -19,6 +19,7 @@ import {
   loadTuTariffs,
   TuTariffConfig,
 } from '../services/tuFinanceService';
+import { SiblingYearSummary } from '../utils/siblingProspects';
 import { resolveApplicantMonthKey } from './MonthlyRegistrationRecap';
 
 interface AnalyticsViewProps {
@@ -26,6 +27,11 @@ interface AnalyticsViewProps {
   leads: Lead[];
   activeYear?: string;
   tuTariffs?: TuTariffConfig;
+  siblingYearSummaries?: SiblingYearSummary[];
+  siblingAllYearsTotal?: number;
+  unscheduledSiblingCount?: number;
+  onSelectAcademicYear?: (year: string) => void;
+  onOpenLeads?: () => void;
   readOnly?: boolean;
 }
 
@@ -143,6 +149,11 @@ export function AnalyticsView({
   leads,
   activeYear,
   tuTariffs,
+  siblingYearSummaries = [],
+  siblingAllYearsTotal = 0,
+  unscheduledSiblingCount = 0,
+  onSelectAcademicYear,
+  onOpenLeads,
   readOnly = false,
 }: AnalyticsViewProps) {
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
@@ -1073,6 +1084,115 @@ export function AnalyticsView({
           </div>
         );
       })()}
+
+      {!readOnly && (
+        <div className="bg-white border border-amber-200 rounded-xl overflow-hidden">
+          <div className="px-6 py-4 bg-amber-50/80 border-b border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                🔔 Rekap Prospek Adik Santri per Tahun Ajaran (PSB Lanjutan)
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                Rekap otomatis adik kandung dari Santri Aktif &amp; Pendaftar PSB berdasarkan estimasi masuk SMP IT (Tahun Lahir + 12) &amp; SMA IT (Tahun Lahir + 15) · Total lintas TA:{' '}
+                <span className="font-bold text-slate-900 font-mono">
+                  {siblingAllYearsTotal}
+                </span>{' '}
+                prospek unik
+              </p>
+            </div>
+            {onOpenLeads && (
+              <button
+                type="button"
+                onClick={onOpenLeads}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Buka Daftar Follow-Up (Input Lead)</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {siblingYearSummaries.length === 0 ? (
+            <div className="p-6 text-xs text-slate-500">
+              Belum ada prospek adik santri yang memiliki tahun lahir atau target TA PSB tercatat.
+              {unscheduledSiblingCount > 0 && (
+                <>
+                  {' '}
+                  Terdapat <span className="font-semibold text-amber-900">{unscheduledSiblingCount}</span> data saudara di Santri Aktif yang belum diisi Tahun Lahir / Target TA.
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-2.5 px-4">Tahun Ajaran Target</th>
+                    <th className="py-2.5 px-4 text-center">Target SMP IT</th>
+                    <th className="py-2.5 px-4 text-center">Target SMA IT</th>
+                    <th className="py-2.5 px-4 text-center">Total Prospek</th>
+                    <th className="py-2.5 px-4 text-center">Belum Dihubungi</th>
+                    <th className="py-2.5 px-4 text-center">Sudah Dihubungi</th>
+                    <th className="py-2.5 px-4 text-center">Akan Daftar</th>
+                    <th className="py-2.5 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {siblingYearSummaries.map((row) => {
+                    const isCurrent = activeYear === row.year;
+                    return (
+                      <tr
+                        key={row.year}
+                        className={isCurrent ? 'bg-teal-50/50' : 'hover:bg-slate-50/70'}
+                      >
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
+                          TA {row.year}
+                          {isCurrent && (
+                            <span className="ml-2 inline-flex items-center px-1.5 py-0.5 text-[10px] font-sans font-bold bg-teal-100 text-teal-800 rounded">
+                              TA Aktif
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums text-sky-800 font-semibold">
+                          {row.smpCount}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums text-indigo-800 font-semibold">
+                          {row.smaCount}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums font-bold text-slate-900">
+                          {row.total}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums text-amber-900 font-semibold">
+                          {row.belumDihubungi}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums text-sky-800 font-semibold">
+                          {row.sudahDihubungi}
+                        </td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums text-emerald-800 font-semibold">
+                          {row.akanDaftar}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectAcademicYear?.(row.year);
+                              onOpenLeads?.();
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors cursor-pointer"
+                          >
+                            <span>Lihat &amp; Follow-Up</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

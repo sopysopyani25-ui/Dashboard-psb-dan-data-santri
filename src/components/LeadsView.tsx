@@ -14,10 +14,27 @@ import {
   LeadCategory,
   TRACK_LABELS,
 } from '../types/psb';
+import {
+  SiblingProspectItem,
+  SiblingProspectStatus,
+  SiblingYearSummary,
+} from '../utils/siblingProspects';
+import { SiblingFollowUpSection } from './SiblingFollowUpSection';
 import { LeadCategoryText, LeadFollowUpText } from './StatusLabel';
 
 interface LeadsViewProps {
   leads: Lead[];
+  activeYear?: string;
+  siblingProspects?: SiblingProspectItem[];
+  siblingYearSummaries?: SiblingYearSummary[];
+  siblingAllYearsTotal?: number;
+  unscheduledSiblingCount?: number;
+  onSelectAcademicYear?: (year: string) => void;
+  onChangeSiblingFollowUpStatus?: (
+    item: SiblingProspectItem,
+    status: SiblingProspectStatus
+  ) => Promise<void>;
+  onEnrollSibling?: (item: SiblingProspectItem) => void;
   onAddNew: (defaultCategory?: LeadCategory) => void;
   onEdit: (lead: Lead) => void;
   onConvertToApplicant: (lead: Lead) => void;
@@ -54,6 +71,14 @@ function buildLeadWhatsAppUrl(lead: Lead): string {
 
 export function LeadsView({
   leads,
+  activeYear = 'ALL',
+  siblingProspects = [],
+  siblingYearSummaries = [],
+  siblingAllYearsTotal = 0,
+  unscheduledSiblingCount = 0,
+  onSelectAcademicYear,
+  onChangeSiblingFollowUpStatus,
+  onEnrollSibling,
   onAddNew,
   onEdit,
   onConvertToApplicant,
@@ -142,6 +167,20 @@ export function LeadsView({
           );
         })}
       </div>
+
+      {!readOnly && onChangeSiblingFollowUpStatus && onEnrollSibling && (
+        <SiblingFollowUpSection
+          variant="full"
+          activeYear={activeYear}
+          prospects={siblingProspects}
+          yearSummaries={siblingYearSummaries}
+          allYearsTotal={siblingAllYearsTotal}
+          unscheduledCount={unscheduledSiblingCount}
+          onSelectAcademicYear={onSelectAcademicYear}
+          onChangeStatus={onChangeSiblingFollowUpStatus}
+          onEnrollSibling={onEnrollSibling}
+        />
+      )}
 
       {/* Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
