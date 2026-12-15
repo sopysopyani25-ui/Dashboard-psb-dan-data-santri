@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
-  ChevronDown,
-  FileCheck2,
   Plus,
   SlidersHorizontal,
   UserPlus,
-  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -15,57 +12,39 @@ import {
   saveQuotaTargetsForYear,
 } from '../services/quotaService';
 import {
-  getApplicantAnnualFeeBasis,
-  loadTuTariffs,
-  TuTariffConfig,
-} from '../services/tuFinanceService';
-import {
   ActiveView,
   Applicant,
-  computeAnnualFeeSummary,
-  computeReRegistrationDocsProgress,
   DEFAULT_ACADEMIC_YEAR,
   formatRupiah,
-  getRaguDefinition,
   LEAD_CATEGORY_LABELS,
   Lead,
   LeadCategory,
-  RAGU_DEFINITION_EKSTERNAL,
-  RAGU_DEFINITION_INTERNAL,
   RegistrationStatus,
 } from '../types/psb';
 import { MonthlyRegistrationRecap } from './MonthlyRegistrationRecap';
 import { QuotaTargetModal } from './QuotaTargetModal';
 import { PaymentStatusBadge, StatusLabel } from './StatusLabel';
 
-export const MASUK_BASIS_STORAGE_KEY = 'psb_masuk_basis_v2';
-export type MasukBasis = 'diterima_only' | 'exclude_ragu';
-
-export function loadMasukBasis(): MasukBasis {
-  try {
-    const val = localStorage.getItem(MASUK_BASIS_STORAGE_KEY);
-    if (val === 'exclude_ragu' || val === 'diterima_only') return val;
-  } catch {
-    // ignore storage errors
-  }
-  return 'diterima_only';
-}
-
 interface OverviewViewProps {
   applicants: Applicant[];
   leads: Lead[];
   activeYear: string;
   availableYears: string[];
+  otherYearSummaries?: Array<{
+    year: string;
+    applicantCount: number;
+    leadCount: number;
+  }>;
   loading: boolean;
-  masukBasis?: MasukBasis;
-  tuTariffs?: TuTariffConfig;
   onNavigate: (view: ActiveView) => void;
+  onSelectAcademicYear?: (year: string) => void;
   onOpenNewApplicant: (
     track?: 'internal_sma' | 'eksternal_smp' | 'eksternal_sma'
   ) => void;
   onOpenNewLead: () => void;
   quotaVersion?: number;
   onQuotaSaved?: () => void;
+  masukBasis?: MasukBasis;
 }
 
 interface GenderSplit {
@@ -87,11 +66,6 @@ function countByGender(list: Applicant[]): GenderSplit {
 function formatPercent(part: number, whole: number): string {
   if (whole === 0) return '0.0%';
   return `${((part / whole) * 100).toFixed(1)}%`;
-}
-
-function calcPercentNumber(part: number, whole: number): number {
-  if (whole <= 0) return 0;
-  return Math.min(100, Math.max(0, (part / whole) * 100));
 }
 
 function calcShortage(target: number, current: number): {
@@ -118,35 +92,25 @@ function calcShortage(target: number, current: number): {
   };
 }
 
-function getApplicantRecencyMs(a: Applicant): number {
-  if (a.updatedAt) return a.updatedAt.toMillis();
-  if (a.createdAt) return a.createdAt.toMillis();
-  const parsed = Date.parse(a.registrationDate || '');
-  return Number.isFinite(parsed) ? parsed : 0;
+function calcProgressWidth(part: number, whole: number): number {
+  if (whole <= 0) return 0;
+  return Math.min(100, Math.max(0, (part / whole) * 100));
 }
 
-interface ExecutiveCardProps {
-  title: string;
-  subtitle: string;
-  masukTotal: number;
-  targetTotal: number;
-  masukPutra: number;
-  targetPutra: number;
-  masukPutri: number;
-  targetPutri: number;
-  accent: 'teal' | 'sky' | 'indigo';
-  footnote?: string;
-}
+export const MASUK_BASIS_STORAGE_KEY = 'psb_masuk_basis_v2';
+export type MasukBasis = 'exclude_ragu' | 'diterima_only';
 
-const CARD_ACCENT_STYLES: Record<
-  ExecutiveCardProps['accent'],
-  {
-    bar: string;
-    putraBar: string;
-    putriBar: string;
-    percentText: string;
+export function loadMasukBasis(): MasukBasis {
+  try {
+    const val = localStorage.getItem(MASUK_BASIS_STORAGE_KEY);
+    if (val === 'exclude_ragu' || val === 'diterima_only') return val;
+  } catch {
+    // ignore storage errors
   }
-> = {
+  return 'diterima_only';
+}
+
+const SUMMARY_ACCENT_STYLES = {
   teal: {
     bar: 'bg-teal-600',
     putraBar: 'bg-teal-600',
@@ -165,9 +129,22 @@ const CARD_ACCENT_STYLES: Record<
     putriBar: 'bg-violet-600',
     percentText: 'text-indigo-700',
   },
-};
+} as const;
 
-function ExecutiveQuotaCard({
+interface QuotaSummaryCardProps {
+  title: string;
+  subtitle: string;
+  masukTotal: number;
+  targetTotal: number;
+  masukPutra: number;
+  targetPutra: number;
+  masukPutri: number;
+  targetPutri: number;
+  accent: keyof typeof SUMMARY_ACCENT_STYLES;
+  footnote?: string;
+}
+
+function QuotaSummaryCard({
   title,
   subtitle,
   masukTotal,
@@ -178,19 +155,18 @@ function ExecutiveQuotaCard({
   targetPutri,
   accent,
   footnote,
-}: ExecutiveCardProps) {
-  const styles = CARD_ACCENT_STYLES[accent];
-  const pctTotal = calcPercentNumber(masukTotal, targetTotal);
-  const shortageTotal = calcShortage(targetTotal, masukTotal);
-  const shortagePutra = calcShortage(targetPutra, masukPutra);
-  const shortagePutri = calcShortage(targetPutri, masukPutri);
-  const pctPutra = calcPercentNumber(masukPutra, targetPutra);
-  const pctPutri = calcPercentNumber(masukPutri, targetPutri);
+}: QuotaSummaryCardProps) {
+  const styles = SUMMARY_ACCENT_STYLES[accent];
+  const pctWidth = calcProgressWidth(masukTotal, targetTotal);
+  const totalShortage = calcShortage(targetTotal, masukTotal);
+  const putraShortage = calcShortage(targetPutra, masukPutra);
+  const putriShortage = calcShortage(targetPutri, masukPutri);
+  const putraWidth = calcProgressWidth(masukPutra, targetPutra);
+  const putriWidth = calcProgressWidth(masukPutri, targetPutri);
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
       <div className="space-y-2">
-        {/* Card Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 leading-tight truncate">
@@ -210,7 +186,6 @@ function ExecutiveQuotaCard({
           </div>
         </div>
 
-        {/* Large Masuk / Target Number */}
         <div className="flex items-baseline gap-1 font-mono tabular-nums">
           <span className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-none">
             {masukTotal}
@@ -223,27 +198,26 @@ function ExecutiveQuotaCard({
           </span>
         </div>
 
-        {/* Progress Bar & Remaining Shortage */}
         <div className="space-y-1">
           <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
-                shortageTotal.fulfilled ? 'bg-emerald-600' : styles.bar
+                totalShortage.fulfilled ? 'bg-emerald-600' : styles.bar
               }`}
-              style={{ width: `${pctTotal}%` }}
+              style={{ width: `${pctWidth}%` }}
             />
           </div>
           <div className="flex items-center justify-between gap-1.5 text-[11px]">
             <span
               className={`font-semibold tabular-nums truncate ${
-                shortageTotal.fulfilled ? 'text-emerald-700' : 'text-amber-700'
+                totalShortage.fulfilled ? 'text-emerald-700' : 'text-amber-700'
               }`}
             >
-              {shortageTotal.fulfilled
-                ? shortageTotal.surplus > 0
-                  ? `Terpenuhi (+${shortageTotal.surplus})`
+              {totalShortage.fulfilled
+                ? totalShortage.surplus > 0
+                  ? `Terpenuhi (+${totalShortage.surplus})`
                   : 'Target terpenuhi'
-                : `Kurang ${shortageTotal.remaining} santri`}
+                : `Kurang ${totalShortage.remaining} santri`}
             </span>
             {footnote && (
               <span className="text-[10.5px] text-slate-500 tabular-nums shrink-0">
@@ -254,7 +228,6 @@ function ExecutiveQuotaCard({
         </div>
       </div>
 
-      {/* 2 Concise Rows: Putra (Ikhwan) & Putri (Akhwat) */}
       <div className="border-t border-slate-100 pt-2.5 space-y-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -267,23 +240,23 @@ function ExecutiveQuotaCard({
               </span>
               <span
                 className={`text-[10.5px] font-semibold ${
-                  shortagePutra.fulfilled ? 'text-emerald-700' : 'text-amber-700'
+                  putraShortage.fulfilled ? 'text-emerald-700' : 'text-amber-700'
                 }`}
               >
-                {shortagePutra.fulfilled
-                  ? shortagePutra.surplus > 0
-                    ? `+${shortagePutra.surplus}`
+                {putraShortage.fulfilled
+                  ? putraShortage.surplus > 0
+                    ? `+${putraShortage.surplus}`
                     : 'Pas'
-                  : `-${shortagePutra.remaining}`}
+                  : `-${putraShortage.remaining}`}
               </span>
             </div>
           </div>
           <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
-                shortagePutra.fulfilled ? 'bg-emerald-600' : styles.putraBar
+                putraShortage.fulfilled ? 'bg-emerald-600' : styles.putraBar
               }`}
-              style={{ width: `${pctPutra}%` }}
+              style={{ width: `${putraWidth}%` }}
             />
           </div>
         </div>
@@ -299,23 +272,23 @@ function ExecutiveQuotaCard({
               </span>
               <span
                 className={`text-[10.5px] font-semibold ${
-                  shortagePutri.fulfilled ? 'text-emerald-700' : 'text-amber-700'
+                  putriShortage.fulfilled ? 'text-emerald-700' : 'text-amber-700'
                 }`}
               >
-                {shortagePutri.fulfilled
-                  ? shortagePutri.surplus > 0
-                    ? `+${shortagePutri.surplus}`
+                {putriShortage.fulfilled
+                  ? putriShortage.surplus > 0
+                    ? `+${putriShortage.surplus}`
                     : 'Pas'
-                  : `-${shortagePutri.remaining}`}
+                  : `-${putriShortage.remaining}`}
               </span>
             </div>
           </div>
           <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
-                shortagePutri.fulfilled ? 'bg-emerald-600' : styles.putriBar
+                putriShortage.fulfilled ? 'bg-emerald-600' : styles.putriBar
               }`}
-              style={{ width: `${pctPutri}%` }}
+              style={{ width: `${putriWidth}%` }}
             />
           </div>
         </div>
@@ -329,20 +302,21 @@ export function OverviewView({
   leads,
   activeYear,
   availableYears,
+  otherYearSummaries = [],
   loading,
-  masukBasis = 'diterima_only',
-  tuTariffs,
   onNavigate,
+  onSelectAcademicYear,
   onOpenNewApplicant,
   onOpenNewLead,
   quotaVersion = 0,
   onQuotaSaved,
+  masukBasis: controlledMasukBasis,
 }: OverviewViewProps) {
   const [targets, setTargets] = useState<PsbQuotaTargets>(() =>
     loadQuotaTargetsForYear(activeYear, availableYears)
   );
-  const [showQuotaMatrix, setShowQuotaMatrix] = useState(false);
-  const [showAllDoubtWithdrawn, setShowAllDoubtWithdrawn] = useState(false);
+  const [internalMasukBasis] = useState<MasukBasis>(loadMasukBasis);
+  const masukBasis = controlledMasukBasis ?? internalMasukBasis;
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [rekapShortcut, setRekapShortcut] = useState<{
     title: string;
@@ -373,7 +347,7 @@ export function OverviewView({
   const externalSmpList = applicants.filter((a) => a.track === 'eksternal_smp');
   const externalSmaList = applicants.filter((a) => a.track === 'eksternal_sma');
 
-  // Active incoming count based on selected Masuk calculation mode (Ragu & Mundur selalu dikeluarkan)
+  // Active incoming count based on selected Masuk calculation mode
   const isActiveSeat = (a: Applicant) => {
     if (masukBasis === 'exclude_ragu') {
       return a.status !== 'mengundurkan_diri' && a.status !== 'ragu';
@@ -381,61 +355,10 @@ export function OverviewView({
     return a.status === 'diterima';
   };
 
-  const diterimaApplicants = applicants.filter((a) => a.status === 'diterima');
-  const countDiterimaOnly = diterimaApplicants.length;
-  const raguTotalCount = applicants.filter((a) => a.status === 'ragu').length;
-  const resolvedTariffs = tuTariffs || loadTuTariffs();
-  const effectiveTariffYear =
-    activeYear === 'ALL' ? DEFAULT_ACADEMIC_YEAR : activeYear;
-
-  let tuLunasInternalCount = 0;
-  let tuDiterimaInternalCount = 0;
-  let tuLunasEksternalCount = 0;
-  let tuDiterimaEksternalCount = 0;
-  let tuDocsCompleteCount = 0;
-
-  for (const applicant of diterimaApplicants) {
-    const basis = getApplicantAnnualFeeBasis(resolvedTariffs, {
-      track: applicant.track,
-      gender: applicant.gender,
-      academicYear: applicant.academicYear || effectiveTariffYear,
-    });
-    const feeSummary = computeAnnualFeeSummary(
-      applicant,
-      basis.baseTariff,
-      basis.uangBangunanBase
-    );
-    const isLunas =
-      applicant.paymentStatus === 'lunas_daftar_ulang' ||
-      feeSummary.progressPct >= 100;
-    const isDocsComplete = computeReRegistrationDocsProgress(
-      applicant.reRegistrationDocs,
-      applicant.track
-    ).isComplete;
-
-    if (applicant.track === 'internal_sma') {
-      tuDiterimaInternalCount += 1;
-      if (isLunas) tuLunasInternalCount += 1;
-    } else {
-      tuDiterimaEksternalCount += 1;
-      if (isLunas) tuLunasEksternalCount += 1;
-    }
-    if (isDocsComplete) tuDocsCompleteCount += 1;
-  }
-
-  const tuLunasCount = tuLunasInternalCount + tuLunasEksternalCount;
-  const tuBelumLunasInternalCount = Math.max(
-    0,
-    tuDiterimaInternalCount - tuLunasInternalCount
-  );
-  const tuBelumLunasEksternalCount = Math.max(
-    0,
-    tuDiterimaEksternalCount - tuLunasEksternalCount
-  );
-  const tuKurangBerkasCount = Math.max(
-    0,
-    countDiterimaOnly - tuDocsCompleteCount
-  );
+  const countDiterimaOnly = applicants.filter(
+    (a) => a.status === 'diterima'
+  ).length;
+  const countRaguOnly = applicants.filter((a) => a.status === 'ragu').length;
 
   const activeInternal = countByGender(internalList.filter(isActiveSeat));
   const activeEksSmp = countByGender(externalSmpList.filter(isActiveSeat));
@@ -561,32 +484,22 @@ export function OverviewView({
     {} as Record<LeadCategory, number>
   );
 
-  const doubtAndWithdrawn = applicants
-    .filter((a) => a.status === 'ragu' || a.status === 'mengundurkan_diri')
-    .sort((a, b) => getApplicantRecencyMs(b) - getApplicantRecencyMs(a));
-  const visibleDoubtAndWithdrawn = showAllDoubtWithdrawn
-    ? doubtAndWithdrawn
-    : doubtAndWithdrawn.slice(0, 3);
+  const doubtAndWithdrawn = applicants.filter(
+    (a) => a.status === 'ragu' || a.status === 'mengundurkan_diri'
+  );
 
   if (loading) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-44 bg-white border border-slate-200 rounded-xl p-4 animate-pulse"
+              className="h-28 bg-white border border-slate-200 rounded-xl p-4 animate-pulse"
             />
           ))}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {[1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-24 bg-white border border-slate-200 rounded-xl p-4 animate-pulse"
-            />
-          ))}
-        </div>
+        <div className="h-60 bg-white border border-slate-200 rounded-xl p-6 animate-pulse" />
         <div className="h-60 bg-white border border-slate-200 rounded-xl p-6 animate-pulse" />
       </div>
     );
@@ -601,40 +514,78 @@ export function OverviewView({
   return (
     <div className="space-y-5">
       {isEmpty && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
-              Belum Ada Data Pendaftar untuk{' '}
-              {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
-            </h2>
-            <p className="text-xs text-slate-600 max-w-2xl">
-              Target kuota per jenjang & gender sudah tampil di bawah. Mulai tambahkan pendaftar internal kelas 9, pendaftar eksternal SMP/SMA, atau kontak leads wali santri baru.
-            </p>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Belum Ada Data Pendaftar untuk{' '}
+                {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
+              </h2>
+              <p className="text-xs text-slate-600 max-w-2xl">
+                Target kuota per jenjang &amp; gender sudah tampil di bawah. Mulai tambahkan pendaftar internal kelas 9, pendaftar eksternal SMP/SMA, atau kontak leads wali santri baru.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onOpenNewApplicant()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Pendaftar</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenNewLead}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Input Lead</span>
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onOpenNewApplicant()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Tambah Pendaftar</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenNewLead}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Input Lead</span>
-            </button>
-          </div>
+
+          {otherYearSummaries.length > 0 && onSelectAcademicYear && (
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="text-xs text-amber-950 leading-relaxed">
+                <span className="font-bold">Data sudah tersimpan di Tahun Ajaran lain:</span>{' '}
+                {otherYearSummaries
+                  .map(
+                    (s) =>
+                      `TA ${s.year} (${s.applicantCount} pendaftar${s.leadCount > 0 ? `, ${s.leadCount} leads` : ''})`
+                  )
+                  .join(' · ')}
+                . Klik untuk membuka datanya langsung.
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {otherYearSummaries.map((s) => (
+                  <button
+                    key={s.year}
+                    type="button"
+                    onClick={() => onSelectAcademicYear(s.year)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-900 text-white text-xs font-semibold rounded-lg hover:bg-amber-800 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>
+                      Buka TA {s.year} ({s.applicantCount})
+                    </span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onSelectAcademicYear('ALL')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 text-amber-950 text-xs font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Tampilkan Semua TA</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* 3 KARTU RINGKASAN EKSEKUTIF (FOKUS PIMPINAN & KEPALA BIDANG ASRAMA) */}
+      {/* 3-CARD TARGET SUMMARY STRIP */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <ExecutiveQuotaCard
+        <QuotaSummaryCard
           title="Total Gabungan"
           subtitle="Seluruh PSB (SMP IT + SMA IT)"
           masukTotal={activeAll.total}
@@ -648,13 +599,13 @@ export function OverviewView({
             masukBasis !== 'diterima_only' &&
             activeAll.total !== countDiterimaOnly
               ? `${countDiterimaOnly} Diterima`
-              : raguTotalCount > 0
-                ? `${raguTotalCount} Ragu (terpisah)`
+              : countRaguOnly > 0
+                ? `${countRaguOnly} Ragu (terpisah)`
                 : undefined
           }
         />
 
-        <ExecutiveQuotaCard
+        <QuotaSummaryCard
           title="SMP IT"
           subtitle="Jalur Eksternal"
           masukTotal={activeEksSmp.total}
@@ -666,12 +617,20 @@ export function OverviewView({
           accent="sky"
         />
 
-        {/* Card 3: SMA IT (Total Gabungan atas + rincian terpisah Internal IX & Eksternal) */}
         {(() => {
-          const smaTotalPct = calcPercentNumber(activeTotalSma.total, targetSmaTotal);
-          const smaTotalShortage = calcShortage(targetSmaTotal, activeTotalSma.total);
-          const intPct = calcPercentNumber(activeInternal.total, targetInternalSmaTotal);
-          const eksPct = calcPercentNumber(activeEksSma.total, targetEksternalSmaTotal);
+          const smaPctWidth = calcProgressWidth(
+            activeTotalSma.total,
+            targetSmaTotal
+          );
+          const smaShortage = calcShortage(targetSmaTotal, activeTotalSma.total);
+          const intWidth = calcProgressWidth(
+            activeInternal.total,
+            targetInternalSmaTotal
+          );
+          const eksWidth = calcProgressWidth(
+            activeEksSma.total,
+            targetEksternalSmaTotal
+          );
 
           return (
             <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
@@ -689,7 +648,9 @@ export function OverviewView({
                     <div className="text-base sm:text-lg font-bold font-mono tabular-nums leading-none text-indigo-700">
                       {formatPercent(activeTotalSma.total, targetSmaTotal)}
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">capaian</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      capaian
+                    </div>
                   </div>
                 </div>
 
@@ -709,32 +670,29 @@ export function OverviewView({
                   <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        smaTotalShortage.fulfilled
-                          ? 'bg-emerald-600'
-                          : 'bg-indigo-600'
+                        smaShortage.fulfilled ? 'bg-emerald-600' : 'bg-indigo-600'
                       }`}
-                      style={{ width: `${smaTotalPct}%` }}
+                      style={{ width: `${smaPctWidth}%` }}
                     />
                   </div>
                   <div className="text-[11px]">
                     <span
                       className={`font-semibold tabular-nums ${
-                        smaTotalShortage.fulfilled
+                        smaShortage.fulfilled
                           ? 'text-emerald-700'
                           : 'text-amber-700'
                       }`}
                     >
-                      {smaTotalShortage.fulfilled
-                        ? smaTotalShortage.surplus > 0
-                          ? `Terpenuhi (+${smaTotalShortage.surplus})`
+                      {smaShortage.fulfilled
+                        ? smaShortage.surplus > 0
+                          ? `Terpenuhi (+${smaShortage.surplus})`
                           : 'Target terpenuhi'
-                        : `Kurang ${smaTotalShortage.remaining} santri`}
+                        : `Kurang ${smaShortage.remaining} santri`}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Rincian Terpisah: SMA Internal IX & SMA Eksternal */}
               <div className="border-t border-slate-100 pt-2.5 space-y-2">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -746,14 +704,17 @@ export function OverviewView({
                         {activeInternal.total}/{targetInternalSmaTotal}
                       </span>
                       <span className="text-[10.5px] font-semibold text-indigo-700">
-                        {formatPercent(activeInternal.total, targetInternalSmaTotal)}
+                        {formatPercent(
+                          activeInternal.total,
+                          targetInternalSmaTotal
+                        )}
                       </span>
                     </div>
                   </div>
                   <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-indigo-600 rounded-full transition-all duration-300"
-                      style={{ width: `${intPct}%` }}
+                      style={{ width: `${intWidth}%` }}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 font-mono tabular-nums">
@@ -776,14 +737,17 @@ export function OverviewView({
                         {activeEksSma.total}/{targetEksternalSmaTotal}
                       </span>
                       <span className="text-[10.5px] font-semibold text-teal-700">
-                        {formatPercent(activeEksSma.total, targetEksternalSmaTotal)}
+                        {formatPercent(
+                          activeEksSma.total,
+                          targetEksternalSmaTotal
+                        )}
                       </span>
                     </div>
                   </div>
                   <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-teal-600 rounded-full transition-all duration-300"
-                      style={{ width: `${eksPct}%` }}
+                      style={{ width: `${eksWidth}%` }}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 font-mono tabular-nums">
@@ -801,64 +765,34 @@ export function OverviewView({
         })()}
       </div>
 
-      {/* REKAP & GRAFIK PENDAFTARAN PER BULAN */}
-      <MonthlyRegistrationRecap
-        applicants={applicants}
-        activeYear={activeYear}
-        availableYears={availableYears}
-      />
-
-      {/* ACCORDION TABEL KUOTA 11 KOLOM (UNTUK TIM ADMISI & KEPALA UNIT) */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <button
-          type="button"
-          aria-expanded={showQuotaMatrix}
-          onClick={() => setShowQuotaMatrix((prev) => !prev)}
-          className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
-        >
+      {/* COMPACT TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX */}
+      <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
-            <div className="text-sm font-bold text-slate-900">
-              Lihat Rincian Kuota per Jalur &amp; Gender
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              Rincian 11 kolom target, jumlah masuk, sisa kurang, dan persentase untuk SMP IT, SMA Internal IX, &amp; SMA Eksternal
-            </div>
+            <h2 className="text-xs sm:text-sm font-bold tracking-wide text-slate-800 uppercase">
+              Target Kuota, Jumlah Masuk &amp; Sisa Kurang PSB ·{' '}
+              {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {masukBasis === 'diterima_only'
+                ? 'Rincian target per jenjang & gender dikurangi santri berstatus Diterima'
+                : 'Rincian target per jenjang & gender dikurangi pendaftar proses & diterima (tidak termasuk Ragu & Mengundurkan Diri)'}{' '}
+              · Baris Subtotal SMA IT adalah gabungan dari 2 jalur SMA di atasnya
+            </p>
           </div>
-          <ChevronDown
-            className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
-              showQuotaMatrix ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
+          {activeYear !== 'ALL' && (
+            <button
+              type="button"
+              onClick={() => setQuotaModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Atur Target Kuota</span>
+            </button>
+          )}
+        </div>
 
-        {showQuotaMatrix && (
-          <div className="px-4 pb-4 pt-3 border-t border-slate-200 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div>
-                <h2 className="text-xs sm:text-sm font-bold tracking-wide text-slate-800 uppercase">
-                  Target Kuota, Jumlah Masuk &amp; Sisa Kurang PSB ·{' '}
-                  {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
-                </h2>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {masukBasis === 'exclude_ragu'
-                    ? 'Rincian target per jenjang & gender dikurangi pendaftar aktif proses & diterima (tanpa Ragu & Mengundurkan Diri)'
-                    : 'Rincian target per jenjang & gender dikurangi santri berstatus Diterima saja (Ragu & Mengundurkan Diri tidak dihitung)'}{' '}
-                  · Baris Subtotal SMA IT adalah gabungan dari 2 jalur SMA di atasnya
-                </p>
-              </div>
-              {activeYear !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => setQuotaModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Atur Target Kuota</span>
-                </button>
-              )}
-            </div>
-
-            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+        <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <table className="w-full border-separate border-spacing-0 text-xs">
             <thead>
               <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-700 uppercase">
@@ -1123,101 +1057,15 @@ export function OverviewView({
               </tr>
             </tfoot>
           </table>
-            </div>
-          </div>
-        )}
+        </div>
       </section>
 
-      {/* Attention Table: Ragu & Mengundurkan Diri */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Alasan Ragu-ragu &amp; Mengundurkan Diri
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {doubtAndWithdrawn.length > 3 && !showAllDoubtWithdrawn
-                ? `Menampilkan 3 data terbaru dari ${doubtAndWithdrawn.length} pendaftar`
-                : 'Catatan evaluasi dari jalur internal maupun eksternal'}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            {doubtAndWithdrawn.length > 3 && (
-              <button
-                type="button"
-                onClick={() => setShowAllDoubtWithdrawn((prev) => !prev)}
-                className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {showAllDoubtWithdrawn
-                  ? 'Tampilkan 3 Terbaru'
-                  : `Lihat Semua (${doubtAndWithdrawn.length})`}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onNavigate('pipeline')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
-            >
-              <span>Buka Pipeline</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {doubtAndWithdrawn.length === 0 ? (
-          <div className="p-8 text-sm text-slate-500 text-center flex-1 flex items-center justify-center">
-            Saat ini belum ada pendaftar berstatus Ragu-ragu atau Mengundurkan Diri.
-          </div>
-        ) : (
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4">Santri &amp; Jalur</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Alasan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {visibleDoubtAndWithdrawn.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80">
-                    <td className="py-3 px-4 align-top">
-                      <div className="font-semibold text-slate-900">
-                        {item.fullName}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {item.gender} · {item.targetLevel} (
-                        {item.track === 'internal_sma'
-                          ? `Internal ${item.originClass}`
-                          : 'Eksternal'}
-                        )
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 align-top">
-                      <StatusLabel status={item.status} track={item.track} />
-                      {item.status === 'ragu' && (
-                        <div className="text-[11px] text-amber-800 mt-1 leading-snug max-w-[220px]">
-                          {getRaguDefinition(item.track)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 align-top max-w-md">
-                      {item.statusCategoryReason && (
-                        <div className="text-xs font-semibold text-slate-800">
-                          {item.statusCategoryReason}
-                        </div>
-                      )}
-                      <div className="text-xs text-slate-600 mt-0.5 leading-snug">
-                        {item.statusReason || '-'}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {/* REKAP & GRAFIK PENDAFTARAN PER BULAN */}
+      <MonthlyRegistrationRecap
+        applicants={applicants}
+        activeYear={activeYear}
+        availableYears={availableYears}
+      />
 
       {/* REKAP INTERNAL IX SMP — Structured Matrix */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 lg:p-6 space-y-4">
@@ -1280,19 +1128,9 @@ export function OverviewView({
                 return (
                   <tr key={row.status} className="hover:bg-slate-50/60">
                     <td
-                      title={
-                        row.status === 'ragu'
-                          ? RAGU_DEFINITION_INTERNAL
-                          : undefined
-                      }
                       className={`sticky left-0 z-10 border-b border-r border-slate-200 py-3 px-4 text-center text-xs font-bold tracking-wide uppercase shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${row.cellStyle}`}
                     >
-                      <div>{row.internalLabel}</div>
-                      {row.status === 'ragu' && (
-                        <div className="mt-1 text-[10px] font-normal normal-case tracking-normal text-purple-900 leading-snug max-w-[190px] mx-auto">
-                          {RAGU_DEFINITION_INTERNAL}
-                        </div>
-                      )}
+                      {row.internalLabel}
                     </td>
                     <td className="border-b border-r border-slate-200 py-3 px-4 text-center">
                       <button
@@ -1522,19 +1360,9 @@ export function OverviewView({
                 return (
                   <tr key={row.status} className="hover:bg-slate-50/60">
                     <td
-                      title={
-                        row.status === 'ragu'
-                          ? RAGU_DEFINITION_EKSTERNAL
-                          : undefined
-                      }
                       className={`sticky left-0 z-10 border-b border-r border-slate-200 py-3 px-4 text-center text-xs font-bold tracking-wide uppercase shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${row.cellStyle}`}
                     >
-                      <div>{row.externalLabel}</div>
-                      {row.status === 'ragu' && (
-                        <div className="mt-1 text-[10px] font-normal normal-case tracking-normal text-purple-900 leading-snug max-w-[180px] mx-auto">
-                          {RAGU_DEFINITION_EKSTERNAL}
-                        </div>
-                      )}
+                      {row.externalLabel}
                     </td>
                     <td className="border-b border-r border-slate-200 py-3 px-3 text-center">
                       <button
@@ -1809,166 +1637,89 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* 2 KARTU ADMINISTRASI TU (BERSTATUS DITERIMA) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* a) Pembayaran Daftar Ulang (dipisah Jalur Internal & Jalur Eksternal) */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Wallet className="w-4 h-4 text-teal-700 shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                    Pembayaran Daftar Ulang
-                  </h3>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    Santri Diterima · Lunas TU (Internal &amp; Eksternal)
-                  </p>
-                </div>
-              </div>
-              <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-teal-700 shrink-0">
-                {formatPercent(tuLunasCount, countDiterimaOnly)}
-              </span>
+      {/* Attention Table (Ragu & Mengundurkan Diri) & Leads Summary Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Attention Table: Ragu & Mengundurkan Diri */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Alasan Ragu-ragu & Mengundurkan Diri
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Catatan evaluasi dari jalur internal maupun eksternal
+              </p>
             </div>
-
-            <div className="flex items-baseline gap-1 font-mono tabular-nums">
-              <span className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                {tuLunasCount}
-              </span>
-              <span className="text-xs sm:text-sm font-semibold text-slate-400">
-                / {countDiterimaOnly}
-              </span>
-              <span className="text-[11px] font-sans font-medium text-slate-500 ml-0.5">
-                Santri Diterima
-              </span>
-            </div>
-
-            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-teal-600 rounded-full transition-all duration-300"
-                style={{
-                  width: `${calcPercentNumber(tuLunasCount, countDiterimaOnly)}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-            <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5">
-              <div>
-                <div className="font-semibold text-slate-800">Jalur Internal</div>
-                <div className="text-[10.5px] text-slate-500 tabular-nums">
-                  {tuDiterimaInternalCount === 0
-                    ? 'Belum ada Diterima'
-                    : tuBelumLunasInternalCount === 0
-                      ? 'Semua lunas'
-                      : `Sisa ${tuBelumLunasInternalCount} belum lunas`}
-                </div>
-              </div>
-              <div className="font-mono tabular-nums font-bold text-slate-900 text-xs shrink-0">
-                {tuLunasInternalCount}/{tuDiterimaInternalCount}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5">
-              <div>
-                <div className="font-semibold text-slate-800">Jalur Eksternal</div>
-                <div className="text-[10.5px] text-slate-500 tabular-nums">
-                  {tuDiterimaEksternalCount === 0
-                    ? 'Belum ada Diterima'
-                    : tuBelumLunasEksternalCount === 0
-                      ? 'Semua lunas'
-                      : `Sisa ${tuBelumLunasEksternalCount} belum lunas`}
-                </div>
-              </div>
-              <div className="font-mono tabular-nums font-bold text-slate-900 text-xs shrink-0">
-                {tuLunasEksternalCount}/{tuDiterimaEksternalCount}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* b) Kelengkapan Berkas */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <FileCheck2 className="w-4 h-4 text-sky-700 shrink-0" />
-                <div className="min-w-0">
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                    Kelengkapan Berkas
-                  </h3>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    Santri Diterima · Eks 7/7 · Int 3/3
-                  </p>
-                </div>
-              </div>
-              <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-sky-700 shrink-0">
-                {formatPercent(tuDocsCompleteCount, countDiterimaOnly)}
-              </span>
-            </div>
-
-            <div className="flex items-baseline gap-1 font-mono tabular-nums">
-              <span className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                {tuDocsCompleteCount}
-              </span>
-              <span className="text-xs sm:text-sm font-semibold text-slate-400">
-                / {countDiterimaOnly}
-              </span>
-              <span className="text-[11px] font-sans font-medium text-slate-500 ml-0.5">
-                Santri Lengkap
-              </span>
-            </div>
-
-            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-sky-600 rounded-full transition-all duration-300"
-                style={{
-                  width: `${calcPercentNumber(tuDocsCompleteCount, countDiterimaOnly)}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="border-t border-slate-100 pt-2.5 flex items-center justify-between gap-2 text-xs tabular-nums">
-            {countDiterimaOnly === 0 ? (
-              <span className="text-slate-500">
-                Belum ada santri berstatus Diterima
-              </span>
-            ) : tuKurangBerkasCount === 0 ? (
-              <span className="font-semibold text-emerald-700">
-                Semua santri Diterima sudah melengkapi berkas
-              </span>
-            ) : (
-              <span className="font-semibold text-amber-700">
-                Sisa {tuKurangBerkasCount} santri masih kurang berkas
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* KONTAK LEADS MASUK & REKAP KATEGORI (POSISI PALING BAWAH) */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 lg:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Kontak Leads Masuk &amp; Rekap Kategori
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Prospek wali santri sebelum registrasi resmi · Total {leads.length} kontak · Jadi Pendaftar:{' '}
-              {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={onOpenNewLead}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => onNavigate('pipeline')}
+              className="text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Input Kontak Lead Baru</span>
+              Lihat Semua ({doubtAndWithdrawn.length})
             </button>
+          </div>
+
+          {doubtAndWithdrawn.length === 0 ? (
+            <div className="p-8 text-sm text-slate-500 text-center flex-1 flex items-center justify-center">
+              Saat ini belum ada pendaftar berstatus Ragu-ragu atau Mengundurkan Diri.
+            </div>
+          ) : (
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4">Santri & Jalur</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Alasan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {doubtAndWithdrawn.slice(0, 5).map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/80">
+                      <td className="py-3 px-4 align-top">
+                        <div className="font-semibold text-slate-900">
+                          {item.fullName}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {item.gender} · {item.targetLevel} (
+                          {item.track === 'internal_sma'
+                            ? `Internal ${item.originClass}`
+                            : 'Eksternal'}
+                          )
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 align-top">
+                        <StatusLabel status={item.status} />
+                      </td>
+                      <td className="py-3 px-4 align-top max-w-sm">
+                        {item.statusCategoryReason && (
+                          <div className="text-xs font-semibold text-slate-800">
+                            {item.statusCategoryReason}
+                          </div>
+                        )}
+                        <div className="text-xs text-slate-600 mt-0.5 leading-snug">
+                          {item.statusReason || '-'}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Kontak Leads Masuk & Rekap Kategori */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Kontak Leads Masuk &amp; Rekap Kategori
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Prospek wali santri sebelum registrasi resmi
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('leads')}
@@ -1978,50 +1729,89 @@ export function OverviewView({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {leadCategories.map((cat) => {
-            const count = leadCounts[cat];
-            const pct =
-              leads.length > 0 ? Math.round((count / leads.length) * 100) : 0;
-            const badgeStyle =
-              cat === 'kontak_baru'
-                ? 'bg-emerald-50/70 border-emerald-200/80 text-emerald-800'
-                : cat === 'kontak_lama_bertanya'
-                  ? 'bg-amber-50/70 border-amber-200/80 text-amber-900'
-                  : 'bg-sky-50/70 border-sky-200/80 text-sky-900';
-            return (
-              <div
-                key={cat}
-                className={`border rounded-xl p-4 flex items-center justify-between gap-3 ${badgeStyle}`}
-              >
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-slate-900">
-                    {LEAD_CATEGORY_LABELS[cat]}
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                    {cat === 'kontak_baru' &&
-                      'Calon wali pertama kali menghubungi panitia'}
-                    {cat === 'kontak_lama_bertanya' &&
-                      'Kontak periode lalu yang kembali menanyakan info'}
-                    {cat === 'wali_santri_mendaftar_kembali' &&
-                      'Wali santri/alumni existing mendaftarkan anak berikutnya'}
-                  </div>
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden text-center">
+              <div className="py-2 px-2 bg-emerald-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-emerald-700 uppercase">
+                  Baru
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="text-xl font-extrabold text-slate-900 font-mono tabular-nums">
-                    {count}
-                  </div>
-                  <div className="text-[11px] text-slate-600 font-mono tabular-nums">
-                    {pct}%
-                  </div>
+                <div className="text-base font-bold text-emerald-700 font-mono tabular-nums leading-tight mt-0.5">
+                  {leadCounts.kontak_baru}
                 </div>
               </div>
-            );
-          })}
+              <div className="py-2 px-2 bg-amber-50/70 border-r border-slate-200">
+                <div className="text-[10px] font-semibold text-amber-800 uppercase">
+                  Lama
+                </div>
+                <div className="text-base font-bold text-amber-800 font-mono tabular-nums leading-tight mt-0.5">
+                  {leadCounts.kontak_lama_bertanya}
+                </div>
+              </div>
+              <div className="py-2 px-2 bg-sky-50/70">
+                <div className="text-[10px] font-semibold text-sky-800 uppercase">
+                  Wali Lagi
+                </div>
+                <div className="text-base font-bold text-sky-800 font-mono tabular-nums leading-tight mt-0.5">
+                  {leadCounts.wali_santri_mendaftar_kembali}
+                </div>
+              </div>
+            </div>
+            <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between px-0.5">
+              <span>Total Kontak Leads: {leads.length}</span>
+              <span>
+                Jadi Pendaftar:{' '}
+                {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
+              </span>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100 border-t border-slate-100 pt-3">
+            {leadCategories.map((cat) => {
+              const count = leadCounts[cat];
+              const pct =
+                leads.length > 0 ? Math.round((count / leads.length) * 100) : 0;
+              return (
+                <div
+                  key={cat}
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-800">
+                      {LEAD_CATEGORY_LABELS[cat]}
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {cat === 'kontak_baru' &&
+                        'Calon wali pertama kali menghubungi panitia'}
+                      {cat === 'kontak_lama_bertanya' &&
+                        'Kontak periode lalu yang kembali menanyakan info'}
+                      {cat === 'wali_santri_mendaftar_kembali' &&
+                        'Wali santri/alumni existing mendaftarkan anak berikutnya'}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+                      {count}
+                    </div>
+                    <div className="text-xs text-slate-500 font-mono tabular-nums">
+                      {pct}%
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenNewLead}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Input Kontak Lead Baru</span>
+          </button>
         </div>
-      </section>
+      </div>
 
       <QuotaTargetModal
         open={quotaModalOpen}

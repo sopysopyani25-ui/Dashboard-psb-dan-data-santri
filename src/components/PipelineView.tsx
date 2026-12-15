@@ -1,42 +1,37 @@
 import { useMemo, useState } from 'react';
 import {
   Calendar,
-  CheckCircle2,
   CheckSquare,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Edit3,
   FileCheck2,
-  HelpCircle,
   MessageCircle,
   RefreshCw,
   RotateCcw,
   Search,
-  UserX,
 } from 'lucide-react';
 import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
   computeReRegistrationDocsProgress,
+  estimateSiblingPsbYears,
   formatRupiah,
-  getApplicantKkSiblingStatus,
-  getRaguDefinition,
-  getReRegistrationDocItems,
-  normalizeApplicantSiblings,
+  getRaguDescriptionForTrack,
+  getReRegistrationDocItemsForTrack,
+  getSiblingKkCheckSummary,
+  normalizeYoungerSiblings,
   PAYMENT_STATUS_LABELS,
-  RAGU_DEFINITION_EKSTERNAL,
-  RAGU_DEFINITION_INTERNAL,
+  RAGU_EXTERNAL_DESC,
+  RAGU_INTERNAL_DESC,
   RegistrationStatus,
   RegistrationTrack,
-  REREGISTRATION_DOC_ITEMS,
   ReRegistrationDocKey,
   ReRegistrationDocs,
-  ReRegistrationDocsProgress,
   STATUS_LABELS,
   TRACK_LABELS,
 } from '../types/psb';
-import { estimateSiblingPsbProjection } from '../types/santri';
+import { StatusLabel } from './StatusLabel';
 
 interface PipelineViewProps {
   applicants: Applicant[];
@@ -48,96 +43,176 @@ interface PipelineViewProps {
   ) => Promise<void>;
 }
 
-type TrackFilterOption = 'ALL' | RegistrationTrack;
-type PaymentFilterOption =
+type DocFilter = 'ALL' | 'COMPLETE' | 'INCOMPLETE';
+type PaymentQuickFilter =
   | 'ALL'
   | 'lunas_pendaftaran'
   | 'belum_lunas_awal_tahun'
   | 'lunas_semua';
-type DocFilterOption = 'ALL' | 'COMPLETE' | 'INCOMPLETE';
 
-const STATUS_BADGE_CONFIG: Record<
-  RegistrationStatus,
-  { badgeClass: string; Icon: typeof FileCheck2 }
-> = {
-  mendaftar: {
-    badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
-    Icon: FileCheck2,
-  },
-  ragu: {
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    Icon: HelpCircle,
-  },
-  tes_seleksi: {
-    badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
-    Icon: ClipboardCheck,
-  },
-  diterima: {
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    Icon: CheckCircle2,
-  },
-  mengundurkan_diri: {
-    badgeClass: 'bg-red-50 text-red-700 border-red-200',
-    Icon: UserX,
-  },
-};
+const ALLOWED_APPLICANT_FIELDS = new Set(
+  [
+    'academicYear',
+    'registrationCode',
+    'fullName',
+    'gender',
+    'track',
+    'targetLevel',
+    'originClass',
+    'domicileCity',
+    'domicileProvince',
+    'domicileAddress',
+    'originSchoolLevel',
+    'originSchoolName',
+    'promoName',
+    'promoBenefit',
+    'infoSource',
+    'infoSourceDetail',
+    'parentName',
+    'parentPhone',
+    'status',
+    'statusCategoryReason',
+    'statusReason',
+    'selectionSchedule',
+    'paymentStatus',
+    'registrationFeeAmount',
+    'annualFeePaidAmount',
+    'annualFeePayments',
+    'internalDiscountScheme',
+    'internalCustomDiscountAmount',
+    'reRegistrationDocs',
+    'hasNoYoungerSibling',
+    'youngerSiblings',
+    'followUpNotes',
+    'linkedLeadId',
+    'registrationDate',
+    'createdBy',
+    'createdByEmail',
+    'createdAt',
+    'updatedAt',
+  ]
+);
 
-function StatusBadge({
-  status,
-  track,
-}: {
-  status: RegistrationStatus;
-  track?: RegistrationTrack;
-}) {
-  const { badgeClass, Icon } = STATUS_BADGE_CONFIG[status];
-  const tooltip = status === 'ragu' ? getRaguDefinition(track) : undefined;
-  return (
-    <span
-      title={tooltip}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border rounded-md whitespace-nowrap ${badgeClass} ${tooltip ? 'cursor-help' : ''}`}
-    >
-      <Icon className="w-3 h-3 shrink-0" />
-      <span>{STATUS_LABELS[status]}</span>
-    </span>
+const VALID_ORIGIN_SCHOOL_LEVELS = new Set([
+  'SD / MI',
+  'SMP IT (Internal)',
+  'SMP / MTs (Eksternal)',
+  'PKBM / Lainnya',
+]);
+
+function detectLegacySchemaIssues(item: Applicant): string[] {
+  const issues: string[] = [];
+  const unknownKeys = Object.keys(item).filter(
+    (k) => k !== 'id' && !ALLOWED_APPLICANT_FIELDS.has(k)
+  );
+  if (unknownKeys.length > 0) {
+    issues.push(`kolom lama tidak dikenal (${unknownKeys.join(', ')})`);
+  }
+  if (!/^\d{4}\/\d{4}$/.test((item.academicYear || '').trim())) {
+    issues.push(`Tahun Ajaran ("${item.academicYear || '-'}") harus format YYYY/YYYY`);
+  }
+  const code = (item.registrationCode || '').trim();
+  if (code.length < 3 || code.length > 32 || !/^[A-Z0-9-]+$/.test(code)) {
+    issues.push(
+      `Kode Pendaftaran ("${item.registrationCode || '-'}") harus huruf kapital, angka, atau tanda hubung tanpa spasi`
+    );
+  }
+  const nameLen = (item.fullName || '').trim().length;
+  if (nameLen < 2 || nameLen > 120) {
+    issues.push('Nama Lengkap harus 2-120 karakter');
+  }
+  if (item.gender !== 'Putra' && item.gender !== 'Putri') {
+    issues.push(`Jenis Kelamin ("${String(item.gender)}") harus Putra atau Putri`);
+  }
+  const validTrackCombo =
+    (item.track === 'internal_sma' && item.targetLevel === 'SMA IT') ||
+    (item.track === 'eksternal_smp' && item.targetLevel === 'SMP IT') ||
+    (item.track === 'eksternal_sma' && item.targetLevel === 'SMA IT');
+  if (!validTrackCombo) {
+    issues.push(
+      `Jalur ("${String(item.track)}") dan Jenjang Tujuan ("${String(item.targetLevel)}") tidak cocok`
+    );
+  }
+  if (!VALID_ORIGIN_SCHOOL_LEVELS.has(item.originSchoolLevel)) {
+    issues.push(
+      `Jenjang Sekolah Asal ("${String(item.originSchoolLevel || '-')}") tidak sesuai standar`
+    );
+  }
+  const phone = (item.parentPhone || '').trim();
+  if (
+    phone.length < 6 ||
+    phone.length > 25 ||
+    !/^[0-9+\-\s()]+$/.test(phone)
+  ) {
+    issues.push(
+      `No. HP Wali ("${item.parentPhone || '-'}") minimal 6 karakter dan hanya boleh angka/+/spasi/-`
+    );
+  }
+  const cityLen = (item.domicileCity || '').trim().length;
+  if (cityLen < 2 || cityLen > 80) {
+    issues.push('Kota/Kabupaten Domisili harus 2-80 karakter');
+  }
+  const provLen = (item.domicileProvince || '').trim().length;
+  if (provLen < 2 || provLen > 80) {
+    issues.push('Provinsi Domisili harus 2-80 karakter');
+  }
+  if ((item.domicileAddress || '').length > 200) {
+    issues.push('Alamat Lengkap maksimal 200 karakter');
+  }
+  if ((item.originSchoolName || '').trim().length < 2) {
+    issues.push('Nama Sekolah Asal minimal 2 karakter');
+  }
+  if ((item.parentName || '').trim().length < 2) {
+    issues.push('Nama Wali Santri minimal 2 karakter');
+  }
+  return issues;
+}
+
+function formatDocSaveError(err: unknown, applicant: Applicant): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (
+    raw.startsWith('Gagal ') ||
+    raw.startsWith('Akses akun ') ||
+    raw.startsWith('Akun ini ')
+  ) {
+    return raw;
+  }
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('permission-denied') ||
+    lower.includes('permission_denied')
+  ) {
+    const issues = detectLegacySchemaIssues(applicant);
+    if (issues.length > 0) {
+      return `Gagal menyimpan ceklis berkas untuk ${applicant.fullName}: ada kolom data lama yang belum memenuhi validasi Firestore (${issues.join('; ')}). Silakan klik "Edit Data" pada kartu ${applicant.fullName}, perbaiki kolom tersebut, lalu simpan.`;
+    }
+  }
+  return formatFirestoreErrorForUi(
+    err,
+    'Gagal menyimpan progres berkas daftar ulang.'
   );
 }
 
-function normalizeWhatsappNumber(rawPhone: string): string | null {
-  const digits = (rawPhone || '').replace(/\D/g, '');
-  if (digits.length < 8) return null;
-  if (digits.startsWith('620')) {
-    return `62${digits.slice(3)}`;
-  }
-  if (digits.startsWith('0')) {
-    return `62${digits.slice(1)}`;
-  }
-  if (digits.startsWith('8')) {
-    return `62${digits}`;
-  }
+function normalizeWaPhone(raw: string): string | null {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (digits.length < 7) return null;
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('62')) return digits;
   return digits;
 }
 
-function getRegistrationFeeSummaryText(item: Applicant): string {
-  if (item.track === 'internal_sma') {
-    return 'Gratis (Jalur Internal)';
-  }
-  if (item.paymentStatus === 'belum_bayar') {
-    return `Belum Bayar (${formatRupiah(item.registrationFeeAmount)})`;
-  }
-  return `Lunas (${formatRupiah(item.registrationFeeAmount)})`;
-}
-
-function getAnnualPaymentBadge(item: Applicant): {
+function getAnnualFeeBadge(applicant: Applicant): {
   label: string;
   badgeClass: string;
 } {
-  if (item.paymentStatus === 'lunas_daftar_ulang') {
+  if (applicant.paymentStatus === 'lunas_daftar_ulang') {
     return {
       label: 'Awal Tahun: Lunas',
       badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     };
   }
-  if (item.paymentStatus === 'cicilan_daftar_ulang') {
+  if (applicant.paymentStatus === 'cicilan_daftar_ulang') {
     return {
       label: 'Awal Tahun: Cicilan',
       badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -149,32 +224,43 @@ function getAnnualPaymentBadge(item: Applicant): {
   };
 }
 
-function buildWhatsappUrl(
-  item: Applicant,
-  docProgress: ReRegistrationDocsProgress
-): string | null {
-  const waNumber = normalizeWhatsappNumber(item.parentPhone);
-  if (!waNumber) return null;
+function getCardTrackSubtitle(applicant: Applicant): string {
+  if (applicant.track === 'internal_sma') return 'SMA IT (Internal)';
+  if (applicant.track === 'eksternal_smp') return 'SMP IT';
+  return 'SMA IT (Eksternal)';
+}
 
-  const greetingName = item.parentName?.trim()
-    ? `Bapak/Ibu ${item.parentName.trim()}`
-    : 'Bapak/Ibu Wali Santri';
+function buildWhatsAppUrl(
+  applicant: Applicant,
+  docProgress: ReturnType<typeof computeReRegistrationDocsProgress>
+): string | null {
+  const waPhone = normalizeWaPhone(applicant.parentPhone);
+  if (!waPhone) return null;
+
+  const regFeeLabel =
+    applicant.track === 'internal_sma'
+      ? 'Rp 0 (Gratis Internal)'
+      : formatRupiah(applicant.registrationFeeAmount);
 
   const lines: string[] = [
-    `Assalamu'alaikum warahmatullahi wabarakatuh ${greetingName},`,
+    `Assalamu'alaikum warahmatullahi wabarakatuh ${
+      applicant.parentName?.trim()
+        ? `Bapak/Ibu ${applicant.parentName.trim()}`
+        : 'Bapak/Ibu Wali Santri'
+    },`,
     '',
-    `Kami dari Panitia PSB SMP IT - SMA IT Ummul Quro Tasikmalaya menginformasikan perkembangan pendaftaran ananda:`,
-    `• Nama Santri: ${item.fullName}`,
-    `• Kode Pendaftaran: ${item.registrationCode}`,
-    `• Jenjang Tujuan: ${item.targetLevel} (${TRACK_LABELS[item.track]})`,
-    `• Status Pendaftaran: ${STATUS_LABELS[item.status]}`,
+    'Kami dari Panitia PSB SMP IT - SMA IT Ummul Quro Tasikmalaya menginformasikan perkembangan pendaftaran ananda:',
+    `• Nama Santri: ${applicant.fullName}`,
+    `• Kode Pendaftaran: ${applicant.registrationCode}`,
+    `• Jenjang Tujuan: ${applicant.targetLevel} (${TRACK_LABELS[applicant.track]})`,
+    `• Status Pendaftaran: ${STATUS_LABELS[applicant.status]}`,
     '',
-    `*Informasi Pembayaran:*`,
-    `• Biaya Pendaftaran: ${getRegistrationFeeSummaryText(item)}`,
-    `• Biaya Awal Tahun: ${PAYMENT_STATUS_LABELS[item.paymentStatus]}`,
+    '*Informasi Pembayaran:*',
+    `• Biaya Pendaftaran: ${regFeeLabel}`,
+    `• Biaya Awal Tahun: ${PAYMENT_STATUS_LABELS[applicant.paymentStatus]}`,
   ];
 
-  if (item.status === 'diterima' || docProgress.checkedCount > 0) {
+  if (applicant.status === 'diterima' || docProgress.checkedCount > 0) {
     lines.push('');
     lines.push(
       `*Kelengkapan Berkas Daftar Ulang (${docProgress.checkedCount}/${docProgress.totalCount}):*`
@@ -190,232 +276,10 @@ function buildWhatsappUrl(
 
   lines.push('');
   lines.push(
-    'Terima kasih atas perhatian dan kerja samanya. Wassalamu\'alaikum warahmatullahi wabarakatuh.'
+    "Terima kasih atas perhatian dan kerja samanya. Wassalamu'alaikum warahmatullahi wabarakatuh."
   );
 
-  return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join('\n'))}`;
-}
-
-const ALLOWED_FIRESTORE_APPLICANT_KEYS = new Set([
-  'academicYear',
-  'registrationCode',
-  'fullName',
-  'gender',
-  'track',
-  'targetLevel',
-  'originClass',
-  'domicileCity',
-  'domicileProvince',
-  'domicileAddress',
-  'originSchoolLevel',
-  'originSchoolName',
-  'promoName',
-  'promoBenefit',
-  'infoSource',
-  'infoSourceDetail',
-  'parentName',
-  'parentPhone',
-  'status',
-  'statusCategoryReason',
-  'statusReason',
-  'selectionSchedule',
-  'paymentStatus',
-  'registrationFeeAmount',
-  'annualFeePaidAmount',
-  'annualFeePayments',
-  'internalDiscountScheme',
-  'internalCustomDiscountAmount',
-  'reRegistrationDocs',
-  'hasNoYoungerSibling',
-  'youngerSiblings',
-  'followUpNotes',
-  'linkedLeadId',
-  'registrationDate',
-  'createdBy',
-  'createdByEmail',
-  'createdAt',
-  'updatedAt',
-]);
-
-const VALID_ORIGIN_SCHOOL_LEVELS = new Set([
-  'SD / MI',
-  'SMP IT (Internal)',
-  'SMP / MTs (Eksternal)',
-  'PKBM / Lainnya',
-]);
-
-function diagnoseApplicantRuleViolation(item: Applicant): string[] {
-  const issues: string[] = [];
-  const rawRecord = item as unknown as Record<string, unknown>;
-
-  const extraKeys = Object.keys(rawRecord).filter(
-    (k) => k !== 'id' && !ALLOWED_FIRESTORE_APPLICANT_KEYS.has(k)
-  );
-  if (extraKeys.length > 0) {
-    issues.push(`kolom lama tidak dikenal (${extraKeys.join(', ')})`);
-  }
-
-  if (!/^\d{4}\/\d{4}$/.test((item.academicYear || '').trim())) {
-    issues.push(`Tahun Ajaran ("${item.academicYear || '-'}") harus format YYYY/YYYY`);
-  }
-
-  const code = (item.registrationCode || '').trim();
-  if (code.length < 3 || code.length > 32 || !/^[A-Z0-9-]+$/.test(code)) {
-    issues.push(
-      `Kode Pendaftaran ("${item.registrationCode || '-'}") harus huruf kapital, angka, atau tanda hubung tanpa spasi`
-    );
-  }
-
-  const fullNameLen = (item.fullName || '').trim().length;
-  if (fullNameLen < 2 || fullNameLen > 120) {
-    issues.push('Nama Lengkap harus 2-120 karakter');
-  }
-
-  if (item.gender !== 'Putra' && item.gender !== 'Putri') {
-    issues.push(`Jenis Kelamin ("${String(item.gender)}") harus Putra atau Putri`);
-  }
-
-  const trackLevelValid =
-    (item.track === 'internal_sma' && item.targetLevel === 'SMA IT') ||
-    (item.track === 'eksternal_smp' && item.targetLevel === 'SMP IT') ||
-    (item.track === 'eksternal_sma' && item.targetLevel === 'SMA IT');
-  if (!trackLevelValid) {
-    issues.push(
-      `Jalur ("${String(item.track)}") dan Jenjang Tujuan ("${String(item.targetLevel)}") tidak cocok`
-    );
-  }
-
-  if (!VALID_ORIGIN_SCHOOL_LEVELS.has(item.originSchoolLevel)) {
-    issues.push(
-      `Jenjang Sekolah Asal ("${String(item.originSchoolLevel || '-')}") tidak sesuai standar`
-    );
-  }
-
-  const phone = (item.parentPhone || '').trim();
-  if (
-    phone.length < 6 ||
-    phone.length > 25 ||
-    !/^[0-9+\-\s()]+$/.test(phone)
-  ) {
-    issues.push(
-      `No. HP Wali ("${item.parentPhone || '-'}") minimal 6 karakter dan hanya boleh angka/+/spasi/-`
-    );
-  }
-
-  const cityLen = (item.domicileCity || '').trim().length;
-  if (cityLen < 2 || cityLen > 80) {
-    issues.push('Kota/Kabupaten Domisili harus 2-80 karakter');
-  }
-
-  const provLen = (item.domicileProvince || '').trim().length;
-  if (provLen < 2 || provLen > 80) {
-    issues.push('Provinsi Domisili harus 2-80 karakter');
-  }
-
-  if ((item.domicileAddress || '').length > 250) {
-    issues.push('Alamat Domisili melebihi 250 karakter');
-  }
-
-  const schoolLen = (item.originSchoolName || '').trim().length;
-  if (schoolLen < 2 || schoolLen > 120) {
-    issues.push('Nama Sekolah Asal harus 2-120 karakter');
-  }
-
-  const promoLen = (item.promoName || '').trim().length;
-  if (promoLen < 2 || promoLen > 100) {
-    issues.push('Nama Promo harus 2-100 karakter');
-  }
-
-  if ((item.promoBenefit || '').length > 150) {
-    issues.push('Keterangan Promo melebihi 150 karakter');
-  }
-
-  const infoLen = (item.infoSource || '').trim().length;
-  if (infoLen < 2 || infoLen > 80) {
-    issues.push('Sumber Informasi harus 2-80 karakter');
-  }
-
-  const parentLen = (item.parentName || '').trim().length;
-  if (parentLen < 2 || parentLen > 120) {
-    issues.push('Nama Orang Tua/Wali harus 2-120 karakter');
-  }
-
-  if (
-    (item.status === 'ragu' || item.status === 'mengundurkan_diri') &&
-    ((item.statusReason || '').trim().length < 3 ||
-      (item.statusReason || '').length > 500)
-  ) {
-    issues.push('Alasan status ragu/mengundurkan diri harus 3-500 karakter');
-  }
-
-  const regDate = (item.registrationDate || '').trim();
-  if (regDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(regDate)) {
-    issues.push(`Format Tanggal Pendaftaran ("${regDate}") harus YYYY-MM-DD`);
-  }
-
-  if (
-    Array.isArray(item.annualFeePayments) &&
-    item.annualFeePayments.length > 0
-  ) {
-    const first = item.annualFeePayments[0] as unknown as Record<string, unknown>;
-    const validFirst =
-      first &&
-      typeof first === 'object' &&
-      typeof first.id === 'string' &&
-      first.id.length >= 1 &&
-      typeof first.amount === 'number' &&
-      typeof first.date === 'string' &&
-      typeof first.note === 'string' &&
-      typeof first.recordedBy === 'string';
-    if (!validFirst) {
-      issues.push('Struktur riwayat cicilan TU tidak lengkap');
-    }
-  }
-
-  if (
-    typeof item.createdBy !== 'string' ||
-    !/^[a-zA-Z0-9_-]{1,128}$/.test(item.createdBy)
-  ) {
-    issues.push('ID pembuat data (createdBy) tidak valid');
-  }
-
-  if (!item.createdAt) {
-    issues.push('Timestamp createdAt pada dokumen lama kosong');
-  }
-
-  return issues;
-}
-
-function formatDocSaveErrorMessage(err: unknown, applicant: Applicant): string {
-  const raw = err instanceof Error ? err.message : String(err || '');
-  if (
-    raw.startsWith('Gagal ') ||
-    raw.startsWith('Akses akun ') ||
-    raw.startsWith('Akun ini ')
-  ) {
-    return raw;
-  }
-  const lower = raw.toLowerCase();
-  if (
-    lower.includes('missing or insufficient permissions') ||
-    lower.includes('permission-denied') ||
-    lower.includes('permission_denied')
-  ) {
-    const fieldIssues = diagnoseApplicantRuleViolation(applicant);
-    if (fieldIssues.length > 0) {
-      return `Gagal menyimpan ceklis berkas untuk ${applicant.fullName}: ada kolom data lama yang belum memenuhi validasi Firestore (${fieldIssues.join('; ')}). Silakan klik "Edit Data" pada kartu ${applicant.fullName}, perbaiki kolom tersebut, lalu simpan.`;
-    }
-  }
-  return formatFirestoreErrorForUi(
-    err,
-    'Gagal menyimpan progres berkas daftar ulang.'
-  );
-}
-
-function getShortTrackBadgeLabel(item: Applicant): string {
-  if (item.track === 'internal_sma') return 'SMA IT (Internal)';
-  if (item.track === 'eksternal_smp') return 'SMP IT';
-  return 'SMA IT (Eksternal)';
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 export function PipelineView({
@@ -424,21 +288,33 @@ export function PipelineView({
   onEdit,
   onUpdateReRegistrationDocs,
 }: PipelineViewProps) {
-  const [selectedStatus, setSelectedStatus] = useState<'ALL' | RegistrationStatus>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<
+    'ALL' | RegistrationStatus
+  >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [trackFilter, setTrackFilter] = useState<TrackFilterOption>('ALL');
-  const [paymentFilter, setPaymentFilter] = useState<PaymentFilterOption>('ALL');
-  const [docFilter, setDocFilter] = useState<DocFilterOption>('ALL');
-  const [expandedDocsMap, setExpandedDocsMap] = useState<Record<string, boolean>>({});
-  const [expandedDetailsMap, setExpandedDetailsMap] = useState<Record<string, boolean>>({});
-  const [savingDocApplicantId, setSavingDocApplicantId] = useState<string | null>(null);
+  const [trackFilter, setTrackFilter] = useState<'ALL' | RegistrationTrack>(
+    'ALL'
+  );
+  const [paymentFilter, setPaymentFilter] = useState<PaymentQuickFilter>('ALL');
+  const [docFilter, setDocFilter] = useState<DocFilter>('ALL');
+  const [expandedDocsMap, setExpandedDocsMap] = useState<
+    Record<string, boolean>
+  >({});
+  const [expandedDetailsMap, setExpandedDetailsMap] = useState<
+    Record<string, boolean>
+  >({});
+  const [savingDocApplicantId, setSavingDocApplicantId] = useState<
+    string | null
+  >(null);
   const [docSaveError, setDocSaveError] = useState<string | null>(null);
-  const [docSaveErrorApplicantId, setDocSaveErrorApplicantId] = useState<string | null>(null);
+  const [docErrorApplicantId, setDocErrorApplicantId] = useState<string | null>(
+    null
+  );
 
-  const totalDocsCount =
+  const requiredDocsCountForFilter =
     trackFilter === 'internal_sma'
-      ? getReRegistrationDocItems('internal_sma').length
-      : REREGISTRATION_DOC_ITEMS.length;
+      ? getReRegistrationDocItemsForTrack('internal_sma').length
+      : getReRegistrationDocItemsForTrack('eksternal_smp').length;
 
   const stages: RegistrationStatus[] = [
     'mendaftar',
@@ -528,19 +404,28 @@ export function PipelineView({
       if (q) {
         const matchName = (a.fullName || '').toLowerCase().includes(q);
         const matchCode = (a.registrationCode || '').toLowerCase().includes(q);
-        const matchSchool = (a.originSchoolName || '').toLowerCase().includes(q);
+        const matchSchool = (a.originSchoolName || '')
+          .toLowerCase()
+          .includes(q);
         if (!matchName && !matchCode && !matchSchool) return false;
       }
 
       return true;
     });
-  }, [applicants, selectedStatus, trackFilter, paymentFilter, docFilter, searchQuery]);
+  }, [
+    applicants,
+    selectedStatus,
+    trackFilter,
+    paymentFilter,
+    docFilter,
+    searchQuery,
+  ]);
 
   const toggleDocPanel = (id: string) => {
     setExpandedDocsMap((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const toggleDetailsPanel = (id: string) => {
+  const toggleDetailPanel = (id: string) => {
     setExpandedDetailsMap((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
@@ -558,13 +443,13 @@ export function PipelineView({
       [key]: !current[key],
     };
     setDocSaveError(null);
-    setDocSaveErrorApplicantId(null);
+    setDocErrorApplicantId(null);
     setSavingDocApplicantId(applicant.id);
     try {
       await onUpdateReRegistrationDocs(applicant.id, nextDocs);
     } catch (err) {
-      setDocSaveError(formatDocSaveErrorMessage(err, applicant));
-      setDocSaveErrorApplicantId(applicant.id);
+      setDocSaveError(formatDocSaveError(err, applicant));
+      setDocErrorApplicantId(applicant.id);
     } finally {
       setSavingDocApplicantId(null);
     }
@@ -572,22 +457,23 @@ export function PipelineView({
 
   const handleSetAllDocs = async (applicant: Applicant, checked: boolean) => {
     if (!onUpdateReRegistrationDocs) return;
-    const current = computeReRegistrationDocsProgress(
-      applicant.reRegistrationDocs,
-      applicant.track
-    ).docs;
-    const nextDocs: ReRegistrationDocs = { ...current };
-    for (const docItem of getReRegistrationDocItems(applicant.track)) {
-      nextDocs[docItem.key] = checked;
+    const nextDocs: ReRegistrationDocs = {
+      ...computeReRegistrationDocsProgress(
+        applicant.reRegistrationDocs,
+        applicant.track
+      ).docs,
+    };
+    for (const item of getReRegistrationDocItemsForTrack(applicant.track)) {
+      nextDocs[item.key] = checked;
     }
     setDocSaveError(null);
-    setDocSaveErrorApplicantId(null);
+    setDocErrorApplicantId(null);
     setSavingDocApplicantId(applicant.id);
     try {
       await onUpdateReRegistrationDocs(applicant.id, nextDocs);
     } catch (err) {
-      setDocSaveError(formatDocSaveErrorMessage(err, applicant));
-      setDocSaveErrorApplicantId(applicant.id);
+      setDocSaveError(formatDocSaveError(err, applicant));
+      setDocErrorApplicantId(applicant.id);
     } finally {
       setSavingDocApplicantId(null);
     }
@@ -603,21 +489,25 @@ export function PipelineView({
       >
         {visibleStages.map((stage) => {
           const active = selectedStatus === stage;
-          const activeTrackForTooltip =
-            trackFilter === 'ALL' ? undefined : trackFilter;
+          const trackHint = trackFilter === 'ALL' ? undefined : trackFilter;
           const raguNote =
             stage === 'ragu'
               ? trackFilter === 'internal_sma'
-                ? RAGU_DEFINITION_INTERNAL
+                ? RAGU_INTERNAL_DESC
                 : trackFilter === 'ALL'
                   ? 'Internal: belum daftar lanjut & belum mundur · Eksternal: baru mendaftar saja'
-                  : RAGU_DEFINITION_EKSTERNAL
+                  : RAGU_EXTERNAL_DESC
               : null;
+
           return (
             <button
               key={stage}
               type="button"
-              title={stage === 'ragu' ? getRaguDefinition(activeTrackForTooltip) : undefined}
+              title={
+                stage === 'ragu'
+                  ? getRaguDescriptionForTrack(trackHint)
+                  : undefined
+              }
               onClick={() => {
                 const next = selectedStatus === stage ? 'ALL' : stage;
                 setSelectedStatus(next);
@@ -631,7 +521,7 @@ export function PipelineView({
                   : 'bg-white border-slate-200 hover:border-slate-300'
               }`}
             >
-              <StatusBadge status={stage} track={activeTrackForTooltip} />
+              <StatusLabel status={stage} track={trackHint} />
               <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums mt-2.5">
                 {countsByStatus[stage]}
               </div>
@@ -648,7 +538,7 @@ export function PipelineView({
         })}
       </div>
 
-      {/* Ringkasan Berkas Daftar Ulang Santri Diterima */}
+      {/* Rekap Berkas Daftar Ulang Santri Diterima */}
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center shrink-0">
@@ -658,12 +548,14 @@ export function PipelineView({
             <div className="text-xs font-bold text-slate-900">
               {trackFilter === 'ALL'
                 ? 'Rekap Berkas Daftar Ulang Santri Diterima (Int 3 · Eks 7 Berkas)'
-                : `Rekap Berkas Daftar Ulang Santri Diterima (${totalDocsCount} Berkas Wajib)`}
+                : `Rekap Berkas Daftar Ulang Santri Diterima (${requiredDocsCountForFilter} Berkas Wajib)`}
             </div>
             <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
               <span className="font-semibold text-emerald-700">
                 {docSummaryForDiterima.completeCount} lengkap
-                {trackFilter !== 'ALL' ? ` (${totalDocsCount}/${totalDocsCount})` : ''}
+                {trackFilter === 'ALL'
+                  ? ''
+                  : ` (${requiredDocsCountForFilter}/${requiredDocsCountForFilter})`}
               </span>{' '}
               ·{' '}
               <span className="font-semibold text-amber-700">
@@ -679,21 +571,27 @@ export function PipelineView({
         <div className="text-xs text-slate-500">
           {trackFilter === 'internal_sma' ? (
             <span>
-              Wajib Internal: <span className="font-semibold text-slate-700">MOU, KK, KTP Kedua Orangtua</span>
+              Wajib Internal:{' '}
+              <span className="font-semibold text-slate-700">
+                MOU, KK, KTP Kedua Orangtua
+              </span>
             </span>
           ) : (
             <span>
-              Internal: <span className="font-semibold text-slate-700">3 berkas (MOU, KK, KTP Ortu)</span> · Eksternal:{' '}
+              Internal:{' '}
+              <span className="font-semibold text-slate-700">
+                3 berkas (MOU, KK, KTP Ortu)
+              </span>{' '}
+              · Eksternal:{' '}
               <span className="font-semibold text-slate-700">7 berkas</span>
             </span>
           )}
         </div>
       </div>
 
-      {/* Bilah Pencarian & Filter Cepat (Satu Baris Rapi) */}
+      {/* Filter Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
-          {/* Search Box */}
           <div className="xl:col-span-4">
             <label
               htmlFor="pipeline-search-input"
@@ -714,7 +612,6 @@ export function PipelineView({
             </div>
           </div>
 
-          {/* Dropdown Filter Jenjang/Jalur */}
           <div className="xl:col-span-2">
             <label
               htmlFor="pipeline-track-filter"
@@ -726,9 +623,12 @@ export function PipelineView({
               id="pipeline-track-filter"
               value={trackFilter}
               onChange={(e) => {
-                const next = e.target.value as TrackFilterOption;
-                setTrackFilter(next);
-                if (next === 'internal_sma' && selectedStatus === 'tes_seleksi') {
+                const nextTrack = e.target.value as 'ALL' | RegistrationTrack;
+                setTrackFilter(nextTrack);
+                if (
+                  nextTrack === 'internal_sma' &&
+                  selectedStatus === 'tes_seleksi'
+                ) {
                   setSelectedStatus('ALL');
                 }
               }}
@@ -741,7 +641,6 @@ export function PipelineView({
             </select>
           </div>
 
-          {/* Dropdown Filter Status Pembayaran */}
           <div className="xl:col-span-3">
             <label
               htmlFor="pipeline-payment-filter"
@@ -753,7 +652,7 @@ export function PipelineView({
               id="pipeline-payment-filter"
               value={paymentFilter}
               onChange={(e) =>
-                setPaymentFilter(e.target.value as PaymentFilterOption)
+                setPaymentFilter(e.target.value as PaymentQuickFilter)
               }
               className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
             >
@@ -766,7 +665,6 @@ export function PipelineView({
             </select>
           </div>
 
-          {/* Dropdown Filter Kelengkapan Berkas */}
           <div className="xl:col-span-3">
             <label
               htmlFor="pipeline-doc-filter"
@@ -778,9 +676,9 @@ export function PipelineView({
               id="pipeline-doc-filter"
               value={docFilter}
               onChange={(e) => {
-                const next = e.target.value as DocFilterOption;
-                setDocFilter(next);
-                if (next !== 'ALL') {
+                const nextDoc = e.target.value as DocFilter;
+                setDocFilter(nextDoc);
+                if (nextDoc !== 'ALL') {
                   setSelectedStatus('diterima');
                 }
               }}
@@ -790,7 +688,7 @@ export function PipelineView({
               <option value="COMPLETE">
                 {trackFilter === 'ALL'
                   ? 'Berkas Lengkap (100%)'
-                  : `Berkas Lengkap (${totalDocsCount}/${totalDocsCount})`}
+                  : `Berkas Lengkap (${requiredDocsCountForFilter}/${requiredDocsCountForFilter})`}
               </option>
               <option value="INCOMPLETE">Berkas Belum Lengkap</option>
             </select>
@@ -805,11 +703,13 @@ export function PipelineView({
             {selectedStatus !== 'ALL' && (
               <span className="text-slate-500">
                 {' '}
-                · Tahap: <strong className="text-slate-700">{STATUS_LABELS[selectedStatus]}</strong>
+                · Tahap:{' '}
+                <strong className="text-slate-700">
+                  {STATUS_LABELS[selectedStatus]}
+                </strong>
               </span>
             )}
           </div>
-
           {hasActiveFilter && (
             <button
               type="button"
@@ -829,7 +729,7 @@ export function PipelineView({
         </div>
       )}
 
-      {/* Daftar Kartu Pendaftar (Spasi Lega + Grid 3 Kolom Desktop) */}
+      {/* Pipeline Cards */}
       {filtered.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
           <div className="text-sm font-semibold text-slate-800">
@@ -863,19 +763,21 @@ export function PipelineView({
             const isDocsExpanded = Boolean(expandedDocsMap[item.id]);
             const isDetailsExpanded = Boolean(expandedDetailsMap[item.id]);
             const isSavingThisDoc = savingDocApplicantId === item.id;
-            const annualBadge = getAnnualPaymentBadge(item);
-            const waUrl = buildWhatsappUrl(item, docProgress);
-            const kkSiblingStatus = getApplicantKkSiblingStatus(item);
-            const applicantSiblings = normalizeApplicantSiblings(
+            const annualBadge = getAnnualFeeBadge(item);
+            const waUrl = buildWhatsAppUrl(item, docProgress);
+            const kkSummary = getSiblingKkCheckSummary(item);
+            const validSiblings = normalizeYoungerSiblings(
               item.youngerSiblings
-            ).filter((s) => s.name.length >= 2 && /^\d{4}$/.test(s.birthYear));
-
-            const isRegPaid =
-              item.track === 'internal_sma' || item.paymentStatus !== 'belum_bayar';
-            const regBadgeLabel =
+            ).filter(
+              (s) => s.name.length >= 2 && /^\d{4}$/.test(s.birthYear)
+            );
+            const regPaid =
+              item.track === 'internal_sma' ||
+              item.paymentStatus !== 'belum_bayar';
+            const regBadgeText =
               item.track === 'internal_sma'
                 ? 'Biaya Daftar: Gratis Internal'
-                : isRegPaid
+                : regPaid
                   ? `Biaya Daftar: Lunas (${formatRupiah(item.registrationFeeAmount)})`
                   : `Biaya Daftar: Belum Bayar (${formatRupiah(item.registrationFeeAmount)})`;
 
@@ -884,9 +786,8 @@ export function PipelineView({
                 key={item.id}
                 className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 hover:border-slate-300 transition-colors space-y-4"
               >
-                {/* 3-Column Desktop Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-                  {/* Kolom Kiri: Identitas Utama */}
+                  {/* Left: Identity & Status */}
                   <div className="lg:col-span-5 min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-bold text-slate-900 leading-snug">
@@ -895,8 +796,8 @@ export function PipelineView({
                       <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md tabular-nums">
                         {item.registrationCode}
                       </span>
-                      <StatusBadge status={item.status} track={item.track} />
-                      {kkSiblingStatus.needsCheck && (
+                      <StatusLabel status={item.status} track={item.track} />
+                      {kkSummary.needsCheck && (
                         <button
                           type="button"
                           onClick={() => onEdit(item)}
@@ -906,13 +807,13 @@ export function PipelineView({
                           ⚠️ Adik KK Belum Dicek
                         </button>
                       )}
-                      {kkSiblingStatus.isDone && (
+                      {kkSummary.isDone && (
                         <button
                           type="button"
                           onClick={() => onEdit(item)}
                           title={
-                            kkSiblingStatus.siblingCount > 0
-                              ? `${kkSiblingStatus.siblingCount} adik kandung terdata dari KK`
+                            kkSummary.siblingCount > 0
+                              ? `${kkSummary.siblingCount} adik kandung terdata dari KK`
                               : 'Ditandai tidak memiliki adik / anak bungsu'
                           }
                           className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100 transition-colors cursor-pointer"
@@ -924,7 +825,7 @@ export function PipelineView({
 
                     <p className="text-xs text-slate-500 leading-relaxed">
                       <span className="font-medium text-slate-700">
-                        {getShortTrackBadgeLabel(item)}
+                        {getCardTrackSubtitle(item)}
                       </span>{' '}
                       • <span>{item.gender}</span> •{' '}
                       <span>{item.originSchoolName || '-'}</span>
@@ -950,7 +851,7 @@ export function PipelineView({
                         </div>
                         {item.status === 'ragu' && (
                           <div className="text-[11px] text-amber-800 leading-snug">
-                            {getRaguDefinition(item.track)}
+                            {getRaguDescriptionForTrack(item.track)}
                           </div>
                         )}
                         <p className="text-xs text-slate-600 leading-relaxed">
@@ -960,18 +861,17 @@ export function PipelineView({
                     )}
                   </div>
 
-                  {/* Kolom Tengah: Ringkasan Keuangan & Berkas (2 Baris Vertikal) */}
+                  {/* Center: Payment Badges & Docs Progress */}
                   <div className="lg:col-span-4 min-w-0 space-y-3">
-                    {/* Baris 1: Status Biaya Daftar & Biaya Awal Tahun */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md tabular-nums whitespace-nowrap ${
-                          isRegPaid
+                          regPaid
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             : 'bg-red-50 text-red-700 border-red-200'
                         }`}
                       >
-                        {regBadgeLabel}
+                        {regBadgeText}
                       </span>
                       <span
                         className={`inline-flex items-center px-2.5 py-1 text-[11px] font-semibold border rounded-md whitespace-nowrap ${annualBadge.badgeClass}`}
@@ -980,7 +880,6 @@ export function PipelineView({
                       </span>
                     </div>
 
-                    {/* Baris 2: Progress Bar Berkas Daftar Ulang */}
                     {showDocsPanel ? (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
@@ -994,8 +893,8 @@ export function PipelineView({
                                 : 'text-teal-800'
                             }`}
                           >
-                            ({docProgress.checkedCount}/{docProgress.totalCount} -{' '}
-                            {docProgress.progressPct}%)
+                            ({docProgress.checkedCount}/{docProgress.totalCount}{' '}
+                            - {docProgress.progressPct}%)
                           </span>
                         </div>
                         <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -1021,12 +920,15 @@ export function PipelineView({
                     ) : (
                       <div className="text-xs text-slate-400">
                         Ceklis berkas daftar ulang aktif setelah status santri{' '}
-                        <span className="font-medium text-slate-500">Diterima</span>.
+                        <span className="font-medium text-slate-500">
+                          Diterima
+                        </span>
+                        .
                       </div>
                     )}
                   </div>
 
-                  {/* Kolom Kanan: Aksi Cepat (Seragam 2x2 Grid) */}
+                  {/* Right: 2x2 Action Grid */}
                   <div className="lg:col-span-3 grid grid-cols-2 gap-2 shrink-0">
                     {showDocsPanel && onUpdateReRegistrationDocs ? (
                       <button
@@ -1040,7 +942,8 @@ export function PipelineView({
                       >
                         <CheckSquare className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">
-                          Ceklis Berkas ({docProgress.checkedCount}/{docProgress.totalCount})
+                          Ceklis Berkas ({docProgress.checkedCount}/
+                          {docProgress.totalCount})
                         </span>
                       </button>
                     ) : (
@@ -1079,7 +982,7 @@ export function PipelineView({
                         target="_blank"
                         rel="noopener noreferrer"
                         title={`Kirim pesan WhatsApp ke ${item.parentPhone}`}
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
                       >
                         <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>WhatsApp</span>
@@ -1088,8 +991,8 @@ export function PipelineView({
                       <button
                         type="button"
                         disabled
-                        title="Nomor HP/WhatsApp wali belum tersedia"
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-slate-100 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg cursor-not-allowed whitespace-nowrap"
+                        title="Nomor HP/WhatsApp wali belum diisi"
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 bg-slate-50 border border-slate-200 text-slate-400 text-xs font-semibold rounded-lg cursor-not-allowed whitespace-nowrap"
                       >
                         <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                         <span>WhatsApp</span>
@@ -1098,7 +1001,7 @@ export function PipelineView({
                   </div>
                 </div>
 
-                {/* Inline Expandable 7-Document Checklist */}
+                {/* Inline Expandable Track-Aware Document Checklist */}
                 {showDocsPanel && isDocsExpanded && onUpdateReRegistrationDocs && (
                   <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1128,32 +1031,37 @@ export function PipelineView({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {getReRegistrationDocItems(item.track).map((docItem) => {
-                        const checked = docProgress.docs[docItem.key];
-                        return (
-                          <label
-                            key={docItem.key}
-                            className={`flex items-center gap-2.5 p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
-                              checked
-                                ? 'bg-emerald-50/70 border-emerald-300 text-slate-900 font-medium'
-                                : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                            } ${isSavingThisDoc ? 'opacity-70 pointer-events-none' : ''}`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={isSavingThisDoc}
-                              onChange={() =>
-                                handleToggleSingleDoc(item, docItem.key)
-                              }
-                              className="w-4 h-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600 cursor-pointer shrink-0"
-                            />
-                            <span className="leading-snug">{docItem.label}</span>
-                          </label>
-                        );
-                      })}
+                      {getReRegistrationDocItemsForTrack(item.track).map(
+                        (docItem) => {
+                          const checked = Boolean(docProgress.docs[docItem.key]);
+                          return (
+                            <label
+                              key={docItem.key}
+                              className={`flex items-center gap-2.5 p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-emerald-50/70 border-emerald-300 text-slate-900 font-medium'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                              } ${isSavingThisDoc ? 'opacity-70 pointer-events-none' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={isSavingThisDoc}
+                                onChange={() =>
+                                  handleToggleSingleDoc(item, docItem.key)
+                                }
+                                className="w-4 h-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600 cursor-pointer shrink-0"
+                              />
+                              <span className="leading-snug">
+                                {docItem.label}
+                              </span>
+                            </label>
+                          );
+                        }
+                      )}
                     </div>
-                    {docSaveError && docSaveErrorApplicantId === item.id && (
+
+                    {docSaveError && docErrorApplicantId === item.id && (
                       <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed break-words">
                         {docSaveError}
                       </div>
@@ -1161,11 +1069,11 @@ export function PipelineView({
                   </div>
                 )}
 
-                {/* Collapsible Detail Sekunder */}
+                {/* Lihat Detail Lainnya */}
                 <div className="pt-3 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => toggleDetailsPanel(item.id)}
+                    onClick={() => toggleDetailPanel(item.id)}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-800 transition-colors cursor-pointer"
                   >
                     <span>
@@ -1183,7 +1091,9 @@ export function PipelineView({
                   {isDetailsExpanded && (
                     <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
                       <div>
-                        <div className="text-[11px] text-slate-500">Domisili</div>
+                        <div className="text-[11px] text-slate-500">
+                          Domisili
+                        </div>
                         <div className="font-medium text-slate-800 mt-0.5">
                           {item.domicileCity}, {item.domicileProvince}
                         </div>
@@ -1195,7 +1105,9 @@ export function PipelineView({
                       </div>
 
                       <div>
-                        <div className="text-[11px] text-slate-500">Program Promo</div>
+                        <div className="text-[11px] text-slate-500">
+                          Program Promo
+                        </div>
                         <div className="font-medium text-slate-800 mt-0.5">
                           {item.promoName || '-'}
                         </div>
@@ -1227,11 +1139,14 @@ export function PipelineView({
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           Sumber: {item.infoSource || '-'}
-                          {item.infoSourceDetail ? ` (${item.infoSourceDetail})` : ''}
+                          {item.infoSourceDetail
+                            ? ` (${item.infoSourceDetail})`
+                            : ''}
                         </div>
                       </div>
 
-                      {(applicantSiblings.length > 0 || item.hasNoYoungerSibling) && (
+                      {(validSiblings.length > 0 ||
+                        item.hasNoYoungerSibling) && (
                         <div className="sm:col-span-2 lg:col-span-4 pt-2 border-t border-slate-200/80">
                           <div className="text-[11px] font-semibold text-sky-900">
                             Data Adik Kandung (Berdasarkan KK)
@@ -1242,8 +1157,10 @@ export function PipelineView({
                             </div>
                           ) : (
                             <div className="mt-1.5 flex flex-wrap gap-2">
-                              {applicantSiblings.map((sib) => {
-                                const proj = estimateSiblingPsbProjection(sib.birthYear);
+                              {validSiblings.map((sib) => {
+                                const est = estimateSiblingPsbYears(
+                                  sib.birthYear
+                                );
                                 return (
                                   <div
                                     key={sib.id}
@@ -1253,18 +1170,26 @@ export function PipelineView({
                                       {sib.name}
                                     </span>
                                     {sib.gender && (
-                                      <span className="text-slate-600"> ({sib.gender})</span>
+                                      <span className="text-slate-600">
+                                        {' '}
+                                        ({sib.gender})
+                                      </span>
                                     )}
                                     <span className="text-slate-500 font-mono">
-                                      {' '}· Lahir {sib.birthYear}
+                                      {' '}
+                                      · Lahir {sib.birthYear}
                                     </span>
-                                    {proj && (
+                                    {est && (
                                       <span className="text-emerald-800 font-mono font-semibold">
-                                        {' '}· {proj.smpBadgeLabel}
+                                        {' '}
+                                        · {est.smpBadgeLabel}
                                       </span>
                                     )}
                                     {sib.notes && (
-                                      <span className="text-slate-500"> · {sib.notes}</span>
+                                      <span className="text-slate-500">
+                                        {' '}
+                                        · {sib.notes}
+                                      </span>
                                     )}
                                   </div>
                                 );

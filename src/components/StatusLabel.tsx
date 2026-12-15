@@ -6,7 +6,7 @@ import {
   UserX,
 } from 'lucide-react';
 import {
-  getRaguDefinition,
+  getRaguDescriptionForTrack,
   LEAD_CATEGORY_LABELS,
   LEAD_FOLLOWUP_LABELS,
   LeadCategory,
@@ -37,11 +37,12 @@ export function StatusLabel({
   };
 
   const { textColor, Icon } = config[status];
-  const tooltip = status === 'ragu' ? getRaguDefinition(track) : undefined;
+  const raguHint =
+    status === 'ragu' ? getRaguDescriptionForTrack(track) : undefined;
   return (
     <span
-      title={tooltip}
-      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${textColor} ${tooltip ? 'cursor-help' : ''}`}
+      title={raguHint}
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${textColor}`}
     >
       <Icon className="w-3.5 h-3.5 shrink-0" />
       <span>{STATUS_LABELS[status]}</span>

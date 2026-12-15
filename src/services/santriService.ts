@@ -64,8 +64,6 @@ export function subscribeActiveStudents(
           parentOccupation: data.parentOccupation || 'Lainnya',
           siblingFollowUpStatus: data.siblingFollowUpStatus || 'tidak_ada',
           siblingName: data.siblingName || '',
-          siblingGender: data.siblingGender || '',
-          siblingBirthYear: data.siblingBirthYear || '',
           siblingEducationLevel: data.siblingEducationLevel || '',
           siblingTargetYear: data.siblingTargetYear || '',
           siblingNotes: data.siblingNotes || '',

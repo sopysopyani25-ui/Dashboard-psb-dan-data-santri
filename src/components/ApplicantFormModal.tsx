@@ -4,33 +4,30 @@ import { formatFirestoreErrorForUi } from '../firebase';
 import {
   Applicant,
   ApplicantFormInput,
-  ApplicantSiblingEntry,
-  ApplicantSiblingGender,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PAYMENT_STATUS,
   DEFAULT_PROMO_BENEFIT,
   DEFAULT_REGISTRATION_FEE,
   DOUBT_REASON_CATEGORIES,
+  estimateSiblingPsbYears,
   formatRupiah,
   Gender,
-  getApplicantKkSiblingStatus,
   getDefaultPromoBenefitForName,
   getInfoSourceDetailHint,
+  getSiblingKkCheckSummary,
   INFO_SOURCE_OPTIONS,
   INITIAL_PAYMENT_STATUS_OPTIONS,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
-  normalizeApplicantSiblings,
   normalizeInfoSourceOption,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
+  normalizeYoungerSiblings,
   OriginSchoolLevel,
   PAYMENT_STATUS_LABELS,
   PaymentStatus,
   PROMO_BENEFIT_PRESETS,
-  PROMO_INTERNAL_BENEFIT,
-  PROMO_INTERNAL_NAME,
   PROMO_KELUARGA_JAUH_BENEFIT,
   PROMO_KELUARGA_JAUH_NAME,
   PROMO_OPTIONS,
@@ -40,8 +37,8 @@ import {
   SIBLING_INFO_SOURCE,
   STATUS_LABELS,
   WITHDRAWAL_REASON_CATEGORIES,
+  YoungerSiblingEntry,
 } from '../types/psb';
-import { estimateSiblingPsbProjection } from '../types/santri';
 import { deriveTargetLevel, validateApplicantInput } from '../utils/validation';
 
 interface ApplicantFormModalProps {
@@ -80,14 +77,19 @@ function readPromoBenefitStorage(): PromoBenefitMemory {
     const byPromo: Record<string, string> = {};
     if (parsed.byPromo && typeof parsed.byPromo === 'object') {
       for (const [k, v] of Object.entries(parsed.byPromo)) {
+        const normalizedKey = normalizePromoName(k) || k;
         if (typeof v === 'string' && !isLegacyPromoBenefit(v)) {
-          byPromo[k] = shouldMigrateKeluargaJauhPromoTo70(k, v)
+          byPromo[normalizedKey] = shouldMigrateKeluargaJauhPromoTo70(
+            normalizedKey,
+            v
+          )
             ? PROMO_KELUARGA_JAUH_BENEFIT
             : v.trim();
         } else if (
-          k.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+          normalizedKey.trim().toLowerCase() ===
+          PROMO_KELUARGA_JAUH_NAME.toLowerCase()
         ) {
-          byPromo[k] = PROMO_KELUARGA_JAUH_BENEFIT;
+          byPromo[normalizedKey] = PROMO_KELUARGA_JAUH_BENEFIT;
         }
       }
     }
@@ -172,7 +174,7 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
 
   for (const app of sorted) {
     const rawBenefit = normalizeSingleLineBenefit(app.promoBenefit);
-    const promo = (app.promoName || '').trim();
+    const promo = normalizePromoName(app.promoName);
     const benefit = shouldMigrateKeluargaJauhPromoTo70(promo, rawBenefit)
       ? PROMO_KELUARGA_JAUH_BENEFIT
       : rawBenefit;
@@ -185,11 +187,15 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
   }
 
   for (const [promo, rawBenefit] of Object.entries(stored.byPromo)) {
-    const benefit = shouldMigrateKeluargaJauhPromoTo70(promo, rawBenefit)
+    const normalizedPromo = normalizePromoName(promo) || promo;
+    const benefit = shouldMigrateKeluargaJauhPromoTo70(
+      normalizedPromo,
+      rawBenefit
+    )
       ? PROMO_KELUARGA_JAUH_BENEFIT
       : rawBenefit;
-    if (benefit && !isLegacyPromoBenefit(benefit) && !byPromo[promo]) {
-      byPromo[promo] = benefit;
+    if (benefit && !isLegacyPromoBenefit(benefit) && !byPromo[normalizedPromo]) {
+      byPromo[normalizedPromo] = benefit;
     }
   }
 
@@ -219,31 +225,10 @@ function getTrackCodePrefix(track: RegistrationTrack): string {
   return 'PSB-SMA';
 }
 
-function generateNextRegistrationCode(
-  track: RegistrationTrack,
-  existingApplicants: Applicant[]
-): string {
-  const prefix = getTrackCodePrefix(track);
-  const pattern = new RegExp(`^${prefix}-(\\d{1,6})$`, 'i');
-  let maxSeq = 0;
-  for (const item of existingApplicants) {
-    const code = (item.registrationCode || '').trim().toUpperCase();
-    const match = code.match(pattern);
-    if (match) {
-      const num = Number.parseInt(match[1], 10);
-      if (Number.isFinite(num) && num > maxSeq) {
-        maxSeq = num;
-      }
-    }
-  }
-  return `${prefix}-${String(maxSeq + 1).padStart(4, '0')}`;
-}
-
 function buildDefaultForm(
   editing: Applicant | null,
   defaultAcademicYear: string,
   memory: PromoBenefitMemory,
-  recentApplicants: Applicant[],
   initial?: Partial<ApplicantFormInput>
 ): ApplicantFormInput {
   if (editing) {
@@ -258,37 +243,17 @@ function buildDefaultForm(
       domicileCity: editing.domicileCity,
       domicileProvince: editing.domicileProvince,
       domicileAddress: editing.domicileAddress,
-      originSchoolLevel:
-        editing.track === 'internal_sma'
-          ? 'SMP IT (Internal)'
-          : editing.originSchoolLevel === 'SD / MI' ||
-              editing.originSchoolLevel === 'SMP IT (Internal)' ||
-              editing.originSchoolLevel === 'SMP / MTs (Eksternal)' ||
-              editing.originSchoolLevel === 'PKBM / Lainnya'
-            ? editing.originSchoolLevel
-            : editing.track === 'eksternal_smp'
-              ? 'SD / MI'
-              : 'SMP / MTs (Eksternal)',
-      originSchoolName:
-        editing.originSchoolName ||
-        (editing.track === 'internal_sma' ? 'SMP IT Ummul Quro' : ''),
-      promoName:
-        normalizePromoName(editing.promoName) ||
-        (editing.track === 'internal_sma'
-          ? PROMO_INTERNAL_NAME
-          : 'Reguler / Tanpa Promo'),
-      promoBenefit:
-        editing.track === 'internal_sma' &&
-        (!editing.promoBenefit || isLegacyPromoBenefit(editing.promoBenefit))
-          ? PROMO_INTERNAL_BENEFIT
-          : shouldMigrateKeluargaJauhPromoTo70(
-                editing.promoName,
-                editing.promoBenefit
-              )
-            ? PROMO_KELUARGA_JAUH_BENEFIT
-            : isLegacyPromoBenefit(editing.promoBenefit)
-              ? DEFAULT_PROMO_BENEFIT
-              : normalizeSingleLineBenefit(editing.promoBenefit),
+      originSchoolLevel: editing.originSchoolLevel,
+      originSchoolName: editing.originSchoolName,
+      promoName: normalizePromoName(editing.promoName) || 'Reguler / Tanpa Promo',
+      promoBenefit: shouldMigrateKeluargaJauhPromoTo70(
+        editing.promoName,
+        editing.promoBenefit
+      )
+        ? PROMO_KELUARGA_JAUH_BENEFIT
+        : isLegacyPromoBenefit(editing.promoBenefit)
+          ? DEFAULT_PROMO_BENEFIT
+          : normalizeSingleLineBenefit(editing.promoBenefit),
       infoSource: normalizeInfoSourceOption(editing.infoSource),
       infoSourceDetail: editing.infoSourceDetail || '',
       parentName: editing.parentName,
@@ -302,8 +267,6 @@ function buildDefaultForm(
         editing.track === 'internal_sma'
           ? 0
           : normalizeRegistrationFee(editing.registrationFeeAmount),
-      hasNoYoungerSibling: editing.hasNoYoungerSibling === true,
-      youngerSiblings: normalizeApplicantSiblings(editing.youngerSiblings),
       followUpNotes: editing.followUpNotes,
       linkedLeadId: editing.linkedLeadId,
       registrationDate:
@@ -311,15 +274,17 @@ function buildDefaultForm(
         (editing.createdAt
           ? editing.createdAt.toDate().toISOString().slice(0, 10)
           : new Date().toISOString().slice(0, 10)),
+      hasNoYoungerSibling: Boolean(editing.hasNoYoungerSibling),
+      youngerSiblings: normalizeYoungerSiblings(editing.youngerSiblings),
     };
   }
 
   const track: RegistrationTrack = initial?.track || 'internal_sma';
   const targetLevel = deriveTargetLevel(track);
-  const autoCode = generateNextRegistrationCode(track, recentApplicants);
+  const randomDigits = Math.floor(100 + Math.random() * 900);
+  const prefix = getTrackCodePrefix(track);
   const initialPromo =
-    normalizePromoName(initial?.promoName) ||
-    (track === 'internal_sma' ? PROMO_INTERNAL_NAME : 'Reguler / Tanpa Promo');
+    normalizePromoName(initial?.promoName) || 'Reguler / Tanpa Promo';
   const initialCleanBenefit =
     initial?.promoBenefit && !isLegacyPromoBenefit(initial.promoBenefit)
       ? shouldMigrateKeluargaJauhPromoTo70(initialPromo, initial.promoBenefit)
@@ -329,17 +294,15 @@ function buildDefaultForm(
   const matchedInitialDefault = getDefaultPromoBenefitForName(initialPromo);
   const autoPromoBenefit =
     initialCleanBenefit ||
-    (track === 'internal_sma' && initialPromo === PROMO_INTERNAL_NAME
-      ? PROMO_INTERNAL_BENEFIT
-      : initialPromo.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
-        ? PROMO_KELUARGA_JAUH_BENEFIT
-        : memory.byPromo[initialPromo] ||
-          memory.lastOverall ||
-          matchedInitialDefault);
+    (initialPromo.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+      ? PROMO_KELUARGA_JAUH_BENEFIT
+      : memory.byPromo[initialPromo] ||
+        memory.lastOverall ||
+        matchedInitialDefault);
 
   return {
     academicYear: initial?.academicYear || defaultAcademicYear,
-    registrationCode: initial?.registrationCode || autoCode,
+    registrationCode: initial?.registrationCode || `${prefix}-${randomDigits}`,
     fullName: initial?.fullName || '',
     gender: initial?.gender || 'Putra',
     track,
@@ -358,7 +321,7 @@ function buildDefaultForm(
           : 'SMP / MTs (Eksternal)'),
     originSchoolName:
       initial?.originSchoolName ||
-      (track === 'internal_sma' ? 'SMP IT Ummul Quro' : ''),
+      (track === 'internal_sma' ? 'SMP IT Pesantren (Internal)' : ''),
     promoName: initialPromo,
     promoBenefit: autoPromoBenefit,
     infoSource:
@@ -375,21 +338,19 @@ function buildDefaultForm(
     selectionSchedule: initial?.selectionSchedule || '',
     paymentStatus: initial?.paymentStatus
       ? normalizePaymentStatus(initial.paymentStatus)
-      : track === 'internal_sma'
-        ? 'lunas_pendaftaran'
-        : DEFAULT_PAYMENT_STATUS,
+      : DEFAULT_PAYMENT_STATUS,
     registrationFeeAmount:
       track === 'internal_sma'
         ? 0
         : initial?.registrationFeeAmount !== undefined
           ? normalizeRegistrationFee(initial.registrationFeeAmount)
           : DEFAULT_REGISTRATION_FEE,
-    hasNoYoungerSibling: initial?.hasNoYoungerSibling === true,
-    youngerSiblings: normalizeApplicantSiblings(initial?.youngerSiblings),
     followUpNotes: initial?.followUpNotes || '',
     linkedLeadId: initial?.linkedLeadId || '',
     registrationDate:
       initial?.registrationDate || new Date().toISOString().slice(0, 10),
+    hasNoYoungerSibling: Boolean(initial?.hasNoYoungerSibling),
+    youngerSiblings: normalizeYoungerSiblings(initial?.youngerSiblings),
   };
 }
 
@@ -411,17 +372,11 @@ export function ApplicantFormModal({
   const promoMemoryRef = useRef(promoMemory);
   promoMemoryRef.current = promoMemory;
 
-  const recentApplicantsRef = useRef(recentApplicants);
-  recentApplicantsRef.current = recentApplicants;
-
-  const hasCustomManualCodeRef = useRef(false);
-
   const [form, setForm] = useState<ApplicantFormInput>(() =>
     buildDefaultForm(
       editingApplicant,
       defaultAcademicYear,
       promoMemory,
-      recentApplicants,
       initialValues
     )
   );
@@ -431,7 +386,6 @@ export function ApplicantFormModal({
         editingApplicant,
         defaultAcademicYear,
         promoMemory,
-        recentApplicants,
         initialValues
       ).registrationFeeAmount
     )
@@ -444,14 +398,10 @@ export function ApplicantFormModal({
 
   useEffect(() => {
     if (open) {
-      hasCustomManualCodeRef.current = Boolean(
-        editingApplicant || initialValues?.registrationCode
-      );
       const nextForm = buildDefaultForm(
         editingApplicant,
         defaultAcademicYear,
         promoMemoryRef.current,
-        recentApplicantsRef.current,
         initialValues
       );
       setForm(nextForm);
@@ -475,13 +425,13 @@ export function ApplicantFormModal({
           : 'SMP / MTs (Eksternal)';
 
     setForm((prev) => {
-      const hasStandardPrefix = /^PSB-(INT|EKS|SMP|SMA)-/i.test(
-        prev.registrationCode.trim()
+      const nextPrefix = getTrackCodePrefix(track);
+      const autoCodeMatch = prev.registrationCode.match(
+        /^PSB-(INT|EKS|SMP|SMA)-([A-Z0-9-]+)$/
       );
       const nextRegistrationCode =
-        !editingApplicant &&
-        (!hasCustomManualCodeRef.current || hasStandardPrefix)
-          ? generateNextRegistrationCode(track, recentApplicantsRef.current)
+        !editingApplicant && autoCodeMatch
+          ? `${nextPrefix}-${autoCodeMatch[2]}`
           : prev.registrationCode;
 
       const nextInfoSource =
@@ -507,23 +457,10 @@ export function ApplicantFormModal({
             : '-',
         originSchoolName:
           track === 'internal_sma'
-            ? 'SMP IT Ummul Quro'
-            : prev.originSchoolName.includes('(Internal)') ||
-                prev.originSchoolName.trim() === 'SMP IT Ummul Quro'
+            ? 'SMP IT Pesantren (Internal)'
+            : prev.originSchoolName.includes('(Internal)')
               ? ''
               : prev.originSchoolName,
-        promoName:
-          track === 'internal_sma'
-            ? PROMO_INTERNAL_NAME
-            : prev.promoName === PROMO_INTERNAL_NAME
-              ? 'Reguler / Tanpa Promo'
-              : prev.promoName,
-        promoBenefit:
-          track === 'internal_sma'
-            ? PROMO_INTERNAL_BENEFIT
-            : prev.promoName === PROMO_INTERNAL_NAME
-              ? promoMemoryRef.current.lastOverall || DEFAULT_PROMO_BENEFIT
-              : prev.promoBenefit,
         infoSource: nextInfoSource,
         infoSourceDetail:
           nextInfoSource !== prev.infoSource ? '' : prev.infoSourceDetail,
@@ -533,11 +470,6 @@ export function ApplicantFormModal({
             : prev.status,
         selectionSchedule:
           track === 'internal_sma' ? '' : prev.selectionSchedule,
-        paymentStatus: !editingApplicant
-          ? track === 'internal_sma'
-            ? 'lunas_pendaftaran'
-            : DEFAULT_PAYMENT_STATUS
-          : prev.paymentStatus,
         registrationFeeAmount:
           track === 'internal_sma'
             ? 0
@@ -564,13 +496,11 @@ export function ApplicantFormModal({
     const rememberedForPromo = promoMemory.byPromo[promoName];
 
     const nextBenefit =
-      promoName === PROMO_INTERNAL_NAME
-        ? PROMO_INTERNAL_BENEFIT
-        : promoName.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
-          ? PROMO_KELUARGA_JAUH_BENEFIT
-          : rememberedForPromo ||
-            promoMemory.lastOverall ||
-            (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
+      promoName.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+        ? PROMO_KELUARGA_JAUH_BENEFIT
+        : rememberedForPromo ||
+          promoMemory.lastOverall ||
+          (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
 
     setManualBenefitMode(false);
     setForm((prev) => {
@@ -594,7 +524,7 @@ export function ApplicantFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (form.track !== 'internal_sma' && feeInput.trim() === '') {
+    if (feeInput.trim() === '') {
       setError('Nominal Biaya Pendaftaran wajib diisi (isi 0 jika gratis).');
       return;
     }
@@ -638,42 +568,37 @@ export function ApplicantFormModal({
 
   const infoSourceHint = getInfoSourceDetailHint(form.infoSource);
 
-  const needsReason =
-    form.status === 'ragu' || form.status === 'mengundurkan_diri';
-  const reasonCategories =
-    form.status === 'ragu'
-      ? DOUBT_REASON_CATEGORIES
-      : WITHDRAWAL_REASON_CATEGORIES;
-
-  const youngerSiblings = form.youngerSiblings || [];
-  const kkSiblingReminder = getApplicantKkSiblingStatus({
+  const siblingsList = form.youngerSiblings || [];
+  const kkSummary = getSiblingKkCheckSummary({
     reRegistrationDocs: editingApplicant?.reRegistrationDocs,
     hasNoYoungerSibling: form.hasNoYoungerSibling,
-    youngerSiblings,
+    youngerSiblings: siblingsList,
   });
 
-  const handleAddYoungerSibling = () => {
+  const handleAddSibling = () => {
     setForm((prev) => {
       const current = prev.youngerSiblings || [];
       if (current.length >= 10) return prev;
-      const nextEntry: ApplicantSiblingEntry = {
-        id: `sib_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: '',
-        gender: '',
-        birthYear: '',
-        notes: '',
-      };
       return {
         ...prev,
         hasNoYoungerSibling: false,
-        youngerSiblings: [...current, nextEntry],
+        youngerSiblings: [
+          ...current,
+          {
+            id: `sib_${Date.now()}_${current.length + 1}`,
+            name: '',
+            gender: '',
+            birthYear: '',
+            notes: '',
+          },
+        ],
       };
     });
   };
 
-  const handleUpdateYoungerSibling = (
+  const handleUpdateSibling = (
     idx: number,
-    patch: Partial<ApplicantSiblingEntry>
+    patch: Partial<YoungerSiblingEntry>
   ) => {
     setForm((prev) => {
       const current = [...(prev.youngerSiblings || [])];
@@ -686,12 +611,19 @@ export function ApplicantFormModal({
     });
   };
 
-  const handleRemoveYoungerSibling = (idx: number) => {
+  const handleRemoveSibling = (idx: number) => {
     setForm((prev) => ({
       ...prev,
       youngerSiblings: (prev.youngerSiblings || []).filter((_, i) => i !== idx),
     }));
   };
+
+  const needsReason =
+    form.status === 'ragu' || form.status === 'mengundurkan_diri';
+  const reasonCategories =
+    form.status === 'ragu'
+      ? DOUBT_REASON_CATEGORIES
+      : WITHDRAWAL_REASON_CATEGORIES;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
@@ -802,19 +734,15 @@ export function ApplicantFormModal({
               <input
                 type="text"
                 value={form.registrationCode}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  hasCustomManualCodeRef.current = !/^PSB-(INT|SMP|SMA)-/i.test(
-                    val.trim()
-                  );
-                  setForm({ ...form, registrationCode: val });
-                }}
-                placeholder="PSB-INT-0001"
+                onChange={(e) =>
+                  setForm({ ...form, registrationCode: e.target.value.toUpperCase() })
+                }
+                placeholder="PSB-INT-001"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />
               <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                Otomatis lanjut 4 digit sesuai jalur (tetap bisa diedit manual)
+                ID unik pendaftar (otomatis ikut jalur atau isi nomor formulir sendiri)
               </p>
             </div>
 
@@ -994,7 +922,7 @@ export function ApplicantFormModal({
 
           {/* Section 4: Program Promo Awal Tahun & Sumber Informasi Pesantren */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-            <div className={form.track === 'internal_sma' ? 'sm:col-span-2' : ''}>
+            <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Program Promo Awal Tahun *
               </label>
@@ -1020,11 +948,6 @@ export function ApplicantFormModal({
                 ))}
                 <option value="CUSTOM">Tulis Promo Khusus Lain...</option>
               </select>
-              {form.track === 'internal_sma' && (
-                <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                  Potongan nominal jalur internal diatur otomatis di fitur Keuangan Awal Tahun (TU).
-                </p>
-              )}
               {!PROMO_OPTIONS.some((p) => p.name === form.promoName) && (
                 <input
                   type="text"
@@ -1036,97 +959,95 @@ export function ApplicantFormModal({
               )}
             </div>
 
-            {form.track !== 'internal_sma' && (
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-medium text-slate-700">
-                    Rincian Potongan / Benefit Promo
-                  </label>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    {promoMemory.lastOverall &&
-                      form.promoBenefit !== promoMemory.lastOverall && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setManualBenefitMode(false);
-                            setForm({ ...form, promoBenefit: promoMemory.lastOverall });
-                          }}
-                          className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[140px]"
-                          title={`Isi otomatis: ${promoMemory.lastOverall}`}
-                        >
-                          Pakai terakhir
-                        </button>
-                      )}
-                    {showManualBenefitInput && (
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-slate-700">
+                  Rincian Potongan / Benefit Promo
+                </label>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {promoMemory.lastOverall &&
+                    form.promoBenefit !== promoMemory.lastOverall && (
                       <button
                         type="button"
                         onClick={() => {
                           setManualBenefitMode(false);
-                          if (!allBenefitChoices.includes(form.promoBenefit)) {
-                            setForm({ ...form, promoBenefit: DEFAULT_PROMO_BENEFIT });
-                          }
+                          setForm({ ...form, promoBenefit: promoMemory.lastOverall });
                         }}
-                        className="text-[11px] font-semibold text-slate-600 hover:text-teal-700 hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[140px]"
+                        title={`Isi otomatis: ${promoMemory.lastOverall}`}
                       >
-                        Pilih daftar
+                        Pakai terakhir
                       </button>
                     )}
-                  </div>
-                </div>
-                {showManualBenefitInput ? (
-                  <input
-                    type="text"
-                    aria-label="Rincian Potongan Manual"
-                    value={form.promoBenefit}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        promoBenefit: e.target.value.replace(/[\r\n]+/g, ' '),
-                      })
-                    }
-                    placeholder="Ketik rincian potongan di sini..."
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
-                  />
-                ) : (
-                  <select
-                    aria-label="Pilihan Rincian Potongan"
-                    value={form.promoBenefit}
-                    onChange={(e) => {
-                      if (e.target.value === '__MANUAL__') {
-                        setManualBenefitMode(true);
-                      } else {
+                  {showManualBenefitInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
                         setManualBenefitMode(false);
-                        setForm({ ...form, promoBenefit: e.target.value });
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-                  >
-                    <optgroup label="Pilihan Potongan Uang Bangunan">
-                      {PROMO_BENEFIT_PRESETS.map((item) => (
-                        <option key={`preset_${item}`} value={item}>
+                        if (!allBenefitChoices.includes(form.promoBenefit)) {
+                          setForm({ ...form, promoBenefit: DEFAULT_PROMO_BENEFIT });
+                        }
+                      }}
+                      className="text-[11px] font-semibold text-slate-600 hover:text-teal-700 hover:underline cursor-pointer"
+                    >
+                      Pilih daftar
+                    </button>
+                  )}
+                </div>
+              </div>
+              {showManualBenefitInput ? (
+                <input
+                  type="text"
+                  aria-label="Rincian Potongan Manual"
+                  value={form.promoBenefit}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      promoBenefit: e.target.value.replace(/[\r\n]+/g, ' '),
+                    })
+                  }
+                  placeholder="Ketik rincian potongan di sini..."
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                />
+              ) : (
+                <select
+                  aria-label="Pilihan Rincian Potongan"
+                  value={form.promoBenefit}
+                  onChange={(e) => {
+                    if (e.target.value === '__MANUAL__') {
+                      setManualBenefitMode(true);
+                    } else {
+                      setManualBenefitMode(false);
+                      setForm({ ...form, promoBenefit: e.target.value });
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                >
+                  <optgroup label="Pilihan Potongan Uang Bangunan">
+                    {PROMO_BENEFIT_PRESETS.map((item) => (
+                      <option key={`preset_${item}`} value={item}>
+                        {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {customHistory.length > 0 && (
+                    <optgroup label="Dari Pengisian Data Terakhir">
+                      {customHistory.map((item) => (
+                        <option key={`hist_${item}`} value={item}>
                           {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
                         </option>
                       ))}
                     </optgroup>
-                    {customHistory.length > 0 && (
-                      <optgroup label="Dari Pengisian Data Terakhir">
-                        {customHistory.map((item) => (
-                          <option key={`hist_${item}`} value={item}>
-                            {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
-                          </option>
-                        ))}
-                      </optgroup>
+                  )}
+                  {editingBenefit &&
+                    !PROMO_BENEFIT_PRESETS.includes(editingBenefit) &&
+                    !customHistory.includes(editingBenefit) && (
+                      <option value={editingBenefit}>{editingBenefit}</option>
                     )}
-                    {editingBenefit &&
-                      !PROMO_BENEFIT_PRESETS.includes(editingBenefit) &&
-                      !customHistory.includes(editingBenefit) && (
-                        <option value={editingBenefit}>{editingBenefit}</option>
-                      )}
-                    <option value="__MANUAL__">Tulis / Ubah Manual...</option>
-                  </select>
-                )}
-              </div>
-            )}
+                  <option value="__MANUAL__">Tulis / Ubah Manual...</option>
+                </select>
+              )}
+            </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1241,109 +1162,108 @@ export function ApplicantFormModal({
               )}
             </div>
 
-            {form.track === 'internal_sma' ? (
-              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-semibold text-slate-700">
-                    Biaya Pendaftaran Jalur Internal
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-tight">
-                    Gratis (Rp 0) · Status pembayaran pendaftaran dinonaktifkan untuk jalur internal.
-                  </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    className={`block text-xs font-semibold ${
+                      form.track === 'internal_sma'
+                        ? 'text-slate-500'
+                        : 'text-slate-800'
+                    }`}
+                  >
+                    Nominal Biaya Pendaftaran (Rp){' '}
+                    {form.track === 'internal_sma' ? '(Tidak Berbayar)' : '*'}
+                  </label>
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    {form.track === 'internal_sma' ? 'Gratis Internal' : 'Lunas Daftar'}
+                  </span>
                 </div>
-                <span className="text-xs font-semibold text-emerald-700 shrink-0">
-                  Gratis Internal
-                </span>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label className="block text-xs font-semibold text-slate-800">
-                      Nominal Biaya Pendaftaran (Rp) *
-                    </label>
-                    <span className="text-[11px] font-medium text-emerald-700">
-                      Lunas Daftar
-                    </span>
-                  </div>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100000000}
-                    step={1}
-                    value={feeInput}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (raw === '') {
-                        setFeeInput('');
-                        return;
-                      }
-                      const parsed = Math.max(0, Math.round(Number(raw)));
-                      if (Number.isFinite(parsed)) {
-                        setFeeInput(raw);
-                        setForm((prev) => ({
-                          ...prev,
-                          registrationFeeAmount: Math.min(100000000, parsed),
-                        }));
-                      }
-                    }}
-                    placeholder="300000"
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none bg-white border-slate-200 focus:border-teal-700"
-                    required
-                  />
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-tight tabular-nums">
-                    {feeInput.trim() === ''
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  step={1}
+                  disabled={form.track === 'internal_sma'}
+                  value={form.track === 'internal_sma' ? '0' : feeInput}
+                  onChange={(e) => {
+                    if (form.track === 'internal_sma') return;
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setFeeInput('');
+                      return;
+                    }
+                    const parsed = Math.max(0, Math.round(Number(raw)));
+                    if (Number.isFinite(parsed)) {
+                      setFeeInput(raw);
+                      setForm((prev) => ({
+                        ...prev,
+                        registrationFeeAmount: Math.min(100000000, parsed),
+                      }));
+                    }
+                  }}
+                  placeholder={form.track === 'internal_sma' ? '0' : '300000'}
+                  className={`w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none ${
+                    form.track === 'internal_sma'
+                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                      : 'bg-white border-slate-200 focus:border-teal-700'
+                  }`}
+                  required={form.track !== 'internal_sma'}
+                />
+                <p className="text-[11px] text-slate-500 mt-1.5 leading-tight tabular-nums">
+                  {form.track === 'internal_sma'
+                    ? 'Nonaktif — seluruh pendaftar internal tidak berbayar (Rp 0).'
+                    : feeInput.trim() === ''
                       ? 'Isi 0 jika gratis biaya pendaftaran'
                       : `Terbaca: ${formatRupiah(form.registrationFeeAmount)}${form.registrationFeeAmount === 0 ? ' (Gratis)' : ''} · Standar Rp 300.000 (ubah jika promo)`}
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
-                  <label className="block text-xs font-semibold text-slate-800 mb-1.5">
-                    Status Pembayaran Pendaftaran *
-                  </label>
-                  {editingApplicant &&
-                  (form.paymentStatus === 'cicilan_daftar_ulang' ||
-                    form.paymentStatus === 'lunas_daftar_ulang') ? (
-                    <div className="space-y-1.5">
-                      <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
-                        {PAYMENT_STATUS_LABELS[form.paymentStatus]}
-                      </div>
-                      <p className="text-[11px] text-slate-500 leading-tight">
-                        Cicilan &amp; pelunasan Biaya Awal Tahun dikelola terpisah di menu{' '}
-                        <span className="font-semibold text-slate-700">Keuangan Awal Tahun (TU)</span>.
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <select
-                        value={
-                          INITIAL_PAYMENT_STATUS_OPTIONS.includes(form.paymentStatus)
-                            ? form.paymentStatus
-                            : DEFAULT_PAYMENT_STATUS
-                        }
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            paymentStatus: e.target.value as PaymentStatus,
-                          })
-                        }
-                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-                      >
-                        {INITIAL_PAYMENT_STATUS_OPTIONS.map((pst) => (
-                          <option key={pst} value={pst}>
-                            {PAYMENT_STATUS_LABELS[pst]}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
-                        Opsi awal pendaftaran: Belum Bayar atau Lunas Pendaftaran. Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
-                      </p>
-                    </>
-                  )}
-                </div>
+                </p>
               </div>
-            )}
+
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
+                <label className="block text-xs font-semibold text-slate-800 mb-1.5">
+                  Status Pembayaran Pendaftaran *
+                </label>
+                {editingApplicant &&
+                (form.paymentStatus === 'cicilan_daftar_ulang' ||
+                  form.paymentStatus === 'lunas_daftar_ulang') ? (
+                  <div className="space-y-1.5">
+                    <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+                      {PAYMENT_STATUS_LABELS[form.paymentStatus]}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-tight">
+                      Cicilan &amp; pelunasan Biaya Awal Tahun dikelola terpisah di menu{' '}
+                      <span className="font-semibold text-slate-700">Keuangan Awal Tahun (TU)</span>.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <select
+                      value={
+                        INITIAL_PAYMENT_STATUS_OPTIONS.includes(form.paymentStatus)
+                          ? form.paymentStatus
+                          : DEFAULT_PAYMENT_STATUS
+                      }
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          paymentStatus: e.target.value as PaymentStatus,
+                        })
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                    >
+                      {INITIAL_PAYMENT_STATUS_OPTIONS.map((pst) => (
+                        <option key={pst} value={pst}>
+                          {PAYMENT_STATUS_LABELS[pst]}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
+                      Opsi awal pendaftaran: Belum Bayar atau Lunas Pendaftaran. Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
 
             {needsReason && (
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
@@ -1352,20 +1272,6 @@ export function ApplicantFormModal({
                     ? 'Detail Alasan Ragu-ragu (Wajib)'
                     : 'Detail Alasan Mengundurkan Diri (Wajib)'}
                 </div>
-                {form.status === 'ragu' && (
-                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-md text-[11px] text-amber-900 leading-snug">
-                    <span className="font-bold">
-                      Definisi{' '}
-                      {form.track === 'internal_sma'
-                        ? 'Internal Ragu'
-                        : 'Eksternal Ragu'}
-                      :
-                    </span>{' '}
-                    {form.track === 'internal_sma'
-                      ? 'Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.'
-                      : 'Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).'}
-                  </div>
-                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1422,7 +1328,7 @@ export function ApplicantFormModal({
           </div>
 
           {/* Section 6: Data Adik Kandung (Berdasarkan KK) */}
-          <div className="p-4 bg-sky-50/60 border border-sky-200 rounded-xl space-y-3.5">
+          <div className="p-4 rounded-xl bg-sky-50/40 border border-sky-200 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex items-start gap-2">
                 <Users className="w-4 h-4 text-sky-800 shrink-0 mt-0.5" />
@@ -1435,11 +1341,11 @@ export function ApplicantFormModal({
                   </p>
                 </div>
               </div>
-              {kkSiblingReminder.isDone ? (
+              {kkSummary.isDone ? (
                 <span className="inline-flex items-center px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md shrink-0">
                   ✅ Data Adik KK Selesai
                 </span>
-              ) : kkSiblingReminder.needsCheck ? (
+              ) : kkSummary.needsCheck ? (
                 <span className="inline-flex items-center px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 rounded-md shrink-0">
                   ⚠️ Adik KK Belum Dicek
                 </span>
@@ -1471,14 +1377,14 @@ export function ApplicantFormModal({
 
             {form.hasNoYoungerSibling !== true && (
               <div className="space-y-3">
-                {youngerSiblings.length === 0 ? (
+                {siblingsList.length === 0 ? (
                   <div className="p-3 bg-white border border-dashed border-sky-300 rounded-lg flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-slate-600">
                       Belum ada data adik kandung yang diinput dari KK.
                     </span>
                     <button
                       type="button"
-                      onClick={handleAddYoungerSibling}
+                      onClick={handleAddSibling}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-700 text-white text-xs font-semibold rounded-lg hover:bg-sky-800 transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -1487,8 +1393,8 @@ export function ApplicantFormModal({
                   </div>
                 ) : (
                   <>
-                    {youngerSiblings.map((sib, idx) => {
-                      const proj = estimateSiblingPsbProjection(sib.birthYear);
+                    {siblingsList.map((sib, idx) => {
+                      const estimate = estimateSiblingPsbYears(sib.birthYear);
                       return (
                         <div
                           key={sib.id || idx}
@@ -1500,7 +1406,7 @@ export function ApplicantFormModal({
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleRemoveYoungerSibling(idx)}
+                              onClick={() => handleRemoveSibling(idx)}
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-700 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1517,7 +1423,7 @@ export function ApplicantFormModal({
                                 type="text"
                                 value={sib.name}
                                 onChange={(e) =>
-                                  handleUpdateYoungerSibling(idx, {
+                                  handleUpdateSibling(idx, {
                                     name: e.target.value,
                                   })
                                 }
@@ -1525,7 +1431,6 @@ export function ApplicantFormModal({
                                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
                               />
                             </div>
-
                             <div>
                               <label className="block text-xs font-semibold text-slate-700 mb-1">
                                 Jenis Kelamin (L/P)
@@ -1533,9 +1438,8 @@ export function ApplicantFormModal({
                               <select
                                 value={sib.gender}
                                 onChange={(e) =>
-                                  handleUpdateYoungerSibling(idx, {
-                                    gender: e.target
-                                      .value as ApplicantSiblingGender,
+                                  handleUpdateSibling(idx, {
+                                    gender: e.target.value as '' | 'L' | 'P',
                                   })
                                 }
                                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
@@ -1545,7 +1449,6 @@ export function ApplicantFormModal({
                                 <option value="P">Perempuan (P)</option>
                               </select>
                             </div>
-
                             <div>
                               <label className="block text-xs font-semibold text-slate-700 mb-1">
                                 Tahun Lahir (4 Digit) *
@@ -1556,7 +1459,7 @@ export function ApplicantFormModal({
                                 maxLength={4}
                                 value={sib.birthYear}
                                 onChange={(e) =>
-                                  handleUpdateYoungerSibling(idx, {
+                                  handleUpdateSibling(idx, {
                                     birthYear: e.target.value
                                       .replace(/\D/g, '')
                                       .slice(0, 4),
@@ -1572,18 +1475,18 @@ export function ApplicantFormModal({
                             <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-900">
                               Estimasi Otomatis Tahun Ajaran (TA) PSB
                             </div>
-                            {proj ? (
+                            {estimate ? (
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
-                                  {proj.smpBadgeLabel}
+                                  {estimate.smpBadgeLabel}
                                 </span>
                                 <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
-                                  {proj.smaBadgeLabel}
+                                  {estimate.smaBadgeLabel}
                                 </span>
-                                {proj.isBelowSmpAge &&
-                                  proj.estimatedSdGradeLabel && (
+                                {estimate.isBelowSmpAge &&
+                                  estimate.estimatedSdGradeLabel && (
                                     <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
-                                      {proj.estimatedSdGradeLabel}
+                                      {estimate.estimatedSdGradeLabel}
                                     </span>
                                   )}
                               </div>
@@ -1602,7 +1505,7 @@ export function ApplicantFormModal({
                               type="text"
                               value={sib.notes}
                               onChange={(e) =>
-                                handleUpdateYoungerSibling(idx, {
+                                handleUpdateSibling(idx, {
                                   notes: e.target.value,
                                 })
                               }
@@ -1614,10 +1517,10 @@ export function ApplicantFormModal({
                       );
                     })}
 
-                    {youngerSiblings.length < 10 && (
+                    {siblingsList.length < 10 && (
                       <button
                         type="button"
-                        onClick={handleAddYoungerSibling}
+                        onClick={handleAddSibling}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white border border-sky-300 rounded-lg hover:bg-sky-50 transition-colors cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />

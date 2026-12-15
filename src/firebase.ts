@@ -86,22 +86,17 @@ export function formatFirestoreErrorForUi(
   const raw = err instanceof Error ? err.message : String(err || '');
   let innerError = raw;
   let operationType = '';
+  let path = '';
 
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
     if (parsed && typeof parsed === 'object' && typeof parsed.error === 'string') {
       innerError = parsed.error;
       operationType = parsed.operationType || '';
+      path = parsed.path || '';
     }
   } catch {
-    // Plain text message: if already formatted in Indonesian diagnostics, return verbatim
-    if (
-      raw.startsWith('Gagal ') ||
-      raw.startsWith('Akses akun ') ||
-      raw.startsWith('Akun ini ')
-    ) {
-      return raw;
-    }
+    // raw is already plain text
   }
 
   const lower = innerError.toLowerCase();
@@ -116,7 +111,8 @@ export function formatFirestoreErrorForUi(
         : operationType === 'delete'
           ? 'menghapus'
           : 'menyimpan perubahan';
-    return `Gagal ${actionLabel} data: ditolak oleh aturan keamanan Firestore (Missing or insufficient permissions). Pastikan file firestore.rules terbaru (yang sudah mendukung kolom Status Pembayaran & Nominal Biaya Pendaftaran) sudah di-Publish di Firebase Console project ${firebaseConfig.projectId}, dan akun Anda memiliki akses Admin/Tim.`;
+    const pathSuffix = path ? ` (${path.split('/')[0]})` : '';
+    return `Gagal ${actionLabel} data${pathSuffix}: ditolak oleh aturan keamanan Firestore (Missing or insufficient permissions). Pastikan aturan firestore.rules terbaru sudah aktif di Firebase project ${firebaseConfig.projectId}, dan akun Anda memiliki akses Admin/Tim.`;
   }
 
   return innerError.trim() || fallback;

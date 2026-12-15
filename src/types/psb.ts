@@ -69,12 +69,10 @@ export interface ReRegistrationDocs {
   akte: boolean;
 }
 
-export type ApplicantSiblingGender = '' | 'L' | 'P';
-
-export interface ApplicantSiblingEntry {
+export interface YoungerSiblingEntry {
   id: string;
   name: string;
-  gender: ApplicantSiblingGender;
+  gender: 'L' | 'P' | '';
   birthYear: string;
   notes: string;
 }
@@ -111,7 +109,7 @@ export interface Applicant {
   internalCustomDiscountAmount?: number;
   reRegistrationDocs?: ReRegistrationDocs;
   hasNoYoungerSibling?: boolean;
-  youngerSiblings?: ApplicantSiblingEntry[];
+  youngerSiblings?: YoungerSiblingEntry[];
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate?: string;
@@ -147,7 +145,7 @@ export interface ApplicantFormInput {
   paymentStatus: PaymentStatus;
   registrationFeeAmount: number;
   hasNoYoungerSibling?: boolean;
-  youngerSiblings?: ApplicantSiblingEntry[];
+  youngerSiblings?: YoungerSiblingEntry[];
   followUpNotes: string;
   linkedLeadId: string;
   registrationDate: string;
@@ -233,18 +231,17 @@ export const STATUS_LABELS: Record<RegistrationStatus, string> = {
   mengundurkan_diri: 'Mengundurkan Diri',
 };
 
-export const RAGU_DEFINITION_INTERNAL =
+export const RAGU_INTERNAL_DESC =
   'Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.';
-
-export const RAGU_DEFINITION_EKSTERNAL =
+export const RAGU_EXTERNAL_DESC =
   'Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).';
 
-export function getRaguDefinition(track?: RegistrationTrack): string {
-  if (track === 'internal_sma') return RAGU_DEFINITION_INTERNAL;
+export function getRaguDescriptionForTrack(track?: RegistrationTrack): string {
+  if (track === 'internal_sma') return RAGU_INTERNAL_DESC;
   if (track === 'eksternal_smp' || track === 'eksternal_sma') {
-    return RAGU_DEFINITION_EKSTERNAL;
+    return RAGU_EXTERNAL_DESC;
   }
-  return `Internal: ${RAGU_DEFINITION_INTERNAL} · Eksternal: ${RAGU_DEFINITION_EKSTERNAL}`;
+  return `Internal: ${RAGU_INTERNAL_DESC} · Eksternal: ${RAGU_EXTERNAL_DESC}`;
 }
 
 export const DEFAULT_PAYMENT_STATUS: PaymentStatus = 'belum_bayar';
@@ -344,6 +341,20 @@ export const REREGISTRATION_DOC_ITEMS: Array<{
   },
 ];
 
+export const INTERNAL_REREGISTRATION_DOC_ITEMS =
+  REREGISTRATION_DOC_ITEMS.filter(
+    (item) =>
+      item.key === 'fc_ktp_ortu' || item.key === 'fc_kk' || item.key === 'mou'
+  );
+
+export function getReRegistrationDocItemsForTrack(
+  track?: RegistrationTrack
+) {
+  return track === 'internal_sma'
+    ? INTERNAL_REREGISTRATION_DOC_ITEMS
+    : REREGISTRATION_DOC_ITEMS;
+}
+
 export const DEFAULT_REREGISTRATION_DOCS: ReRegistrationDocs = {
   fc_ktp_ortu: false,
   fc_kk: false,
@@ -370,19 +381,6 @@ export function normalizeReRegistrationDocs(value: unknown): ReRegistrationDocs 
   };
 }
 
-export const INTERNAL_REREGISTRATION_DOC_ITEMS = REREGISTRATION_DOC_ITEMS.filter(
-  (item) =>
-    item.key === 'fc_ktp_ortu' ||
-    item.key === 'fc_kk' ||
-    item.key === 'mou'
-);
-
-export function getReRegistrationDocItems(track?: RegistrationTrack) {
-  return track === 'internal_sma'
-    ? INTERNAL_REREGISTRATION_DOC_ITEMS
-    : REREGISTRATION_DOC_ITEMS;
-}
-
 export interface ReRegistrationDocsProgress {
   docs: ReRegistrationDocs;
   checkedCount: number;
@@ -397,12 +395,12 @@ export function computeReRegistrationDocsProgress(
   track?: RegistrationTrack
 ): ReRegistrationDocsProgress {
   const docs = normalizeReRegistrationDocs(value);
-  const requiredItems = getReRegistrationDocItems(track);
-  const totalCount = requiredItems.length;
+  const items = getReRegistrationDocItemsForTrack(track);
+  const totalCount = items.length;
   const missingLabels: string[] = [];
   let checkedCount = 0;
 
-  for (const item of requiredItems) {
+  for (const item of items) {
     if (docs[item.key]) {
       checkedCount += 1;
     } else {
@@ -423,9 +421,9 @@ export function computeReRegistrationDocsProgress(
   };
 }
 
-export function normalizeApplicantSiblings(
+export function normalizeYoungerSiblings(
   value: unknown
-): ApplicantSiblingEntry[] {
+): YoungerSiblingEntry[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter(
@@ -435,13 +433,13 @@ export function normalizeApplicantSiblings(
     .slice(0, 10)
     .map((item, idx) => {
       const rawGender = item.gender;
-      const gender: ApplicantSiblingGender =
+      const gender: YoungerSiblingEntry['gender'] =
         rawGender === 'L' || rawGender === 'Putra'
           ? 'L'
           : rawGender === 'P' || rawGender === 'Putri'
             ? 'P'
             : '';
-      const rawYear =
+      const birthYear =
         typeof item.birthYear === 'string' || typeof item.birthYear === 'number'
           ? String(item.birthYear).replace(/\D/g, '').slice(0, 4)
           : '';
@@ -453,43 +451,100 @@ export function normalizeApplicantSiblings(
         name:
           typeof item.name === 'string' ? item.name.trim().slice(0, 120) : '',
         gender,
-        birthYear: rawYear,
+        birthYear,
         notes:
-          typeof item.notes === 'string' ? item.notes.trim().slice(0, 200) : '',
+          typeof item.notes === 'string'
+            ? item.notes.trim().slice(0, 200)
+            : '',
       };
     });
 }
 
-export interface ApplicantKkSiblingStatus {
+export function getSiblingKkCheckSummary(
+  applicant: Pick<
+    Applicant,
+    'youngerSiblings' | 'hasNoYoungerSibling' | 'reRegistrationDocs'
+  >
+): {
   siblingCount: number;
   hasNoYoungerSibling: boolean;
   isKkChecked: boolean;
   isDone: boolean;
   needsCheck: boolean;
-}
-
-export function getApplicantKkSiblingStatus(
-  applicant: Pick<
-    Applicant,
-    'reRegistrationDocs' | 'youngerSiblings' | 'hasNoYoungerSibling'
-  >
-): ApplicantKkSiblingStatus {
-  const validSiblings = normalizeApplicantSiblings(
+} {
+  const siblingCount = normalizeYoungerSiblings(
     applicant.youngerSiblings
-  ).filter((s) => s.name.length >= 2 || /^\d{4}$/.test(s.birthYear));
-  const siblingCount = validSiblings.length;
+  ).filter((s) => s.name.length >= 2 || /^\d{4}$/.test(s.birthYear)).length;
   const hasNoYoungerSibling = applicant.hasNoYoungerSibling === true;
   const isKkChecked = normalizeReRegistrationDocs(
     applicant.reRegistrationDocs
   ).fc_kk;
   const isDone = siblingCount > 0 || hasNoYoungerSibling;
-  const needsCheck = isKkChecked && !isDone;
   return {
     siblingCount,
     hasNoYoungerSibling,
     isKkChecked,
     isDone,
-    needsCheck,
+    needsCheck: isKkChecked && !isDone,
+  };
+}
+
+export interface SiblingPsbEstimate {
+  birthYear: number;
+  smpStartYear: number;
+  smaStartYear: number;
+  smpTargetTa: string;
+  smaTargetTa: string;
+  smpBadgeLabel: string;
+  smaBadgeLabel: string;
+  isBelowSmpAge: boolean;
+  estimatedSdGradeLabel: string | null;
+  defaultTargetYear: string;
+}
+
+export function estimateSiblingPsbYears(
+  birthYearInput: string | number | undefined | null,
+  referenceDate = new Date()
+): SiblingPsbEstimate | null {
+  const clean = String(birthYearInput ?? '').trim();
+  if (!/^\d{4}$/.test(clean)) return null;
+  const birthYear = Number(clean);
+  if (!Number.isFinite(birthYear) || birthYear < 1990 || birthYear > 2050) {
+    return null;
+  }
+  const smpStartYear = birthYear + 12;
+  const smaStartYear = birthYear + 15;
+  const smpTargetTa = `${smpStartYear}/${smpStartYear + 1}`;
+  const smaTargetTa = `${smaStartYear}/${smaStartYear + 1}`;
+  const currentYear = referenceDate.getFullYear();
+  const currentAcademicStart =
+    referenceDate.getMonth() >= 6 ? currentYear : currentYear - 1;
+  const nextAcademicStart = currentAcademicStart + 1;
+  const isBelowSmpAge = smpStartYear > currentAcademicStart;
+  const estimatedGrade = 7 - (smpStartYear - nextAcademicStart);
+  let estimatedSdGradeLabel: string | null = null;
+  if (isBelowSmpAge) {
+    if (estimatedGrade >= 1 && estimatedGrade <= 6) {
+      estimatedSdGradeLabel = `Perkiraan saat ini: Kelas ${estimatedGrade} SD`;
+    } else if (estimatedGrade >= -1 && estimatedGrade <= 0) {
+      estimatedSdGradeLabel = 'Perkiraan saat ini: TK / PAUD';
+    } else if (estimatedGrade < -1) {
+      estimatedSdGradeLabel = 'Perkiraan saat ini: Pra-Sekolah / Balita';
+    }
+  }
+  const defaultTargetYear =
+    smpStartYear >= nextAcademicStart ? smpTargetTa : smaTargetTa;
+  return {
+    birthYear,
+    smpStartYear,
+    smaStartYear,
+    smpTargetTa,
+    smaTargetTa,
+    smpBadgeLabel: `Siap PSB SMP: TA ${smpTargetTa}`,
+    smaBadgeLabel: `Siap PSB SMA: TA ${smaTargetTa}`,
+    isBelowSmpAge,
+    estimatedSdGradeLabel,
+    defaultTargetYear,
   };
 }
 
@@ -774,13 +829,10 @@ export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
 };
 
 export const DEFAULT_PROMO_BENEFIT = 'Potongan 60% uang bangunan';
-export const PROMO_INTERNAL_NAME = 'Promo Internal';
-export const PROMO_INTERNAL_BENEFIT = 'Potongan Internal Awal Tahun';
 export const PROMO_KELUARGA_JAUH_NAME = 'Promo Keluarga Jauh Karyawan';
 export const PROMO_KELUARGA_JAUH_BENEFIT = 'Potongan 70% uang bangunan';
-export const PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME =
-  'Promo Adik Kandung/Mahrom Alumni';
-const LEGACY_PROMO_MAHROM_ALUMNI_NAME = 'Promo Mahrom Alumni';
+export const PROMO_MAHROM_LEGACY_NAME = 'Promo Mahrom Alumni';
+export const PROMO_MAHROM_ALUMNI_NAME = 'Promo Adik kandung/Mahrom Alumni';
 
 export const PROMO_BENEFIT_PRESETS: string[] = [
   'Potongan 80% uang bangunan',
@@ -815,11 +867,31 @@ export function isStandardPromoBenefitPreset(
   return PROMO_BENEFIT_PRESETS.some((p) => p.toLowerCase() === trimmed);
 }
 
+export function normalizePromoName(promoName: unknown): string {
+  const trimmed = typeof promoName === 'string' ? promoName.trim() : '';
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === PROMO_MAHROM_LEGACY_NAME.toLowerCase() ||
+    lower === PROMO_MAHROM_ALUMNI_NAME.toLowerCase()
+  ) {
+    return PROMO_MAHROM_ALUMNI_NAME;
+  }
+  return trimmed;
+}
+
+export function shouldMigrateMahromAlumniPromo(promoName: unknown): boolean {
+  const trimmed = typeof promoName === 'string' ? promoName.trim() : '';
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return (
+    lower === PROMO_MAHROM_LEGACY_NAME.toLowerCase() ||
+    (lower === PROMO_MAHROM_ALUMNI_NAME.toLowerCase() &&
+      trimmed !== PROMO_MAHROM_ALUMNI_NAME)
+  );
+}
+
 export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
-  {
-    name: PROMO_INTERNAL_NAME,
-    benefit: PROMO_INTERNAL_BENEFIT,
-  },
   {
     name: 'Promo Keluarga Dekat Karyawan',
     benefit: DEFAULT_PROMO_BENEFIT,
@@ -837,7 +909,7 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
     benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
-    name: PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME,
+    name: PROMO_MAHROM_ALUMNI_NAME,
     benefit: DEFAULT_PROMO_BENEFIT,
   },
   {
@@ -869,19 +941,6 @@ export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
     benefit: DEFAULT_PROMO_BENEFIT,
   },
 ];
-
-export function normalizePromoName(raw: unknown): string {
-  const trimmed = typeof raw === 'string' ? raw.trim() : '';
-  if (!trimmed) return '';
-  const lower = trimmed.toLowerCase().replace(/\s+/g, ' ');
-  if (lower === LEGACY_PROMO_MAHROM_ALUMNI_NAME.toLowerCase()) {
-    return PROMO_ADIK_KANDUNG_MAHROM_ALUMNI_NAME;
-  }
-  const canonicalMatch = PROMO_OPTIONS.find(
-    (opt) => opt.name.toLowerCase() === lower
-  );
-  return canonicalMatch ? canonicalMatch.name : trimmed;
-}
 
 export function getDefaultPromoBenefitForName(promoName: string): string {
   const cleanName = normalizePromoName(promoName).toLowerCase();

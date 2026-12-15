@@ -162,27 +162,16 @@
         },
         "reRegistrationDocs": {
           "type": "object",
-          "description": "Status ceklis 7 berkas daftar ulang santri (FC KTP kedua orangtua, FC Kartu Keluarga, MOU, FC Kartu NISN, FC Raport 3 semester terakhir, FC Ijazah SD/SMP, FC Akte Kelahiran) yang diperbarui Tim Admisi."
+          "description": "Status ceklis berkas daftar ulang santri (3 berkas wajib internal / 7 berkas eksternal: FC KTP kedua orangtua, FC Kartu Keluarga, MOU, FC Kartu NISN, FC Raport 3 semester terakhir, FC Ijazah SD/SMP, FC Akte Kelahiran) yang diperbarui Tim Admisi."
         },
         "hasNoYoungerSibling": {
           "type": "boolean",
-          "description": "Penanda bahwa pendaftar tidak memiliki adik kandung atau merupakan anak bungsu berdasarkan Kartu Keluarga."
+          "description": "Penanda hasil pengecekan KK bahwa calon santri tidak memiliki adik kandung."
         },
         "youngerSiblings": {
           "type": "array",
           "maxItems": 10,
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string", "minLength": 1, "maxLength": 64 },
-              "name": { "type": "string", "minLength": 2, "maxLength": 120 },
-              "gender": { "type": "string", "enum": ["", "L", "P"] },
-              "birthYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
-              "notes": { "type": "string", "maxLength": 200 }
-            },
-            "required": ["id", "name", "gender", "birthYear", "notes"]
-          },
-          "description": "Daftar data adik kandung berdasarkan Kartu Keluarga (KK) untuk proyeksi follow-up PSB."
+          "description": "Daftar data adik kandung berdasarkan Kartu Keluarga (KK) beserta tahun lahir untuk estimasi prospek PSB berikutnya."
         },
         "followUpNotes": {
           "type": "string",
@@ -494,17 +483,6 @@
           "description": "Status pendataan saudara kandung santri untuk prospek follow up PSB tahun berikutnya."
         },
         "siblingName": { "type": "string", "maxLength": 120 },
-        "siblingGender": {
-          "type": "string",
-          "enum": ["", "L", "P"],
-          "description": "Jenis kelamin saudara kandung (L = Laki-laki, P = Perempuan)."
-        },
-        "siblingBirthYear": {
-          "type": "string",
-          "maxLength": 4,
-          "pattern": "^[0-9]{4}$",
-          "description": "Tahun lahir 4 digit saudara kandung untuk perhitungan otomatis TA PSB."
-        },
         "siblingEducationLevel": { "type": "string", "maxLength": 80 },
         "siblingTargetYear": { "type": "string", "maxLength": 20 },
         "siblingNotes": { "type": "string", "maxLength": 300 },

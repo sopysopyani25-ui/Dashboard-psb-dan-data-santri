@@ -12,15 +12,14 @@ import {
   Applicant,
   formatRupiah,
   Gender,
-  getApplicantKkSiblingStatus,
-  getRaguDefinition,
+  getSiblingKkCheckSummary,
   INITIAL_PAYMENT_STATUS_OPTIONS,
-  normalizeApplicantSiblings,
+  normalizeYoungerSiblings,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_OPTIONS,
   PaymentStatus,
-  RAGU_DEFINITION_EKSTERNAL,
-  RAGU_DEFINITION_INTERNAL,
+  RAGU_EXTERNAL_DESC,
+  RAGU_INTERNAL_DESC,
   RegistrationStatus,
   STATUS_LABELS,
 } from '../types/psb';
@@ -79,6 +78,9 @@ export function ApplicantsTableView({
 
       if (search.trim()) {
         const q = search.toLowerCase();
+        const siblingTokens = normalizeYoungerSiblings(item.youngerSiblings)
+          .map((s) => `${s.name} ${s.birthYear} ${s.notes}`)
+          .join(' ');
         const hay = [
           item.fullName,
           item.registrationCode,
@@ -94,9 +96,7 @@ export function ApplicantsTableView({
           item.parentPhone,
           item.statusReason,
           PAYMENT_STATUS_LABELS[item.paymentStatus],
-          ...normalizeApplicantSiblings(item.youngerSiblings).map(
-            (s) => `${s.name} ${s.birthYear} ${s.notes}`
-          ),
+          siblingTokens,
         ]
           .join(' ')
           .toLowerCase();
@@ -295,13 +295,6 @@ export function ApplicantsTableView({
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                title={
-                  st === 'ragu'
-                    ? mode === 'internal'
-                      ? RAGU_DEFINITION_INTERNAL
-                      : RAGU_DEFINITION_EKSTERNAL
-                    : undefined
-                }
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   statusFilter === st
                     ? 'bg-white text-slate-900 shadow-sm'
@@ -332,11 +325,10 @@ export function ApplicantsTableView({
 
         <div className="text-[11px] text-amber-900 bg-amber-50/70 border border-amber-200/80 rounded-lg px-3 py-1.5 leading-snug">
           <span className="font-bold">
-            Keterangan Status {mode === 'internal' ? 'Internal Ragu' : 'Eksternal Ragu'}:
+            Keterangan Status{' '}
+            {mode === 'internal' ? 'Internal Ragu' : 'Eksternal Ragu'}:
           </span>{' '}
-          {mode === 'internal'
-            ? RAGU_DEFINITION_INTERNAL
-            : RAGU_DEFINITION_EKSTERNAL}{' '}
+          {mode === 'internal' ? RAGU_INTERNAL_DESC : RAGU_EXTERNAL_DESC}{' '}
           <span className="text-slate-600">
             (Status Ragu tidak dihitung ke angka Diterima / Masuk kuota.)
           </span>
@@ -417,7 +409,7 @@ export function ApplicantsTableView({
                 </thead>
                 <tbody className="text-sm [&_td]:border-b [&_td]:border-slate-100">
                 {scopedApplicants.map((item) => {
-                  const kkSiblingStatus = getApplicantKkSiblingStatus(item);
+                  const kkSummary = getSiblingKkCheckSummary(item);
                   return (
                   <tr key={item.id} className="group hover:bg-slate-50">
                     <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 py-3.5 px-4 align-top min-w-[190px] max-w-[220px] border-r border-r-slate-200">
@@ -427,7 +419,7 @@ export function ApplicantsTableView({
                       <div className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
                         {item.registrationCode} · {item.gender}
                       </div>
-                      {kkSiblingStatus.needsCheck && (
+                      {kkSummary.needsCheck && (
                         <button
                           type="button"
                           onClick={() => onEdit(item)}
@@ -437,13 +429,13 @@ export function ApplicantsTableView({
                           ⚠️ Adik KK Belum Dicek
                         </button>
                       )}
-                      {kkSiblingStatus.isDone && (
+                      {kkSummary.isDone && (
                         <button
                           type="button"
                           onClick={() => onEdit(item)}
                           title={
-                            kkSiblingStatus.siblingCount > 0
-                              ? `${kkSiblingStatus.siblingCount} adik kandung terdata dari KK`
+                            kkSummary.siblingCount > 0
+                              ? `${kkSummary.siblingCount} adik kandung terdata dari KK`
                               : 'Ditandai tidak memiliki adik / anak bungsu'
                           }
                           className="mt-1.5 inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100 transition-colors cursor-pointer"
@@ -532,7 +524,8 @@ export function ApplicantsTableView({
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
                       {onChangePaymentStatus &&
                       (hasTuAccess ||
-                        INITIAL_PAYMENT_STATUS_OPTIONS.includes(item.paymentStatus)) ? (
+                        item.paymentStatus === 'belum_bayar' ||
+                        item.paymentStatus === 'lunas_pendaftaran') ? (
                         <select
                           aria-label={`Status pembayaran biaya awal tahun ${item.fullName}`}
                           value={item.paymentStatus}
@@ -563,24 +556,12 @@ export function ApplicantsTableView({
                           ))}
                         </select>
                       ) : (
-                        <div>
-                          <PaymentStatusBadge status={item.paymentStatus} />
-                          {!hasTuAccess && (
-                            <div className="text-[10px] text-slate-500 mt-0.5">
-                              Dikelola Tim TU
-                            </div>
-                          )}
-                        </div>
+                        <PaymentStatusBadge status={item.paymentStatus} />
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 align-top max-w-[240px]">
+                    <td className="py-3.5 px-4 align-top max-w-[230px]">
                       <StatusLabel status={item.status} track={item.track} />
-                      {item.status === 'ragu' && (
-                        <div className="text-[11px] text-amber-800 mt-1 leading-snug">
-                          {getRaguDefinition(item.track)}
-                        </div>
-                      )}
                       {(item.status === 'ragu' || item.status === 'mengundurkan_diri') &&
                         item.statusReason && (
                           <div className="text-xs text-slate-600 mt-1 leading-snug">

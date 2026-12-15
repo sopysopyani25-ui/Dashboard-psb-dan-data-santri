@@ -1,12 +1,14 @@
-import { Applicant, normalizeApplicantSiblings } from '../types/psb';
+import {
+  Applicant,
+  estimateSiblingPsbYears,
+  normalizeYoungerSiblings,
+} from '../types/psb';
 import {
   ActiveStudent,
   ActiveStudentFormInput,
   Alumni,
   AlumniFormInput,
-  estimateSiblingPsbProjection,
   GradeLevel,
-  normalizeSiblingGender,
 } from '../types/santri';
 import {
   sanitizeActiveStudentPayload,
@@ -114,8 +116,6 @@ function buildStudentPayloadFromActive(
     parentOccupation: s.parentOccupation,
     siblingFollowUpStatus: s.siblingFollowUpStatus || 'tidak_ada',
     siblingName: s.siblingName || '',
-    siblingGender: s.siblingGender || '',
-    siblingBirthYear: s.siblingBirthYear || '',
     siblingEducationLevel: s.siblingEducationLevel || '',
     siblingTargetYear: s.siblingTargetYear || '',
     siblingNotes: s.siblingNotes || '',
@@ -174,60 +174,29 @@ function buildStudentPayloadFromPsb(
   }
   usedNisSet.add(candidateNis);
 
-  const psbSiblings = normalizeApplicantSiblings(app.youngerSiblings).filter(
+  const validSiblings = normalizeYoungerSiblings(app.youngerSiblings).filter(
     (s) => s.name.length >= 2 && /^\d{4}$/.test(s.birthYear)
   );
-  const firstPsbSibling = psbSiblings[0];
-  const firstProjection = firstPsbSibling
-    ? estimateSiblingPsbProjection(firstPsbSibling.birthYear)
+  const firstSibling = validSiblings[0];
+  const firstEstimate = firstSibling
+    ? estimateSiblingPsbYears(firstSibling.birthYear)
     : null;
-  const extraSiblingParts = psbSiblings.slice(1).map((sib, idx) => {
-    const genderTag = sib.gender ? ` (${sib.gender})` : '';
-    const sibProj = estimateSiblingPsbProjection(sib.birthYear);
-    const targetTag = sibProj ? `, Siap SMP TA ${sibProj.smpTargetTa}` : '';
-    const noteTag = sib.notes ? ` - ${sib.notes}` : '';
-    return `Adik #${idx + 2}: ${sib.name}${genderTag}, lahir ${sib.birthYear}${targetTag}${noteTag}`;
+  const extraSiblingNotes = validSiblings.slice(1).map((sib, idx) => {
+    const genderLabel = sib.gender ? ` (${sib.gender})` : '';
+    const est = estimateSiblingPsbYears(sib.birthYear);
+    const estLabel = est ? `, Siap SMP TA ${est.smpTargetTa}` : '';
+    const noteLabel = sib.notes ? ` - ${sib.notes}` : '';
+    return `Adik #${idx + 2}: ${sib.name}${genderLabel}, lahir ${sib.birthYear}${estLabel}${noteLabel}`;
   });
-  const combinedPsbNotes = [firstPsbSibling?.notes || '', ...extraSiblingParts]
-    .filter((part) => part.trim().length > 0)
+  const combinedSiblingNotes = [firstSibling?.notes || '', ...extraSiblingNotes]
+    .filter((line) => line.trim().length > 0)
     .join(' | ');
-
-  const hasExistingMatchedSibling =
+  const hasMatchedSibling =
     Boolean(matchedSourceStudent) &&
     matchedSourceStudent?.siblingFollowUpStatus !== 'tidak_ada' &&
-    Boolean((matchedSourceStudent?.siblingName || '').trim());
-
-  const siblingFollowUpStatus = firstPsbSibling
-    ? matchedSourceStudent?.siblingFollowUpStatus &&
-      matchedSourceStudent.siblingFollowUpStatus !== 'tidak_ada'
-      ? matchedSourceStudent.siblingFollowUpStatus
-      : 'potensial_psb'
-    : matchedSourceStudent?.siblingFollowUpStatus || 'tidak_ada';
-
-  const siblingName = firstPsbSibling
-    ? firstPsbSibling.name
-    : matchedSourceStudent?.siblingName || '';
-  const siblingGender = firstPsbSibling
-    ? normalizeSiblingGender(firstPsbSibling.gender)
-    : matchedSourceStudent?.siblingGender || '';
-  const siblingBirthYear = firstPsbSibling
-    ? firstPsbSibling.birthYear
-    : matchedSourceStudent?.siblingBirthYear || '';
-  const siblingEducationLevel = firstPsbSibling
-    ? firstProjection?.estimatedSdGradeLabel ||
-      matchedSourceStudent?.siblingEducationLevel ||
-      ''
-    : matchedSourceStudent?.siblingEducationLevel || '';
-  const siblingTargetYear = firstPsbSibling
-    ? firstProjection?.defaultTargetYear ||
-      matchedSourceStudent?.siblingTargetYear ||
-      ''
-    : matchedSourceStudent?.siblingTargetYear || '';
-  const siblingNotes = firstPsbSibling
-    ? combinedPsbNotes ||
-      (hasExistingMatchedSibling ? matchedSourceStudent?.siblingNotes || '' : '') ||
-      'Diimpor otomatis dari data KK pendaftar PSB.'
-    : matchedSourceStudent?.siblingNotes || '';
+    Boolean(
+      matchedSourceStudent?.siblingName || matchedSourceStudent?.siblingNotes
+    );
 
   return sanitizeActiveStudentPayload({
     academicYear: targetAcademicYear,
@@ -250,13 +219,29 @@ function buildStudentPayloadFromPsb(
       app.parentPhone || matchedSourceStudent?.guardianPhone || '0812000000',
     parentOccupation:
       matchedSourceStudent?.parentOccupation || 'Belum Diisi (Impor PSB)',
-    siblingFollowUpStatus,
-    siblingName,
-    siblingGender,
-    siblingBirthYear,
-    siblingEducationLevel,
-    siblingTargetYear,
-    siblingNotes,
+    siblingFollowUpStatus:
+      validSiblings.length > 0
+        ? 'potensial_psb'
+        : hasMatchedSibling
+          ? matchedSourceStudent?.siblingFollowUpStatus || 'tidak_ada'
+          : 'tidak_ada',
+    siblingName:
+      firstSibling?.name ||
+      (hasMatchedSibling ? matchedSourceStudent?.siblingName || '' : ''),
+    siblingEducationLevel:
+      firstSibling && firstEstimate
+        ? firstEstimate.isBelowSmpAge
+          ? 'SD / MI / TK'
+          : 'Siap SMP IT'
+        : hasMatchedSibling
+          ? matchedSourceStudent?.siblingEducationLevel || ''
+          : '',
+    siblingTargetYear:
+      firstEstimate?.defaultTargetYear ||
+      (hasMatchedSibling ? matchedSourceStudent?.siblingTargetYear || '' : ''),
+    siblingNotes:
+      combinedSiblingNotes ||
+      (hasMatchedSibling ? matchedSourceStudent?.siblingNotes || '' : ''),
     sourceApplicantId: app.id,
   });
 }

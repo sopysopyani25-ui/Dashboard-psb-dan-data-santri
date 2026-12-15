@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { formatFirestoreErrorForUi } from '../firebase';
 import { DEFAULT_ACADEMIC_YEAR, Gender, TargetLevel } from '../types/psb';
 import { Alumni, AlumniFormInput } from '../types/santri';
 import { deriveGraduationYear } from '../utils/promotionPlanner';
@@ -93,7 +94,7 @@ export function AlumniFormModal({
       await onSubmit(form);
       onClose();
     } catch (e2) {
-      setError(e2 instanceof Error ? e2.message : 'Gagal menyimpan data alumni.');
+      setError(formatFirestoreErrorForUi(e2, 'Gagal menyimpan data alumni.'));
     } finally {
       setSaving(false);
     }

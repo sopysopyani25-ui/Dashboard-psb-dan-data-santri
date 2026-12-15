@@ -14,6 +14,8 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import { DEFAULT_ACADEMIC_YEAR, PRESET_ACADEMIC_YEARS } from '../types/psb';
 import {
   AcademicYearConfig,
+  hasSavedAcademicYearConfig,
+  loadAcademicYearConfig,
   saveAcademicYearConfig,
   sortAcademicYears,
 } from './academicYearService';
@@ -91,11 +93,19 @@ export function subscribeCloudWorkspaceSettings(
           ...PRESET_ACADEMIC_YEARS,
           ...(Array.isArray(parsedYears) ? parsedYears : []),
         ]);
-        const activeYear =
+        const remoteActiveYear =
           data.activeYear &&
           (data.activeYear === 'ALL' || years.includes(data.activeYear))
             ? data.activeYear
             : DEFAULT_ACADEMIC_YEAR;
+        const localSaved = hasSavedAcademicYearConfig()
+          ? loadAcademicYearConfig()
+          : null;
+        const activeYear =
+          localSaved &&
+          (localSaved.activeYear === 'ALL' || years.includes(localSaved.activeYear))
+            ? localSaved.activeYear
+            : remoteActiveYear;
         const savedTa = saveAcademicYearConfig({
           years,
           activeYear,

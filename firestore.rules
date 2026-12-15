@@ -33,24 +33,14 @@ service cloud.firestore {
 
     function isAdmisiDefault() {
       return isVerified() &&
-        'email' in request.auth.token &&
-        request.auth.token.email is string &&
         request.auth.token.email.lower() == 'admisihumasmedia@gmail.com';
     }
 
     function isAdmin() {
       return isVerified() && (
-        (
-          'email' in request.auth.token &&
-          request.auth.token.email is string &&
-          request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com']
-        ) ||
+        request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com'] ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (
-          'email' in request.auth.token &&
-          request.auth.token.email is string &&
-          exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
-        )
+        exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
       );
     }
 
@@ -58,8 +48,6 @@ service cloud.firestore {
       return isVerified() &&
         exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/workspaceSecret/teamPin) &&
-        'pinHash' in get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data &&
-        'pinHash' in get(/databases/$(database)/documents/workspaceSecret/teamPin).data &&
         get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.pinHash ==
           get(/databases/$(database)/documents/workspaceSecret/teamPin).data.pinHash;
     }
@@ -72,8 +60,6 @@ service cloud.firestore {
       return isVerified() &&
         exists(/databases/$(database)/documents/tuMembers/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/workspaceSecret/tuPin) &&
-        'pinHash' in get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data &&
-        'pinHash' in get(/databases/$(database)/documents/workspaceSecret/tuPin).data &&
         get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data.pinHash ==
           get(/databases/$(database)/documents/workspaceSecret/tuPin).data.pinHash;
     }
@@ -83,7 +69,7 @@ service cloud.firestore {
     }
 
     function isOwner(data) {
-      return isVerified() && ('createdBy' in data) && data.createdBy == request.auth.uid;
+      return isVerified() && data.createdBy == request.auth.uid;
     }
 
     // --- Validation Blueprints (Synchronized with firebase-blueprint.json) ---
@@ -120,6 +106,24 @@ service cloud.firestore {
         docs.fc_raport is bool &&
         docs.fc_ijazah is bool &&
         (!('akte' in docs) || docs.akte is bool);
+    }
+
+    function isValidYoungerSiblings(list) {
+      return list is list &&
+        list.size() <= 10 &&
+        (
+          list.size() == 0 ||
+          (
+            list[0] is map &&
+            list[0].keys().hasAll(['id', 'name', 'gender', 'birthYear', 'notes']) &&
+            list[0].keys().hasOnly(['id', 'name', 'gender', 'birthYear', 'notes']) &&
+            list[0].id is string && list[0].id.size() >= 1 && list[0].id.size() <= 64 &&
+            list[0].name is string && list[0].name.size() <= 120 &&
+            list[0].gender is string && list[0].gender in ['', 'L', 'P'] &&
+            list[0].birthYear is string && (list[0].birthYear == '' || list[0].birthYear.matches('^[0-9]{4}$')) &&
+            list[0].notes is string && list[0].notes.size() <= 200
+          )
+        );
     }
 
     function isValidApplicant(data) {
@@ -177,13 +181,13 @@ service cloud.firestore {
           data.annualFeePayments.size() == 0 ||
           (
             data.annualFeePayments[0] is map &&
-            data.annualFeePayments[0].keys().hasAll(['id', 'amount', 'date', 'note', 'recordedBy']) &&
+            data.annualFeePayments[0].keys().hasAll(['id', 'amount', 'date', 'note']) &&
             data.annualFeePayments[0].keys().hasOnly(['id', 'amount', 'date', 'note', 'recordedBy']) &&
             data.annualFeePayments[0].id is string && data.annualFeePayments[0].id.size() >= 1 && data.annualFeePayments[0].id.size() <= 64 &&
             data.annualFeePayments[0].amount is number && data.annualFeePayments[0].amount >= 0 && data.annualFeePayments[0].amount <= 500000000 &&
             data.annualFeePayments[0].date is string && data.annualFeePayments[0].date.size() <= 20 &&
             data.annualFeePayments[0].note is string && data.annualFeePayments[0].note.size() <= 200 &&
-            data.annualFeePayments[0].recordedBy is string && data.annualFeePayments[0].recordedBy.size() <= 150
+            (!('recordedBy' in data.annualFeePayments[0]) || (data.annualFeePayments[0].recordedBy is string && data.annualFeePayments[0].recordedBy.size() <= 150))
           )
         )
       )) &&
@@ -191,23 +195,7 @@ service cloud.firestore {
       (!('internalCustomDiscountAmount' in data) || (data.internalCustomDiscountAmount is number && data.internalCustomDiscountAmount >= 0 && data.internalCustomDiscountAmount <= 500000000)) &&
       (!('reRegistrationDocs' in data) || isValidReRegistrationDocs(data.reRegistrationDocs)) &&
       (!('hasNoYoungerSibling' in data) || data.hasNoYoungerSibling is bool) &&
-      (!('youngerSiblings' in data) || (
-        data.youngerSiblings is list &&
-        data.youngerSiblings.size() <= 10 &&
-        (
-          data.youngerSiblings.size() == 0 ||
-          (
-            data.youngerSiblings[0] is map &&
-            data.youngerSiblings[0].keys().hasAll(['id', 'name', 'gender', 'birthYear', 'notes']) &&
-            data.youngerSiblings[0].keys().hasOnly(['id', 'name', 'gender', 'birthYear', 'notes']) &&
-            data.youngerSiblings[0].id is string && data.youngerSiblings[0].id.size() >= 1 && data.youngerSiblings[0].id.size() <= 64 &&
-            data.youngerSiblings[0].name is string && data.youngerSiblings[0].name.size() >= 2 && data.youngerSiblings[0].name.size() <= 120 &&
-            data.youngerSiblings[0].gender is string && data.youngerSiblings[0].gender in ['', 'L', 'P'] &&
-            data.youngerSiblings[0].birthYear is string && data.youngerSiblings[0].birthYear.size() == 4 && data.youngerSiblings[0].birthYear.matches('^[0-9]{4}$') &&
-            data.youngerSiblings[0].notes is string && data.youngerSiblings[0].notes.size() <= 200
-          )
-        )
-      )) &&
+      (!('youngerSiblings' in data) || isValidYoungerSiblings(data.youngerSiblings)) &&
       data.followUpNotes is string && data.followUpNotes.size() <= 500 &&
       data.linkedLeadId is string && data.linkedLeadId.size() <= 128 &&
       (!('registrationDate' in data) || (data.registrationDate is string && data.registrationDate.size() <= 10 && (data.registrationDate == '' || data.registrationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
@@ -286,8 +274,7 @@ service cloud.firestore {
         'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
         'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
         'guardianName', 'guardianPhone', 'parentOccupation',
-        'siblingFollowUpStatus', 'siblingName', 'siblingGender', 'siblingBirthYear',
-        'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
+        'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
         'sourceApplicantId', 'createdBy', 'createdByEmail', 'createdAt', 'updatedAt'
       ]) &&
       isValidAcademicYear(data.academicYear) &&
@@ -310,8 +297,6 @@ service cloud.firestore {
       data.parentOccupation is string && data.parentOccupation.size() >= 2 && data.parentOccupation.size() <= 80 &&
       data.siblingFollowUpStatus is string && data.siblingFollowUpStatus in ['tidak_ada', 'potensial_psb', 'sudah_difollow_up', 'sudah_daftar'] &&
       data.siblingName is string && data.siblingName.size() <= 120 &&
-      (!('siblingGender' in data) || (data.siblingGender is string && data.siblingGender in ['', 'L', 'P'])) &&
-      (!('siblingBirthYear' in data) || (data.siblingBirthYear is string && data.siblingBirthYear.size() <= 4 && (data.siblingBirthYear == '' || data.siblingBirthYear.matches('^[0-9]{4}$')))) &&
       data.siblingEducationLevel is string && data.siblingEducationLevel.size() <= 80 &&
       data.siblingTargetYear is string && data.siblingTargetYear.size() <= 20 &&
       data.siblingNotes is string && data.siblingNotes.size() <= 300 &&
@@ -441,47 +426,10 @@ service cloud.firestore {
       allow update: if isVerified() &&
         isValidId(applicantId) &&
         isValidApplicant(incoming()) &&
-        (
-          (('createdBy' in existing()) && existing().createdBy is string && existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$') && incoming().createdBy == existing().createdBy) ||
-          (hasTeamAccess() && (!('createdBy' in existing()) || !(existing().createdBy is string) || !existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$')) && incoming().createdBy == request.auth.uid)
-        ) &&
-        (
-          (('createdAt' in existing()) && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
-          ((!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time)
-        ) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          (
-            hasTeamAccess() &&
-            (
-              !('annualFeePaidAmount' in incoming().diff(existing()).affectedKeys()) ||
-              hasTuAccess() ||
-              (('annualFeePaidAmount' in existing()) && !(existing().annualFeePaidAmount is number) && incoming().annualFeePaidAmount == 0)
-            ) &&
-            (
-              !('annualFeePayments' in incoming().diff(existing()).affectedKeys()) ||
-              hasTuAccess() ||
-              (('annualFeePayments' in existing()) && !(existing().annualFeePayments is list) && incoming().annualFeePayments.size() == 0)
-            ) &&
-            (
-              !('internalDiscountScheme' in incoming().diff(existing()).affectedKeys()) ||
-              hasTuAccess() ||
-              (('internalDiscountScheme' in existing()) && !(existing().internalDiscountScheme is string) && incoming().internalDiscountScheme == 'none')
-            ) &&
-            (
-              !('internalCustomDiscountAmount' in incoming().diff(existing()).affectedKeys()) ||
-              hasTuAccess() ||
-              (('internalCustomDiscountAmount' in existing()) && !(existing().internalCustomDiscountAmount is number) && incoming().internalCustomDiscountAmount == 0)
-            ) &&
-            (
-              !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
-              (
-                (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
-                incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
-              ) ||
-              hasTuAccess()
-            )
-          ) ||
           (
             hasTuAccess() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -490,18 +438,27 @@ service cloud.firestore {
             ])
           ) ||
           (
-            isOwner(existing()) &&
-            (!('status' in existing()) || existing().status != 'mengundurkan_diri') &&
+            hasTeamAccess() &&
             !incoming().diff(existing()).affectedKeys().hasAny([
               'annualFeePaidAmount', 'annualFeePayments',
               'internalDiscountScheme', 'internalCustomDiscountAmount'
             ]) &&
             (
-              !('paymentStatus' in incoming().diff(existing()).affectedKeys()) ||
-              (
-                (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
-                incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
-              )
+              !incoming().diff(existing()).affectedKeys().hasAny(['paymentStatus']) ||
+              hasTuAccess() ||
+              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+            )
+          ) ||
+          (
+            isOwner(existing()) &&
+            existing().status != 'mengundurkan_diri' &&
+            !incoming().diff(existing()).affectedKeys().hasAny([
+              'annualFeePaidAmount', 'annualFeePayments',
+              'internalDiscountScheme', 'internalCustomDiscountAmount'
+            ]) &&
+            (
+              !incoming().diff(existing()).affectedKeys().hasAny(['paymentStatus']) ||
+              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
             ) &&
             (
               // Action: Update Registration Status, Reason, Payment & Re-Registration Docs
@@ -518,7 +475,8 @@ service cloud.firestore {
                 'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
                 'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
                 'statusCategoryReason', 'statusReason', 'selectionSchedule',
-                'paymentStatus', 'registrationFeeAmount', 'hasNoYoungerSibling', 'youngerSiblings',
+                'paymentStatus', 'registrationFeeAmount',
+                'hasNoYoungerSibling', 'youngerSiblings',
                 'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
               ])
             )
@@ -608,8 +566,7 @@ service cloud.firestore {
             'academicYear', 'nis', 'fullName', 'gender', 'unitLevel', 'gradeLevel',
             'className', 'dormitoryRoom', 'originRegion', 'originSchool', 'originSchoolAddress',
             'guardianName', 'guardianPhone', 'parentOccupation',
-            'siblingFollowUpStatus', 'siblingName', 'siblingGender', 'siblingBirthYear',
-            'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
+            'siblingFollowUpStatus', 'siblingName', 'siblingEducationLevel', 'siblingTargetYear', 'siblingNotes',
             'sourceApplicantId', 'updatedAt'
           ])
         );
@@ -685,7 +642,7 @@ service cloud.firestore {
 
     // --- Collection: adminEmails ---
     match /adminEmails/{emailKey} {
-      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == emailKey));
+      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || request.auth.token.email.lower() == emailKey);
       allow list: if isAdmin();
       allow create, update: if isAdmin() &&
         isValidEmailDocId(emailKey) &&

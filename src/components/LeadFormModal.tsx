@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { formatFirestoreErrorForUi } from '../firebase';
 import {
   DEFAULT_ACADEMIC_YEAR,
   Gender,
@@ -12,6 +13,7 @@ import {
   LeadFollowUpStatus,
   LeadFormInput,
   normalizeInfoSourceOption,
+  normalizePromoName,
   RegistrationTrack,
   SIBLING_INFO_SOURCE,
 } from '../types/psb';
@@ -50,7 +52,7 @@ function buildDefaultLead(
       originSchoolName: editing.originSchoolName,
       infoSource: normalizeInfoSourceOption(editing.infoSource),
       infoSourceDetail: editing.infoSourceDetail || '',
-      promoInterest: editing.promoInterest || '',
+      promoInterest: normalizePromoName(editing.promoInterest),
       existingSantriRef: editing.existingSantriRef,
       inquirySummary: editing.inquirySummary,
       followUpStatus: normalizeLeadFollowUpStatus(editing.followUpStatus),
@@ -129,7 +131,7 @@ export function LeadFormModal({
       await onSubmit(form);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan kontak lead.');
+      setError(formatFirestoreErrorForUi(err, 'Gagal menyimpan kontak lead.'));
     } finally {
       setSaving(false);
     }

@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarRange, Check, Info, Menu, Plus, RefreshCw, Settings, UserPlus } from 'lucide-react';
+import {
+  CalendarRange,
+  Check,
+  Info,
+  Menu,
+  Plus,
+  RefreshCw,
+  Settings,
+  UserPlus,
+} from 'lucide-react';
 import { AcademicYearModal } from './components/AcademicYearModal';
 import { AlumniFormModal } from './components/AlumniFormModal';
 import { AlumniView } from './components/AlumniView';
@@ -30,6 +39,7 @@ import { formatFirestoreErrorForUi } from './firebase';
 import {
   AcademicYearConfig,
   getPairedSantriYear,
+  hasSavedAcademicYearConfig,
   isPairedCyclePsbYear,
   loadAcademicYearConfig,
   saveAcademicYearConfig,
@@ -147,9 +157,8 @@ import {
   Lead,
   LeadCategory,
   LeadFormInput,
+  normalizePromoName,
   PaymentStatus,
-  RAGU_DEFINITION_EKSTERNAL,
-  RAGU_DEFINITION_INTERNAL,
   RegistrationStatus,
   RegistrationTrack,
   ReRegistrationDocs,
@@ -237,20 +246,10 @@ function DashboardShell() {
   const [taModalOpen, setTaModalOpen] = useState(false);
   const [quotaVersion, setQuotaVersion] = useState(0);
   const [masukBasis, setMasukBasis] = useState<MasukBasis>(loadMasukBasis);
-  const [overviewSettingsOpen, setOverviewSettingsOpen] = useState(false);
-  const [statusLegendOpen, setStatusLegendOpen] = useState(false);
-  const overviewSettingsRef = useRef<HTMLDivElement>(null);
-  const statusLegendRef = useRef<HTMLDivElement>(null);
-
-  const handleChangeMasukBasis = (next: MasukBasis) => {
-    setMasukBasis(next);
-    try {
-      localStorage.setItem(MASUK_BASIS_STORAGE_KEY, next);
-    } catch {
-      // ignore storage errors
-    }
-    setOverviewSettingsOpen(false);
-  };
+  const [statusInfoOpen, setStatusInfoOpen] = useState(false);
+  const [basisSettingsOpen, setBasisSettingsOpen] = useState(false);
+  const statusInfoRef = useRef<HTMLDivElement>(null);
+  const basisSettingsRef = useRef<HTMLDivElement>(null);
   const [cloudAdmins, setCloudAdmins] = useState<CloudAdminMember[]>([]);
   const [cloudAdminEmails, setCloudAdminEmails] = useState<CloudAdminEmail[]>(
     []
@@ -319,49 +318,13 @@ function DashboardShell() {
       loadLastPromotionRollback('local')
     );
   const migratedSessionKeyRef = useRef<string>('');
+  const hasUserSelectedTaRef = useRef<boolean>(hasSavedAcademicYearConfig());
 
   useEffect(() => {
     setLastPromotionRollback(
       loadLastPromotionRollback(isCloudMode ? 'cloud' : 'local')
     );
   }, [isCloudMode, promotionModalOpen]);
-
-  useEffect(() => {
-    setOverviewSettingsOpen(false);
-    setStatusLegendOpen(false);
-  }, [activePortal, activeView]);
-
-  useEffect(() => {
-    if (!overviewSettingsOpen && !statusLegendOpen) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      if (
-        overviewSettingsOpen &&
-        overviewSettingsRef.current &&
-        !overviewSettingsRef.current.contains(event.target as Node)
-      ) {
-        setOverviewSettingsOpen(false);
-      }
-      if (
-        statusLegendOpen &&
-        statusLegendRef.current &&
-        !statusLegendRef.current.contains(event.target as Node)
-      ) {
-        setStatusLegendOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOverviewSettingsOpen(false);
-        setStatusLegendOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [overviewSettingsOpen, statusLegendOpen]);
 
   const switchPortal = (portal: PortalMode) => {
     if (portal === 'psb' && isCloudMode && !hasTeamAccess && hasTuAccess) {
@@ -394,6 +357,39 @@ function DashboardShell() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (!statusInfoOpen && !basisSettingsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        statusInfoOpen &&
+        statusInfoRef.current &&
+        !statusInfoRef.current.contains(target)
+      ) {
+        setStatusInfoOpen(false);
+      }
+      if (
+        basisSettingsOpen &&
+        basisSettingsRef.current &&
+        !basisSettingsRef.current.contains(target)
+      ) {
+        setBasisSettingsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [statusInfoOpen, basisSettingsOpen]);
+
+  const handleChangeMasukBasis = (next: MasukBasis) => {
+    setMasukBasis(next);
+    try {
+      localStorage.setItem(MASUK_BASIS_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+    setBasisSettingsOpen(false);
+  };
 
   const refreshLocalState = () => {
     const local = loadLocalData();
@@ -620,7 +616,55 @@ function DashboardShell() {
         : pairedSantriYear
       : santriEffectiveYear;
 
+  // Summary counts per Academic Year for dropdown clarity and empty-TA detection
+  const yearApplicantCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const a of applicants) {
+      counts[a.academicYear] = (counts[a.academicYear] || 0) + 1;
+    }
+    return counts;
+  }, [applicants]);
+
+  const otherYearSummaries = useMemo(() => {
+    if (taConfig.activeYear === 'ALL') return [];
+    const leadCounts: Record<string, number> = {};
+    for (const l of leads) {
+      leadCounts[l.academicYear] = (leadCounts[l.academicYear] || 0) + 1;
+    }
+    return availableYears
+      .filter((yr) => yr !== taConfig.activeYear)
+      .map((yr) => ({
+        year: yr,
+        applicantCount: yearApplicantCounts[yr] || 0,
+        leadCount: leadCounts[yr] || 0,
+      }))
+      .filter((s) => s.applicantCount > 0 || s.leadCount > 0);
+  }, [availableYears, taConfig.activeYear, yearApplicantCounts, leads]);
+
+  // If this device has never picked a TA manually and the default TA has 0 records
+  // while another TA already has data, automatically show the latest TA with data.
+  useEffect(() => {
+    if (loadingData || hasUserSelectedTaRef.current) return;
+    if (taConfig.activeYear === 'ALL') return;
+    const currentHasData =
+      (yearApplicantCounts[taConfig.activeYear] || 0) > 0 ||
+      leads.some((l) => l.academicYear === taConfig.activeYear);
+    if (currentHasData) return;
+
+    const yearsWithData = [...otherYearSummaries].reverse();
+    if (yearsWithData.length > 0) {
+      const targetYear = yearsWithData[0].year;
+      hasUserSelectedTaRef.current = true;
+      const saved = saveAcademicYearConfig({
+        ...taConfig,
+        activeYear: targetYear,
+      });
+      setTaConfig(saved);
+    }
+  }, [loadingData, taConfig, yearApplicantCounts, leads, otherYearSummaries]);
+
   const handleUpdateTaConfig = (next: AcademicYearConfig) => {
+    hasUserSelectedTaRef.current = true;
     const saved = saveAcademicYearConfig(next);
     setTaConfig(saved);
     setSantriYearOverride('AUTO');
@@ -783,17 +827,6 @@ function DashboardShell() {
     paymentStatus: PaymentStatus
   ) => {
     setDataError(null);
-    if (
-      isCloudMode &&
-      !hasTuAccess &&
-      (paymentStatus === 'cicilan_daftar_ulang' ||
-        paymentStatus === 'lunas_daftar_ulang')
-    ) {
-      setDataError(
-        'Status Cicilan & Lunas Daftar Ulang hanya dapat diubah oleh akun Tim TU (PIN TU / Admisi Default) melalui menu Keuangan Awal Tahun.'
-      );
-      return;
-    }
     try {
       if (isCloudMode) {
         await updateApplicantPaymentStatus(applicant.id, paymentStatus);
@@ -865,7 +898,8 @@ function DashboardShell() {
   const handleConvertLeadToApplicant = (lead: Lead) => {
     setEditingApplicant(null);
     setConvertingLeadId(lead.id);
-    const convertedPromoName = lead.promoInterest || 'Reguler / Tanpa Promo';
+    const convertedPromoName =
+      normalizePromoName(lead.promoInterest) || 'Reguler / Tanpa Promo';
     setApplicantInitialValues({
       academicYear: lead.academicYear || defaultFormYear,
       fullName: lead.childName,
@@ -1146,21 +1180,21 @@ function DashboardShell() {
   const doubtOrWithdrawnCount = scopedApplicants.filter(
     (a) => a.status === 'ragu' || a.status === 'mengundurkan_diri'
   ).length;
-  const overviewCountExcludeRagu = scopedApplicants.filter(
-    (a) => a.status !== 'mengundurkan_diri' && a.status !== 'ragu'
-  ).length;
-  const overviewCountDiterimaOnly = scopedApplicants.filter(
+  const countDiterimaOverview = scopedApplicants.filter(
     (a) => a.status === 'diterima'
   ).length;
-  const overviewRaguInternalCount = scopedApplicants.filter(
+  const countProsesAndDiterimaOverview = scopedApplicants.filter(
+    (a) => a.status !== 'mengundurkan_diri' && a.status !== 'ragu'
+  ).length;
+  const countInternalRaguOverview = scopedApplicants.filter(
     (a) => a.track === 'internal_sma' && a.status === 'ragu'
   ).length;
-  const overviewRaguEksternalCount = scopedApplicants.filter(
+  const countExternalRaguOverview = scopedApplicants.filter(
     (a) => a.track !== 'internal_sma' && a.status === 'ragu'
   ).length;
-  const overviewRaguTotalCount =
-    overviewRaguInternalCount + overviewRaguEksternalCount;
-  const overviewWithdrawnCount = scopedApplicants.filter(
+  const countRaguTotalOverview =
+    countInternalRaguOverview + countExternalRaguOverview;
+  const countMundurOverview = scopedApplicants.filter(
     (a) => a.status === 'mengundurkan_diri'
   ).length;
 
@@ -1184,6 +1218,8 @@ function DashboardShell() {
           santriYear={santriEffectiveYear}
           taConfig={taConfig}
           availableYears={availableYears}
+          yearRecordCounts={yearApplicantCounts}
+          totalAllApplicantsCount={applicants.length}
           quotaVersion={quotaVersion}
           loading={loadingData}
           requestPending={ownRequestPending}
@@ -1282,12 +1318,18 @@ function DashboardShell() {
                       }
                       className="bg-white text-xs font-mono font-bold text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 focus:outline-none focus:border-teal-700 cursor-pointer"
                     >
-                      {availableYears.map((yr) => (
-                        <option key={yr} value={yr}>
-                          PSB TA {yr}
-                        </option>
-                      ))}
-                      <option value="ALL">Semua TA</option>
+                      {availableYears.map((yr) => {
+                        const cnt = yearApplicantCounts[yr] || 0;
+                        return (
+                          <option key={yr} value={yr}>
+                            PSB TA {yr}
+                            {cnt > 0 ? ` (${cnt})` : ''}
+                          </option>
+                        );
+                      })}
+                      <option value="ALL">
+                        Semua TA ({applicants.length})
+                      </option>
                     </select>
                     <button
                       type="button"
@@ -1349,193 +1391,185 @@ function DashboardShell() {
                 )}
 
                 {activePortal === 'psb' ? (
-                  <>
-                    {isCloudMode && !hasTeamAccess && hasTuAccess ? null : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenNewLead()}
-                          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <UserPlus className="w-3.5 h-3.5" />
-                          <span>Input Lead</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleOpenNewApplicant(
-                              activeView === 'internal'
-                                ? 'internal_sma'
-                                : activeView === 'external'
-                                  ? 'eksternal_smp'
-                                  : undefined
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Tambah Pendaftar</span>
-                        </button>
-                      </>
-                    )}
+                  isCloudMode && !hasTeamAccess && hasTuAccess ? null : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenNewLead()}
+                        className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Input Lead</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenNewApplicant(
+                            activeView === 'internal'
+                              ? 'internal_sma'
+                              : activeView === 'external'
+                                ? 'eksternal_smp'
+                                : undefined
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Pendaftar</span>
+                      </button>
 
-                    {activeView === 'overview' && (
-                      <>
-                        <div className="relative" ref={statusLegendRef}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOverviewSettingsOpen(false);
-                              setStatusLegendOpen((prev) => !prev);
-                            }}
-                            aria-expanded={statusLegendOpen}
-                            aria-label="Keterangan Status PSB"
-                            title="Keterangan Status PSB"
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                              statusLegendOpen
-                                ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                : 'bg-white border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-                            }`}
-                          >
-                            <Info className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span className="hidden sm:inline">Keterangan Status</span>
-                          </button>
+                      {activeView === 'overview' && (
+                        <>
+                          <div className="relative" ref={statusInfoRef}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBasisSettingsOpen(false);
+                                setStatusInfoOpen((v) => !v);
+                              }}
+                              aria-expanded={statusInfoOpen}
+                              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                                statusInfoOpen
+                                  ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <Info className="w-3.5 h-3.5 text-amber-600" />
+                              <span>Keterangan Status</span>
+                            </button>
 
-                          {statusLegendOpen && (
-                            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg p-4 z-50 space-y-3 text-xs text-slate-700">
-                              <div className="border-b border-slate-100 pb-2">
-                                <div className="font-bold text-slate-900">
+                            {statusInfoOpen && (
+                              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 z-50 space-y-2.5 text-left">
+                                <div className="text-xs font-bold text-slate-900">
                                   Keterangan Aturan Hitung &amp; Status PSB
                                 </div>
-                                <div className="text-[11px] text-slate-500 mt-0.5">
-                                  {masukBasis === 'diterima_only'
-                                    ? 'Dasar hitungan kuota aktif: Hanya Status Diterima'
-                                    : 'Dasar hitungan kuota aktif: Status Aktif Proses & Diterima'}
+                                <div className="space-y-2 text-[11px] text-slate-600 leading-relaxed">
+                                  <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+                                    <span className="font-bold text-emerald-900">
+                                      Diterima ({countDiterimaOverview}):
+                                    </span>{' '}
+                                    Calon santri telah resmi diterima dan dihitung ke dalam capaian target kuota masuk.
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
+                                    <span className="font-bold text-amber-950">
+                                      Internal Ragu ({countInternalRaguOverview}):
+                                    </span>{' '}
+                                    Belum mendaftar lanjut SMA IT UQ, namun belum memutuskan mengundurkan diri.
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
+                                    <span className="font-bold text-amber-950">
+                                      Eksternal Ragu ({countExternalRaguOverview}):
+                                    </span>{' '}
+                                    Baru sampai tahap mendaftar saja (belum dipastikan diterima/daftar ulang).
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-red-50/70 border border-red-200/80">
+                                    <span className="font-bold text-red-900">
+                                      Mengundurkan Diri ({countMundurOverview}):
+                                    </span>{' '}
+                                    Tidak dihitung ke capaian Masuk/Diterima dan dipantau terpisah sebagai evaluasi panitia.
+                                  </div>
+                                </div>
+                                <div className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+                                  Status{' '}
+                                  <span className="font-semibold text-amber-900">
+                                    Ragu
+                                  </span>{' '}
+                                  (total {countRaguTotalOverview}) dan{' '}
+                                  <span className="font-semibold text-red-700">
+                                    Mengundurkan Diri
+                                  </span>{' '}
+                                  tidak dihitung ke angka Masuk/Diterima.
                                 </div>
                               </div>
-
-                              <div className="space-y-2 text-[11.5px] leading-snug">
-                                <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-                                  <span className="font-bold text-emerald-900">
-                                    Diterima ({overviewCountDiterimaOnly}):
-                                  </span>{' '}
-                                  Calon santri telah resmi diterima dan dihitung ke dalam capaian target kuota masuk.
-                                </div>
-
-                                <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
-                                  <span className="font-bold text-amber-950">
-                                    Internal Ragu ({overviewRaguInternalCount}):
-                                  </span>{' '}
-                                  {RAGU_DEFINITION_INTERNAL}
-                                </div>
-
-                                <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/80">
-                                  <span className="font-bold text-amber-950">
-                                    Eksternal Ragu ({overviewRaguEksternalCount}):
-                                  </span>{' '}
-                                  {RAGU_DEFINITION_EKSTERNAL}
-                                </div>
-
-                                <div className="p-2 rounded-lg bg-red-50/70 border border-red-200/80">
-                                  <span className="font-bold text-red-900">
-                                    Mengundurkan Diri ({overviewWithdrawnCount}):
-                                  </span>{' '}
-                                  Tidak dihitung ke capaian Masuk/Diterima dan dipantau terpisah sebagai evaluasi panitia.
-                                </div>
-                              </div>
-
-                              <div className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
-                                Status <span className="font-semibold text-amber-900">Ragu</span> (total {overviewRaguTotalCount}) dan{' '}
-                                <span className="font-semibold text-red-700">Mengundurkan Diri</span> tidak dihitung ke angka Masuk/Diterima.
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="relative" ref={overviewSettingsRef}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStatusLegendOpen(false);
-                              setOverviewSettingsOpen((prev) => !prev);
-                            }}
-                            aria-expanded={overviewSettingsOpen}
-                            aria-label="Pengaturan Hitung Angka Masuk"
-                            title="Pengaturan Hitung Angka Masuk"
-                            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
-                              overviewSettingsOpen || masukBasis !== 'diterima_only'
-                                ? 'bg-teal-50 border-teal-300 text-teal-800'
-                                : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                            }`}
-                          >
-                            <Settings className="w-4 h-4" />
-                          </button>
-
-                        {overviewSettingsOpen && (
-                          <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 z-50 space-y-2.5">
-                            <div>
-                              <div className="text-xs font-bold text-slate-900">
-                                Aturan Hitung Angka Masuk
-                              </div>
-                              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                                Menentukan pendaftar yang dihitung dalam angka Masuk pada kartu &amp; tabel kuota. Status Ragu &amp; Mundur tidak dihitung.
-                              </p>
-                            </div>
-                            <div className="space-y-1.5">
-                              {(
-                                [
-                                  {
-                                    value: 'diterima_only' as const,
-                                    label: 'Hanya Diterima (Default)',
-                                    count: overviewCountDiterimaOnly,
-                                    desc: 'Hanya santri berstatus Diterima (Ragu & Mundur dipantau terpisah)',
-                                  },
-                                  {
-                                    value: 'exclude_ragu' as const,
-                                    label: 'Proses & Diterima',
-                                    count: overviewCountExcludeRagu,
-                                    desc: 'Mendaftar, Tes Seleksi, & Diterima (tanpa Ragu & Mundur)',
-                                  },
-                                ] as const
-                              ).map((opt) => {
-                                const selected = masukBasis === opt.value;
-                                return (
-                                  <button
-                                    key={opt.value}
-                                    type="button"
-                                    onClick={() =>
-                                      handleChangeMasukBasis(opt.value)
-                                    }
-                                    className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                                      selected
-                                        ? 'bg-teal-50/70 border-teal-500 text-slate-900'
-                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-semibold flex items-center gap-1.5">
-                                        <span>{opt.label}</span>
-                                        <span className="font-mono tabular-nums text-[11px] text-slate-500">
-                                          ({opt.count})
-                                        </span>
-                                      </div>
-                                      <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                                        {opt.desc}
-                                      </div>
-                                    </div>
-                                    {selected && (
-                                      <Check className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                            )}
                           </div>
-                        )}
-                        </div>
-                      </>
-                    )}
-                  </>
+
+                          <div className="relative" ref={basisSettingsRef}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatusInfoOpen(false);
+                                setBasisSettingsOpen((v) => !v);
+                              }}
+                              aria-expanded={basisSettingsOpen}
+                              aria-label="Pengaturan Hitung Angka Masuk"
+                              title="Pengaturan Hitung Angka Masuk"
+                              className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                                basisSettingsOpen ||
+                                masukBasis !== 'diterima_only'
+                                  ? 'bg-teal-50 border-teal-300 text-teal-800'
+                                  : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                              }`}
+                            >
+                              <Settings className="w-4 h-4" />
+                            </button>
+
+                            {basisSettingsOpen && (
+                              <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 z-50 space-y-2.5 text-left">
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">
+                                    Aturan Hitung Angka Masuk
+                                  </div>
+                                  <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                    Menentukan pendaftar yang dihitung dalam angka Masuk pada kartu &amp; tabel kuota. Status Ragu &amp; Mundur tidak dihitung.
+                                  </p>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {(
+                                    [
+                                      {
+                                        value: 'diterima_only',
+                                        label: 'Hanya Diterima (Default)',
+                                        count: countDiterimaOverview,
+                                        desc: 'Hanya santri berstatus Diterima (Ragu & Mundur dipantau terpisah)',
+                                      },
+                                      {
+                                        value: 'exclude_ragu',
+                                        label: 'Proses & Diterima',
+                                        count: countProsesAndDiterimaOverview,
+                                        desc: 'Mendaftar, Tes Seleksi, & Diterima (tanpa Ragu & Mundur)',
+                                      },
+                                    ] as const
+                                  ).map((opt) => {
+                                    const selected = masukBasis === opt.value;
+                                    return (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() =>
+                                          handleChangeMasukBasis(opt.value)
+                                        }
+                                        className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                                          selected
+                                            ? 'bg-teal-50/70 border-teal-500 text-slate-900'
+                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-semibold flex items-center gap-1.5">
+                                            <span>{opt.label}</span>
+                                            <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                                              ({opt.count})
+                                            </span>
+                                          </div>
+                                          <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                            {opt.desc}
+                                          </div>
+                                        </div>
+                                        {selected && (
+                                          <Check className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )
                 ) : activePortal === 'santri' ? (
                   <>
                     {canManagePromotion && (
@@ -1594,14 +1628,17 @@ function DashboardShell() {
                       leads={scopedLeads}
                       activeYear={taConfig.activeYear}
                       availableYears={availableYears}
+                      otherYearSummaries={otherYearSummaries}
                       loading={loadingData}
-                      masukBasis={masukBasis}
-                      tuTariffs={tuTariffs}
                       onNavigate={setActiveView}
+                      onSelectAcademicYear={(yr) =>
+                        handleUpdateTaConfig({ ...taConfig, activeYear: yr })
+                      }
                       onOpenNewApplicant={handleOpenNewApplicant}
                       onOpenNewLead={() => handleOpenNewLead()}
                       quotaVersion={quotaVersion}
                       onQuotaSaved={handleQuotaSaved}
+                      masukBasis={masukBasis}
                     />
                   )}
 

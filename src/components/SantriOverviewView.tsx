@@ -1,4 +1,3 @@
-import { useMemo, useState } from 'react';
 import { ArrowRight, Award, Download, Plus, RefreshCw } from 'lucide-react';
 import {
   getPairedPsbYear,
@@ -6,10 +5,7 @@ import {
 } from '../services/academicYearService';
 import {
   ActiveStudent,
-  estimateSiblingPsbProjection,
-  formatSiblingGenderLabel,
   GradeLevel,
-  normalizeSiblingGender,
   SantriActiveTab,
   SIBLING_FOLLOWUP_LABELS,
   SMA_GRADES,
@@ -61,43 +57,32 @@ export function exportSantriCsv(students: ActiveStudent[], yearLabel: string) {
     'No HP Wali',
     'Status Saudara Kandung PSB',
     'Nama Saudara Kandung',
-    'Gender Saudara (L/P)',
-    'Tahun Lahir Saudara',
-    'Siap PSB SMP',
-    'Siap PSB SMA',
-    'Catatan / Kelas Saudara',
+    'Jenjang / Kelas Saudara',
     'Target TA PSB Saudara',
     'Catatan Follow Up Saudara',
   ];
   const esc = (val: string) => `"${(val || '').replace(/"/g, '""')}"`;
-  const rows = students.map((s) => {
-    const proj = estimateSiblingPsbProjection(s.siblingBirthYear);
-    return [
-      esc(s.academicYear),
-      esc(s.nis),
-      esc(s.fullName),
-      esc(s.gender),
-      esc(s.unitLevel),
-      esc(s.gradeLevel),
-      esc(s.className),
-      esc(s.dormitoryRoom),
-      esc(s.originSchool),
-      esc(s.originSchoolAddress),
-      esc(s.originRegion),
-      esc(s.guardianName),
-      esc(s.parentOccupation),
-      esc(s.guardianPhone),
-      esc(SIBLING_FOLLOWUP_LABELS[s.siblingFollowUpStatus || 'tidak_ada']),
-      esc(s.siblingName),
-      esc(normalizeSiblingGender(s.siblingGender)),
-      esc(s.siblingBirthYear || ''),
-      esc(proj ? `TA ${proj.smpTargetTa}` : ''),
-      esc(proj ? `TA ${proj.smaTargetTa}` : ''),
-      esc(s.siblingEducationLevel),
-      esc(s.siblingTargetYear || proj?.defaultTargetYear || ''),
-      esc(s.siblingNotes),
-    ];
-  });
+  const rows = students.map((s) => [
+    esc(s.academicYear),
+    esc(s.nis),
+    esc(s.fullName),
+    esc(s.gender),
+    esc(s.unitLevel),
+    esc(s.gradeLevel),
+    esc(s.className),
+    esc(s.dormitoryRoom),
+    esc(s.originSchool),
+    esc(s.originSchoolAddress),
+    esc(s.originRegion),
+    esc(s.guardianName),
+    esc(s.parentOccupation),
+    esc(s.guardianPhone),
+    esc(SIBLING_FOLLOWUP_LABELS[s.siblingFollowUpStatus || 'tidak_ada']),
+    esc(s.siblingName),
+    esc(s.siblingEducationLevel),
+    esc(s.siblingTargetYear),
+    esc(s.siblingNotes),
+  ]);
   const csvContent =
     '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -123,7 +108,6 @@ export function SantriOverviewView({
   onOpenPromotion,
   onOpenAlumniPortal,
 }: SantriOverviewViewProps) {
-  const [siblingTargetFilter, setSiblingTargetFilter] = useState<string>('ALL');
   const activeAll = countGender(students);
   const activeSmp = countGender(
     students.filter((s) => s.unitLevel === 'SMP IT')
@@ -211,35 +195,6 @@ export function SantriOverviewView({
   const siblingProspects = students.filter(
     (s) => s.siblingFollowUpStatus && s.siblingFollowUpStatus !== 'tidak_ada'
   );
-  const siblingTargetTaOptions = useMemo(() => {
-    const years = new Set<string>();
-    for (const s of siblingProspects) {
-      const proj = estimateSiblingPsbProjection(s.siblingBirthYear);
-      if (proj) {
-        years.add(proj.smpTargetTa);
-        years.add(proj.smaTargetTa);
-      } else if (s.siblingTargetYear.trim()) {
-        years.add(s.siblingTargetYear.trim());
-      }
-    }
-    return Array.from(years).sort((a, b) => a.localeCompare(b));
-  }, [siblingProspects]);
-
-  const filteredSiblingProspects = useMemo(() => {
-    if (siblingTargetFilter === 'ALL') return siblingProspects;
-    return siblingProspects.filter((s) => {
-      const proj = estimateSiblingPsbProjection(s.siblingBirthYear);
-      if (
-        proj &&
-        (proj.smpTargetTa === siblingTargetFilter ||
-          proj.smaTargetTa === siblingTargetFilter)
-      ) {
-        return true;
-      }
-      return s.siblingTargetYear.trim() === siblingTargetFilter;
-    });
-  }, [siblingProspects, siblingTargetFilter]);
-
   const siblingNeedFollowUp = siblingProspects.filter(
     (s) => s.siblingFollowUpStatus === 'potensial_psb'
   ).length;
@@ -781,21 +736,6 @@ export function SantriOverviewView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {siblingTargetTaOptions.length > 0 && (
-              <select
-                aria-label="Filter Target TA PSB Saudara Kandung"
-                value={siblingTargetFilter}
-                onChange={(e) => setSiblingTargetFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-mono font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-sky-700 cursor-pointer"
-              >
-                <option value="ALL">Semua Target TA ({siblingProspects.length})</option>
-                {siblingTargetTaOptions.map((ta) => (
-                  <option key={ta} value={ta}>
-                    Target TA {ta}
-                  </option>
-                ))}
-              </select>
-            )}
             <div className="inline-flex items-center gap-2 text-xs font-mono tabular-nums bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5">
               <span className="text-amber-800 font-bold">
                 Perlu Follow Up: {siblingNeedFollowUp}
@@ -809,16 +749,14 @@ export function SantriOverviewView({
                 Sudah Daftar: {siblingRegistered}
               </span>
             </div>
-            {filteredSiblingProspects.length > 0 && (
+            {siblingProspects.length > 0 && (
               <button
                 type="button"
-                onClick={() =>
-                  exportSantriCsv(filteredSiblingProspects, activeYear)
-                }
+                onClick={() => exportSantriCsv(siblingProspects, activeYear)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Export Prospek ({filteredSiblingProspects.length})</span>
+                <span>Export Prospek</span>
               </button>
             )}
             <button
@@ -840,12 +778,6 @@ export function SantriOverviewView({
               Isi bagian <span className="font-semibold">Data Saudara Kandung</span> saat menambah atau mengedit data santri agar otomatis masuk daftar prospek PSB di sini.
             </p>
           </div>
-        ) : filteredSiblingProspects.length === 0 ? (
-          <div className="p-6 bg-slate-50 border border-slate-200 rounded-lg text-center space-y-1">
-            <div className="text-xs font-semibold text-slate-700">
-              Tidak ada saudara kandung yang ditargetkan untuk TA {siblingTargetFilter}.
-            </div>
-          </div>
         ) : (
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
             <table className="w-full text-left border-separate border-spacing-0 text-xs sm:text-sm">
@@ -855,13 +787,13 @@ export function SantriOverviewView({
                     SANTRI AKTIF
                   </th>
                   <th className="py-2.5 px-3 border-b border-r border-slate-200">
-                    SAUDARA KANDUNG (L/P &amp; LAHIR)
+                    NAMA SAUDARA KANDUNG
                   </th>
                   <th className="py-2.5 px-3 border-b border-r border-slate-200">
-                    PERKIRAAN SD / CATATAN KELAS
+                    KELAS / JENJANG SAAT INI
                   </th>
                   <th className="py-2.5 px-3 border-b border-r border-slate-200">
-                    ESTIMASI TARGET TA PSB
+                    TARGET TA PSB
                   </th>
                   <th className="py-2.5 px-3 border-b border-r border-slate-200">
                     WALI & NO. WA
@@ -872,11 +804,9 @@ export function SantriOverviewView({
                 </tr>
               </thead>
               <tbody>
-                {filteredSiblingProspects.map((s, idx) => {
-                  const isLast = idx === filteredSiblingProspects.length - 1;
+                {siblingProspects.map((s, idx) => {
+                  const isLast = idx === siblingProspects.length - 1;
                   const b = isLast ? '' : 'border-b ';
-                  const proj = estimateSiblingPsbProjection(s.siblingBirthYear);
-                  const genderLabel = formatSiblingGenderLabel(s.siblingGender);
                   return (
                     <tr key={s.id} className="hover:bg-slate-50/70 align-top">
                       <td
@@ -890,55 +820,19 @@ export function SantriOverviewView({
                         </div>
                       </td>
                       <td
-                        className={`py-2.5 px-3 ${b}border-r border-slate-200`}
+                        className={`py-2.5 px-3 font-semibold text-slate-900 ${b}border-r border-slate-200`}
                       >
-                        <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
-                          <span>{s.siblingName}</span>
-                          {s.siblingGender && (
-                            <span
-                              title={genderLabel}
-                              className="inline-block px-1.5 py-0.5 text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded"
-                            >
-                              {s.siblingGender}
-                            </span>
-                          )}
-                        </div>
-                        {s.siblingBirthYear && (
-                          <div className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
-                            Lahir {s.siblingBirthYear}
-                          </div>
-                        )}
+                        {s.siblingName}
                       </td>
                       <td
                         className={`py-2.5 px-3 text-slate-700 ${b}border-r border-slate-200`}
                       >
-                        {proj?.isBelowSmpAge && proj.estimatedSdGradeLabel ? (
-                          <div className="text-xs font-medium text-amber-800">
-                            {proj.estimatedSdGradeLabel}
-                          </div>
-                        ) : null}
-                        <div className="text-xs text-slate-600 mt-0.5">
-                          {s.siblingEducationLevel ||
-                            (proj?.estimatedSdGradeLabel ? '' : '-')}
-                        </div>
+                        {s.siblingEducationLevel || '-'}
                       </td>
                       <td
-                        className={`py-2.5 px-3 ${b}border-r border-slate-200 whitespace-nowrap`}
+                        className={`py-2.5 px-3 font-mono font-semibold text-sky-800 ${b}border-r border-slate-200 whitespace-nowrap`}
                       >
-                        {proj ? (
-                          <div className="flex flex-col gap-1">
-                            <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded tabular-nums">
-                              {proj.smpBadgeLabel}
-                            </span>
-                            <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded tabular-nums">
-                              {proj.smaBadgeLabel}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="font-mono font-semibold text-sky-800">
-                            {s.siblingTargetYear || '-'}
-                          </span>
-                        )}
+                        {s.siblingTargetYear || '-'}
                       </td>
                       <td
                         className={`py-2.5 px-3 ${b}border-r border-slate-200`}

@@ -74,6 +74,14 @@ export function sortAcademicYears(years: string[]): string[] {
   );
 }
 
+export function hasSavedAcademicYearConfig(): boolean {
+  try {
+    return Boolean(localStorage.getItem(TA_CONFIG_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export function loadAcademicYearConfig(): AcademicYearConfig {
   try {
     const raw = localStorage.getItem(TA_CONFIG_KEY);

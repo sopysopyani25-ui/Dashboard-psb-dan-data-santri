@@ -4,8 +4,6 @@ import { Gender } from '../types/psb';
 import {
   ActiveStudent,
   ALL_GRADES,
-  estimateSiblingPsbProjection,
-  formatSiblingGenderLabel,
   GradeLevel,
   SIBLING_FOLLOWUP_LABELS,
   SiblingFollowUpStatus,
@@ -41,7 +39,6 @@ export function SantriTableView({
   const [siblingFilter, setSiblingFilter] = useState<
     'ALL' | 'HAS_SIBLING' | SiblingFollowUpStatus
   >('ALL');
-  const [siblingTargetTaFilter, setSiblingTargetTaFilter] = useState<string>('ALL');
   const [unitFilter, setUnitFilter] = useState<'ALL' | 'SMP IT' | 'SMA IT'>('ALL');
 
   const baseList = useMemo(() => {
@@ -72,21 +69,6 @@ export function SantriTableView({
     ).sort((a, b) => a.localeCompare(b));
   }, [baseList]);
 
-  const siblingTargetTaOptions = useMemo(() => {
-    const years = new Set<string>();
-    for (const s of baseList) {
-      if (s.siblingFollowUpStatus === 'tidak_ada') continue;
-      const proj = estimateSiblingPsbProjection(s.siblingBirthYear);
-      if (proj) {
-        years.add(proj.smpTargetTa);
-        years.add(proj.smaTargetTa);
-      } else if (s.siblingTargetYear.trim()) {
-        years.add(s.siblingTargetYear.trim());
-      }
-    }
-    return Array.from(years).sort((a, b) => a.localeCompare(b));
-  }, [baseList]);
-
   const filtered = useMemo(() => {
     return baseList.filter((s) => {
       if (mode === 'all' && unitFilter !== 'ALL' && s.unitLevel !== unitFilter) {
@@ -115,18 +97,6 @@ export function SantriTableView({
         return false;
       }
 
-      const proj = estimateSiblingPsbProjection(s.siblingBirthYear);
-      if (siblingTargetTaFilter !== 'ALL') {
-        if (s.siblingFollowUpStatus === 'tidak_ada') return false;
-        const matchesProj =
-          proj &&
-          (proj.smpTargetTa === siblingTargetTaFilter ||
-            proj.smaTargetTa === siblingTargetTaFilter);
-        const matchesManual =
-          s.siblingTargetYear.trim() === siblingTargetTaFilter;
-        if (!matchesProj && !matchesManual) return false;
-      }
-
       if (search.trim()) {
         const q = search.toLowerCase();
         const hay = [
@@ -141,9 +111,6 @@ export function SantriTableView({
           s.parentOccupation,
           s.guardianPhone,
           s.siblingName,
-          formatSiblingGenderLabel(s.siblingGender),
-          s.siblingBirthYear || '',
-          proj ? `${proj.smpBadgeLabel} ${proj.smaBadgeLabel} ${proj.estimatedSdGradeLabel || ''}` : '',
           s.siblingEducationLevel,
           s.siblingTargetYear,
           s.siblingNotes,
@@ -163,7 +130,6 @@ export function SantriTableView({
     occupationFilter,
     regionFilter,
     siblingFilter,
-    siblingTargetTaFilter,
     search,
   ]);
 
@@ -327,22 +293,6 @@ export function SantriTableView({
           <option value="sudah_daftar">Sudah Daftar PSB</option>
           <option value="tidak_ada">Belum Ada Saudara Terdata</option>
         </select>
-
-        {siblingTargetTaOptions.length > 0 && (
-          <select
-            aria-label="Filter Target TA PSB Saudara"
-            value={siblingTargetTaFilter}
-            onChange={(e) => setSiblingTargetTaFilter(e.target.value)}
-            className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700 font-mono focus:outline-none focus:border-sky-700"
-          >
-            <option value="ALL">Semua TA PSB Saudara</option>
-            {siblingTargetTaOptions.map((ta) => (
-              <option key={ta} value={ta}>
-                Target TA {ta}
-              </option>
-            ))}
-          </select>
-        )}
       </div>
 
       {/* Data Table */}
@@ -421,7 +371,7 @@ export function SantriTableView({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 max-w-[290px]">
+                    <td className="py-3.5 px-4 max-w-[250px]">
                       {item.siblingFollowUpStatus === 'tidak_ada' ? (
                         <div className="space-y-1">
                           <div className="text-xs text-slate-400">
@@ -436,81 +386,35 @@ export function SantriTableView({
                             <span>Tambah Saudara</span>
                           </button>
                         </div>
-                      ) : (() => {
-                        const proj = estimateSiblingPsbProjection(
-                          item.siblingBirthYear
-                        );
-                        return (
-                          <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span
-                                className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
-                                  item.siblingFollowUpStatus === 'potensial_psb'
-                                    ? 'bg-amber-100 text-amber-900'
-                                    : item.siblingFollowUpStatus ===
-                                        'sudah_difollow_up'
-                                      ? 'bg-sky-100 text-sky-900'
-                                      : 'bg-emerald-100 text-emerald-900'
-                                }`}
-                              >
-                                {
-                                  SIBLING_FOLLOWUP_LABELS[
-                                    item.siblingFollowUpStatus
-                                  ]
-                                }
-                              </span>
-                              {item.siblingGender && (
-                                <span className="inline-block px-1.5 py-0.5 text-[10.5px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded">
-                                  {item.siblingGender}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="text-xs font-semibold text-slate-900">
-                              {item.siblingName}
-                              {item.siblingBirthYear ? (
-                                <span className="font-mono font-normal text-slate-500 ml-1">
-                                  ({item.siblingBirthYear})
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {proj ? (
-                              <div className="flex flex-wrap gap-1">
-                                <span className="inline-block px-1.5 py-0.5 text-[10.5px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded tabular-nums">
-                                  {proj.smpBadgeLabel}
-                                </span>
-                                <span className="inline-block px-1.5 py-0.5 text-[10.5px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded tabular-nums">
-                                  {proj.smaBadgeLabel}
-                                </span>
-                              </div>
-                            ) : item.siblingTargetYear ? (
-                              <div className="text-xs font-mono text-sky-800">
-                                Target TA {item.siblingTargetYear}
-                              </div>
-                            ) : null}
-
-                            {proj?.isBelowSmpAge &&
-                              proj.estimatedSdGradeLabel && (
-                                <div className="text-[11px] font-medium text-amber-800">
-                                  {proj.estimatedSdGradeLabel}
-                                </div>
-                              )}
-
-                            {item.siblingEducationLevel && (
-                              <div className="text-[11px] text-slate-600">
-                                Catatan/Kelas: {item.siblingEducationLevel}
-                              </div>
-                            )}
-
-                            {item.siblingNotes && (
-                              <div className="text-[11px] text-slate-500 leading-snug line-clamp-2">
-                                {item.siblingNotes}
-                              </div>
-                            )}
+                      ) : (
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
+                              item.siblingFollowUpStatus === 'potensial_psb'
+                                ? 'bg-amber-100 text-amber-900'
+                                : item.siblingFollowUpStatus === 'sudah_difollow_up'
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : 'bg-emerald-100 text-emerald-900'
+                            }`}
+                          >
+                            {SIBLING_FOLLOWUP_LABELS[item.siblingFollowUpStatus]}
+                          </span>
+                          <div className="text-xs font-semibold text-slate-900">
+                            {item.siblingName}
                           </div>
-                        );
-                      })()}
+                          <div className="text-xs text-slate-600">
+                            {item.siblingEducationLevel || '-'}
+                            {item.siblingTargetYear
+                              ? ` · Target TA ${item.siblingTargetYear}`
+                              : ''}
+                          </div>
+                          {item.siblingNotes && (
+                            <div className="text-[11px] text-slate-500 leading-snug line-clamp-2">
+                              {item.siblingNotes}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">

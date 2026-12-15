@@ -9,8 +9,7 @@ import {
   DEFAULT_REREGISTRATION_DOCS,
   DOUBT_REASON_CATEGORIES,
   formatRupiah,
-  getRaguDefinition,
-  getReRegistrationDocItems,
+  getReRegistrationDocItemsForTrack,
   INITIAL_PAYMENT_STATUS_OPTIONS,
   normalizePaymentStatus,
   normalizeRegistrationFee,
@@ -122,7 +121,7 @@ export function StatusReasonModal({
       return;
     }
 
-    const isTuLockedPayment =
+    const preserveExistingTuPayment =
       !hasTuAccess &&
       (applicant.paymentStatus === 'cicilan_daftar_ulang' ||
         applicant.paymentStatus === 'lunas_daftar_ulang');
@@ -136,7 +135,7 @@ export function StatusReasonModal({
         statusReason,
         selectionSchedule,
         followUpNotes,
-        ...(isTuLockedPayment ? {} : { paymentStatus }),
+        ...(preserveExistingTuPayment ? {} : { paymentStatus }),
         registrationFeeAmount: numericFee,
         reRegistrationDocs,
       });
@@ -253,23 +252,18 @@ export function StatusReasonModal({
               {!hasTuAccess &&
               (paymentStatus === 'cicilan_daftar_ulang' ||
                 paymentStatus === 'lunas_daftar_ulang') ? (
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
                     {PAYMENT_STATUS_LABELS[paymentStatus]}
                   </div>
                   <p className="text-[11px] text-slate-500 leading-tight">
-                    Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
+                    Status cicilan &amp; pelunasan awal tahun dikelola khusus oleh Tim TU.
                   </p>
                 </div>
               ) : (
                 <>
                   <select
-                    value={
-                      hasTuAccess ||
-                      INITIAL_PAYMENT_STATUS_OPTIONS.includes(paymentStatus)
-                        ? paymentStatus
-                        : DEFAULT_PAYMENT_STATUS
-                    }
+                    value={paymentStatus}
                     onChange={(e) =>
                       setPaymentStatus(e.target.value as PaymentStatus)
                     }
@@ -287,7 +281,7 @@ export function StatusReasonModal({
                   <p className="text-[11px] text-slate-500 mt-1 leading-tight">
                     {hasTuAccess
                       ? 'Terpisah dari biaya pendaftaran — khusus status biaya awal tahun.'
-                      : 'Opsi awal: Belum Bayar / Lunas Pendaftaran. Cicilan & pelunasan Awal Tahun dikelola Tim TU.'}
+                      : 'Opsi panitia: Belum Bayar / Lunas Pendaftaran (cicilan awal tahun dikelola Tim TU).'}
                   </p>
                 </>
               )}
@@ -296,14 +290,6 @@ export function StatusReasonModal({
 
           {needsReason && (
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-              {status === 'ragu' && (
-                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-md text-[11px] text-amber-900 leading-snug">
-                  <span className="font-bold">
-                    Definisi {isInternalTrack ? 'Internal Ragu' : 'Eksternal Ragu'}:
-                  </span>{' '}
-                  {getRaguDefinition(applicant.track)}
-                </div>
-              )}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   {status === 'ragu'
@@ -359,7 +345,7 @@ export function StatusReasonModal({
           )}
 
           {(() => {
-            const requiredDocItems = getReRegistrationDocItems(applicant.track);
+            const docItems = getReRegistrationDocItemsForTrack(applicant.track);
             const docProgress = computeReRegistrationDocsProgress(
               reRegistrationDocs,
               applicant.track
@@ -378,8 +364,8 @@ export function StatusReasonModal({
             const handleToggleAllDocs = (checked: boolean) => {
               setReRegistrationDocs((prev) => {
                 const next = { ...prev };
-                for (const docItem of requiredDocItems) {
-                  next[docItem.key] = checked;
+                for (const item of docItems) {
+                  next[item.key] = checked;
                 }
                 return next;
               });
@@ -421,8 +407,8 @@ export function StatusReasonModal({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {requiredDocItems.map((docItem) => {
-                    const checked = reRegistrationDocs[docItem.key];
+                  {docItems.map((docItem) => {
+                    const checked = Boolean(reRegistrationDocs[docItem.key]);
                     return (
                       <label
                         key={docItem.key}

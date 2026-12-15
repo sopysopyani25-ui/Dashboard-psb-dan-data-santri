@@ -2,10 +2,10 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   LeadFormInput,
-  normalizeApplicantSiblings,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
+  normalizeYoungerSiblings,
   PAYMENT_STATUS_OPTIONS,
   RegistrationTrack,
 } from '../types/psb';
@@ -35,7 +35,10 @@ export function sanitizeRegistrationCode(code: string): string {
 }
 
 export function sanitizePhone(phone: string): string {
-  const cleaned = phone.replace(/[^0-9+\-\s()]/g, '').trim();
+  const cleaned = phone
+    .replace(/\s+/g, ' ')
+    .replace(/[^0-9+\- ()]/g, '')
+    .trim();
   return cleaned.slice(0, 25);
 }
 
@@ -55,6 +58,9 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
   }
   if (input.originSchoolName.trim().length < 2) {
     return 'Nama sekolah asal wajib diisi.';
+  }
+  if (input.infoSource.trim().length < 2) {
+    return 'Sumber informasi pesantren wajib diisi minimal 2 karakter.';
   }
   if (input.parentName.trim().length < 2) {
     return 'Nama orang tua / wali santri wajib diisi.';
@@ -90,27 +96,31 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
     input.hasNoYoungerSibling !== true &&
     Array.isArray(input.youngerSiblings)
   ) {
-    for (let i = 0; i < input.youngerSiblings.length; i += 1) {
-      const sib = input.youngerSiblings[i];
-      if (!sib) continue;
-      const hasAnyInput =
-        (sib.name || '').trim().length > 0 ||
-        (sib.birthYear || '').trim().length > 0 ||
-        (sib.notes || '').trim().length > 0 ||
-        Boolean(sib.gender);
-      if (!hasAnyInput) continue;
-      if ((sib.name || '').trim().length < 2) {
-        return `Nama lengkap adik kandung #${i + 1} minimal 2 karakter.`;
-      }
-      const cleanYear = (sib.birthYear || '').trim();
-      const yearNum = Number(cleanYear);
+    for (let idx = 0; idx < input.youngerSiblings.length; idx += 1) {
+      const sib = input.youngerSiblings[idx];
       if (
-        !/^\d{4}$/.test(cleanYear) ||
-        !Number.isFinite(yearNum) ||
-        yearNum < 1990 ||
-        yearNum > 2050
+        !sib ||
+        !(
+          (sib.name || '').trim().length > 0 ||
+          (sib.birthYear || '').trim().length > 0 ||
+          (sib.notes || '').trim().length > 0 ||
+          sib.gender
+        )
       ) {
-        return `Tahun lahir adik kandung #${i + 1} harus 4 digit angka yang valid (contoh: 2016).`;
+        continue;
+      }
+      if ((sib.name || '').trim().length < 2) {
+        return `Nama lengkap adik kandung #${idx + 1} minimal 2 karakter.`;
+      }
+      const yrRaw = (sib.birthYear || '').trim();
+      const yrNum = Number(yrRaw);
+      if (
+        !/^\d{4}$/.test(yrRaw) ||
+        !Number.isFinite(yrNum) ||
+        yrNum < 1990 ||
+        yrNum > 2050
+      ) {
+        return `Tahun lahir adik kandung #${idx + 1} harus 4 digit angka yang valid (contoh: 2016).`;
       }
     }
   }
@@ -119,24 +129,6 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
 
 export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFormInput {
   const targetLevel = deriveTargetLevel(input.track);
-  const validSchoolLevels = new Set([
-    'SD / MI',
-    'SMP IT (Internal)',
-    'SMP / MTs (Eksternal)',
-    'PKBM / Lainnya',
-  ]);
-  const fallbackOriginLevel =
-    input.track === 'internal_sma'
-      ? 'SMP IT (Internal)'
-      : input.track === 'eksternal_smp'
-        ? 'SD / MI'
-        : 'SMP / MTs (Eksternal)';
-  const safePromoName = clamp(
-    normalizePromoName(input.promoName) || 'Reguler / Tanpa Promo',
-    100
-  );
-  const safeInfoSource = clamp(input.infoSource || 'Lainnya', 80);
-
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     registrationCode: sanitizeRegistrationCode(input.registrationCode),
@@ -151,17 +143,20 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     originSchoolLevel:
       input.track === 'internal_sma'
         ? 'SMP IT (Internal)'
-        : validSchoolLevels.has(input.originSchoolLevel)
-          ? input.originSchoolLevel
-          : fallbackOriginLevel,
+        : input.originSchoolLevel,
     originSchoolName: clamp(input.originSchoolName, 120),
-    promoName:
-      safePromoName.length >= 2 ? safePromoName : 'Reguler / Tanpa Promo',
+    promoName: (() => {
+      const normalized = clamp(normalizePromoName(input.promoName), 100);
+      return normalized.length >= 2 ? normalized : 'Reguler / Tanpa Promo';
+    })(),
     promoBenefit: clamp(
       (input.promoBenefit || '').replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' '),
       150
     ),
-    infoSource: safeInfoSource.length >= 2 ? safeInfoSource : 'Lainnya',
+    infoSource: (() => {
+      const clean = clamp(input.infoSource || '', 80);
+      return clean.length >= 2 ? clean : 'Lainnya';
+    })(),
     infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
     parentName: clamp(input.parentName, 120),
     parentPhone: sanitizePhone(input.parentPhone),
@@ -188,7 +183,7 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     youngerSiblings:
       input.hasNoYoungerSibling === true
         ? []
-        : normalizeApplicantSiblings(input.youngerSiblings).filter(
+        : normalizeYoungerSiblings(input.youngerSiblings).filter(
             (s) => s.name.length >= 2 && /^\d{4}$/.test(s.birthYear)
           ),
     followUpNotes: clamp(input.followUpNotes, 500),
