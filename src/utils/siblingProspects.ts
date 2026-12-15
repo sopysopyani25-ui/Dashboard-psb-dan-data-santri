@@ -2,11 +2,13 @@ import {
   Applicant,
   ApplicantFormInput,
   estimateSiblingPsbYears,
+  estimateSiblingPsbYearsFromGrade,
   Gender,
   getDefaultPromoBenefitForName,
   normalizeYoungerSiblings,
   PROMO_MAHROM_ALUMNI_NAME,
   RegistrationTrack,
+  SIBLING_GRADE_OPTIONS,
   SIBLING_INFO_SOURCE,
   TargetLevel,
 } from '../types/psb';
@@ -41,6 +43,7 @@ export interface SiblingFollowUpRecord {
   targetLevel: TargetLevel;
   siblingName: string;
   status: SiblingProspectStatus;
+  actualGrade?: string;
   updatedBy: string;
 }
 
@@ -54,6 +57,8 @@ export interface SiblingProspectItem {
   hasExplicitGender: boolean;
   birthYear: string;
   educationLabel: string;
+  actualGrade?: string;
+  isVerifiedGrade?: boolean;
   notes: string;
   sourceType: 'santri_aktif' | 'pendaftar_psb';
   kakakName: string;
@@ -82,6 +87,45 @@ function slugifyId(val: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+}
+
+export function buildStableSiblingKey(
+  siblingName: string,
+  parentPhone: string,
+  parentName: string
+): string {
+  const sibSlug = slugifyId(siblingName).slice(0, 36) || 'adik';
+  const familySlug =
+    normalizePhoneLast8(parentPhone) || slugifyId(parentName).slice(0, 24) || 'wali';
+  return `${sibSlug}__${familySlug}`;
+}
+
+export function findFollowUpRecord(
+  followUpRecords: Record<string, SiblingFollowUpRecord>,
+  primaryName: string,
+  parentPhone: string,
+  parentName: string,
+  fallbackProspectKey?: string
+): SiblingFollowUpRecord | undefined {
+  if (fallbackProspectKey && followUpRecords[fallbackProspectKey]) {
+    return followUpRecords[fallbackProspectKey];
+  }
+  const normSib = normalizeText(primaryName);
+  if (!normSib) return undefined;
+  const sibPhone = normalizePhoneLast8(parentPhone);
+  const normParent = normalizeText(parentName);
+
+  for (const record of Object.values(followUpRecords)) {
+    if (!record) continue;
+    const recName = normalizeText(record.siblingName);
+    if (!recName) continue;
+    if (recName === normSib) {
+      if (sibPhone && record.prospectKey.includes(sibPhone)) return record;
+      if (normParent && record.prospectKey.includes(slugifyId(normParent).slice(0, 12))) return record;
+      return record;
+    }
+  }
+  return undefined;
 }
 
 export function buildSiblingProspectKey(
@@ -362,22 +406,37 @@ export function buildSiblingProspectsForYear(params: {
       hasExplicitGender:
         existing.hasExplicitGender || candidate.hasExplicitGender,
       birthYear: existing.birthYear || candidate.birthYear,
-      educationLabel: existing.birthYear
-        ? existing.educationLabel || candidate.educationLabel
-        : candidate.educationLabel || existing.educationLabel,
+      educationLabel:
+        candidate.isVerifiedGrade && candidate.educationLabel
+          ? candidate.educationLabel
+          : existing.isVerifiedGrade && existing.educationLabel
+            ? existing.educationLabel
+            : existing.birthYear
+              ? existing.educationLabel || candidate.educationLabel
+              : candidate.educationLabel || existing.educationLabel,
+      actualGrade: candidate.actualGrade || existing.actualGrade,
+      isVerifiedGrade: Boolean(candidate.isVerifiedGrade || existing.isVerifiedGrade),
       notes: existing.notes || candidate.notes,
       domicileCity: existing.domicileCity || candidate.domicileCity,
       domicileProvince: existing.domicileProvince || candidate.domicileProvince,
       domicileAddress: existing.domicileAddress || candidate.domicileAddress,
       parentPhone: existing.parentPhone || candidate.parentPhone,
       parentName: existing.parentName || candidate.parentName,
+      followUpStatus:
+        existing.followUpStatus !== 'belum_dihubungi'
+          ? existing.followUpStatus
+          : candidate.followUpStatus,
     });
   };
 
   const resolveStatus = (
     prospectKey: string,
-    studentStatus?: ActiveStudent['siblingFollowUpStatus']
+    studentStatus?: ActiveStudent['siblingFollowUpStatus'],
+    matchedRecord?: SiblingFollowUpRecord
   ): SiblingProspectStatus => {
+    if (matchedRecord && SIBLING_PROSPECT_STATUS_OPTIONS.includes(matchedRecord.status)) {
+      return matchedRecord.status;
+    }
     const saved = followUpRecords[prospectKey];
     if (saved) return saved.status;
     if (studentStatus === 'sudah_difollow_up') return 'sudah_dihubungi';
@@ -400,10 +459,30 @@ export function buildSiblingProspectsForYear(params: {
             (s) => normalizeText(s.name) === normalizeText(primaryName)
           )
         : undefined;
+
+      const savedRecord = findFollowUpRecord(
+        followUpRecords,
+        primaryName,
+        student.guardianPhone,
+        student.guardianName
+      );
+
+      const effectiveActualGrade =
+        savedRecord?.actualGrade ||
+        matchedLinkedSib?.actualGrade ||
+        (student.siblingEducationLevel &&
+        SIBLING_GRADE_OPTIONS.includes(student.siblingEducationLevel as (typeof SIBLING_GRADE_OPTIONS)[number])
+          ? student.siblingEducationLevel
+          : undefined);
+
+      const gradeEst = effectiveActualGrade
+        ? estimateSiblingPsbYearsFromGrade(effectiveActualGrade)
+        : null;
+
       const birthYear =
         matchedLinkedSib?.birthYear ||
         extractBirthYearFromNotes(student.siblingNotes);
-      const est = birthYear ? estimateSiblingPsbYears(birthYear) : null;
+      const est = (!gradeEst && birthYear) ? estimateSiblingPsbYears(birthYear) : null;
 
       const explicitGender: Gender | null =
         matchedLinkedSib?.gender === 'L'
@@ -418,7 +497,13 @@ export function buildSiblingProspectsForYear(params: {
       const resolvedGender = explicitGender || noteGender.gender;
       const hasExplicitGender = Boolean(explicitGender) || noteGender.hasExplicit;
 
-      const pushStudentTarget = (targetYear: string, targetLevel: TargetLevel) => {
+      const pushStudentTarget = (
+        targetYear: string,
+        targetLevel: TargetLevel,
+        customEducationLabel?: string,
+        customActualGrade?: string,
+        isVerified?: boolean
+      ) => {
         const prospectKey = buildSiblingProspectKey(
           targetYear,
           targetLevel,
@@ -436,9 +521,12 @@ export function buildSiblingProspectsForYear(params: {
           hasExplicitGender,
           birthYear,
           educationLabel:
+            customEducationLabel ||
             est?.estimatedSdGradeLabel ||
             student.siblingEducationLevel ||
             `Target ${targetLevel}`,
+          actualGrade: customActualGrade,
+          isVerifiedGrade: Boolean(isVerified),
           notes: student.siblingNotes || '',
           sourceType: 'santri_aktif',
           kakakName: student.fullName,
@@ -452,12 +540,42 @@ export function buildSiblingProspectsForYear(params: {
             linkedApp?.domicileAddress || student.originSchoolAddress || '',
           followUpStatus: resolveStatus(
             prospectKey,
-            student.siblingFollowUpStatus
+            student.siblingFollowUpStatus,
+            savedRecord
           ),
         });
       };
 
-      if (est) {
+      if (gradeEst) {
+        if (isAllYears) {
+          pushStudentTarget(
+            gradeEst.defaultTargetYear,
+            gradeEst.defaultTargetLevel,
+            gradeEst.gradeLabel,
+            gradeEst.actualGrade,
+            true
+          );
+        } else {
+          if (gradeEst.smpTargetTa === selectedAcademicYear) {
+            pushStudentTarget(
+              gradeEst.smpTargetTa,
+              'SMP IT',
+              gradeEst.gradeLabel,
+              gradeEst.actualGrade,
+              true
+            );
+          }
+          if (gradeEst.smaTargetTa === selectedAcademicYear) {
+            pushStudentTarget(
+              gradeEst.smaTargetTa,
+              'SMA IT',
+              gradeEst.gradeLabel,
+              gradeEst.actualGrade,
+              true
+            );
+          }
+        }
+      } else if (est) {
         if (isAllYears) {
           const defaultLvl: TargetLevel =
             est.defaultTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
@@ -485,8 +603,21 @@ export function buildSiblingProspectsForYear(params: {
     // Parse any extra "Adik #2: ..." entries embedded in siblingNotes
     const extraSibs = parseExtraSiblingLinesFromNotes(student.siblingNotes);
     for (const extra of extraSibs) {
-      const est = estimateSiblingPsbYears(extra.birthYear);
-      if (!est) continue;
+      const extraSaved = findFollowUpRecord(
+        followUpRecords,
+        extra.name,
+        student.guardianPhone,
+        student.guardianName
+      );
+      const effectiveExtraGrade = extraSaved?.actualGrade;
+      const extraGradeEst = effectiveExtraGrade
+        ? estimateSiblingPsbYearsFromGrade(effectiveExtraGrade)
+        : null;
+      const est = (!extraGradeEst && extra.birthYear)
+        ? estimateSiblingPsbYears(extra.birthYear)
+        : null;
+      if (!extraGradeEst && !est) continue;
+
       const gender: Gender =
         extra.gender === 'P'
           ? 'Putri'
@@ -495,7 +626,13 @@ export function buildSiblingProspectsForYear(params: {
             : student.gender;
       const hasExplicitGender = extra.gender === 'L' || extra.gender === 'P';
 
-      const pushExtra = (targetYear: string, targetLevel: TargetLevel) => {
+      const pushExtra = (
+        targetYear: string,
+        targetLevel: TargetLevel,
+        customEducationLabel?: string,
+        customActualGrade?: string,
+        isVerified?: boolean
+      ) => {
         const prospectKey = buildSiblingProspectKey(
           targetYear,
           targetLevel,
@@ -512,7 +649,12 @@ export function buildSiblingProspectsForYear(params: {
           siblingGender: gender,
           hasExplicitGender,
           birthYear: extra.birthYear,
-          educationLabel: est.estimatedSdGradeLabel || `Target ${targetLevel}`,
+          educationLabel:
+            customEducationLabel ||
+            est?.estimatedSdGradeLabel ||
+            `Target ${targetLevel}`,
+          actualGrade: customActualGrade,
+          isVerifiedGrade: Boolean(isVerified),
           notes: extra.notes,
           sourceType: 'santri_aktif',
           kakakName: student.fullName,
@@ -524,20 +666,55 @@ export function buildSiblingProspectsForYear(params: {
           domicileProvince: linkedApp?.domicileProvince || 'Jawa Barat',
           domicileAddress:
             linkedApp?.domicileAddress || student.originSchoolAddress || '',
-          followUpStatus: resolveStatus(prospectKey),
+          followUpStatus: resolveStatus(
+            prospectKey,
+            undefined,
+            extraSaved
+          ),
         });
       };
 
-      if (isAllYears) {
-        const defaultLvl: TargetLevel =
-          est.defaultTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
-        pushExtra(est.defaultTargetYear, defaultLvl);
-      } else {
-        if (est.smpTargetTa === selectedAcademicYear) {
-          pushExtra(est.smpTargetTa, 'SMP IT');
+      if (extraGradeEst) {
+        if (isAllYears) {
+          pushExtra(
+            extraGradeEst.defaultTargetYear,
+            extraGradeEst.defaultTargetLevel,
+            extraGradeEst.gradeLabel,
+            extraGradeEst.actualGrade,
+            true
+          );
+        } else {
+          if (extraGradeEst.smpTargetTa === selectedAcademicYear) {
+            pushExtra(
+              extraGradeEst.smpTargetTa,
+              'SMP IT',
+              extraGradeEst.gradeLabel,
+              extraGradeEst.actualGrade,
+              true
+            );
+          }
+          if (extraGradeEst.smaTargetTa === selectedAcademicYear) {
+            pushExtra(
+              extraGradeEst.smaTargetTa,
+              'SMA IT',
+              extraGradeEst.gradeLabel,
+              extraGradeEst.actualGrade,
+              true
+            );
+          }
         }
-        if (est.smaTargetTa === selectedAcademicYear) {
-          pushExtra(est.smaTargetTa, 'SMA IT');
+      } else if (est) {
+        if (isAllYears) {
+          const defaultLvl: TargetLevel =
+            est.defaultTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
+          pushExtra(est.defaultTargetYear, defaultLvl);
+        } else {
+          if (est.smpTargetTa === selectedAcademicYear) {
+            pushExtra(est.smpTargetTa, 'SMP IT');
+          }
+          if (est.smaTargetTa === selectedAcademicYear) {
+            pushExtra(est.smaTargetTa, 'SMA IT');
+          }
         }
       }
     }
@@ -558,11 +735,23 @@ export function buildSiblingProspectsForYear(params: {
         : `Pendaftar ${app.targetLevel} · TA ${app.academicYear}`;
 
     for (const sib of siblings) {
-      if (sib.name.trim().length < 2 || !/^\d{4}$/.test(sib.birthYear)) {
+      if (sib.name.trim().length < 2) {
         continue;
       }
-      const est = estimateSiblingPsbYears(sib.birthYear);
-      if (!est) continue;
+      const sibSaved = findFollowUpRecord(
+        followUpRecords,
+        sib.name,
+        app.parentPhone,
+        app.parentName
+      );
+      const effectiveGrade = sibSaved?.actualGrade || sib.actualGrade;
+      const gradeEst = effectiveGrade
+        ? estimateSiblingPsbYearsFromGrade(effectiveGrade)
+        : null;
+      const est = (!gradeEst && /^\d{4}$/.test(sib.birthYear))
+        ? estimateSiblingPsbYears(sib.birthYear)
+        : null;
+      if (!gradeEst && !est) continue;
 
       const resolvedGender: Gender =
         sib.gender === 'P'
@@ -572,7 +761,13 @@ export function buildSiblingProspectsForYear(params: {
             : app.gender;
       const hasExplicitGender = sib.gender === 'L' || sib.gender === 'P';
 
-      const pushApplicantSib = (targetYear: string, targetLevel: TargetLevel) => {
+      const pushApplicantSib = (
+        targetYear: string,
+        targetLevel: TargetLevel,
+        customEducationLabel?: string,
+        customActualGrade?: string,
+        isVerified?: boolean
+      ) => {
         const prospectKey = buildSiblingProspectKey(
           targetYear,
           targetLevel,
@@ -589,7 +784,12 @@ export function buildSiblingProspectsForYear(params: {
           siblingGender: resolvedGender,
           hasExplicitGender,
           birthYear: sib.birthYear,
-          educationLabel: est.estimatedSdGradeLabel || `Lahir ${sib.birthYear}`,
+          educationLabel:
+            customEducationLabel ||
+            est?.estimatedSdGradeLabel ||
+            `Lahir ${sib.birthYear}`,
+          actualGrade: customActualGrade,
+          isVerifiedGrade: Boolean(isVerified),
           notes: sib.notes || '',
           sourceType: 'pendaftar_psb',
           kakakName: app.fullName,
@@ -600,20 +800,55 @@ export function buildSiblingProspectsForYear(params: {
           domicileCity: app.domicileCity || '',
           domicileProvince: app.domicileProvince || 'Jawa Barat',
           domicileAddress: app.domicileAddress || '',
-          followUpStatus: resolveStatus(prospectKey),
+          followUpStatus: resolveStatus(
+            prospectKey,
+            undefined,
+            sibSaved
+          ),
         });
       };
 
-      if (isAllYears) {
-        const defaultLvl: TargetLevel =
-          est.defaultTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
-        pushApplicantSib(est.defaultTargetYear, defaultLvl);
-      } else {
-        if (est.smpTargetTa === selectedAcademicYear) {
-          pushApplicantSib(est.smpTargetTa, 'SMP IT');
+      if (gradeEst) {
+        if (isAllYears) {
+          pushApplicantSib(
+            gradeEst.defaultTargetYear,
+            gradeEst.defaultTargetLevel,
+            gradeEst.gradeLabel,
+            gradeEst.actualGrade,
+            true
+          );
+        } else {
+          if (gradeEst.smpTargetTa === selectedAcademicYear) {
+            pushApplicantSib(
+              gradeEst.smpTargetTa,
+              'SMP IT',
+              gradeEst.gradeLabel,
+              gradeEst.actualGrade,
+              true
+            );
+          }
+          if (gradeEst.smaTargetTa === selectedAcademicYear) {
+            pushApplicantSib(
+              gradeEst.smaTargetTa,
+              'SMA IT',
+              gradeEst.gradeLabel,
+              gradeEst.actualGrade,
+              true
+            );
+          }
         }
-        if (est.smaTargetTa === selectedAcademicYear) {
-          pushApplicantSib(est.smaTargetTa, 'SMA IT');
+      } else if (est) {
+        if (isAllYears) {
+          const defaultLvl: TargetLevel =
+            est.defaultTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
+          pushApplicantSib(est.defaultTargetYear, defaultLvl);
+        } else {
+          if (est.smpTargetTa === selectedAcademicYear) {
+            pushApplicantSib(est.smpTargetTa, 'SMP IT');
+          }
+          if (est.smaTargetTa === selectedAcademicYear) {
+            pushApplicantSib(est.smaTargetTa, 'SMA IT');
+          }
         }
       }
     }
@@ -672,36 +907,102 @@ export function buildSiblingProspectRecap(params: {
   for (const student of latestStudentByIdentity.values()) {
     const primaryName = (student.siblingName || '').trim();
     if (primaryName.length >= 2 && student.siblingFollowUpStatus !== 'tidak_ada') {
-      const birthYear = extractBirthYearFromNotes(student.siblingNotes);
-      const est = birthYear ? estimateSiblingPsbYears(birthYear) : null;
-      const flexYear = parseFlexibleTargetYear(student.siblingTargetYear);
-      if (est) {
-        if (parseYearStart(est.smpTargetTa) >= 2024) candidateYears.add(est.smpTargetTa);
-        if (parseYearStart(est.smaTargetTa) >= 2024) candidateYears.add(est.smaTargetTa);
-      } else if (flexYear && parseYearStart(flexYear) >= 2024) {
-        candidateYears.add(flexYear);
-      } else if (!student.sourceApplicantId) {
-        unscheduledStudentSiblingsCount += 1;
+      const savedRecord = findFollowUpRecord(
+        followUpRecords,
+        primaryName,
+        student.guardianPhone,
+        student.guardianName
+      );
+      const effectiveActualGrade =
+        savedRecord?.actualGrade ||
+        (student.siblingEducationLevel &&
+        SIBLING_GRADE_OPTIONS.includes(student.siblingEducationLevel as (typeof SIBLING_GRADE_OPTIONS)[number])
+          ? student.siblingEducationLevel
+          : undefined);
+
+      const gradeEst = effectiveActualGrade
+        ? estimateSiblingPsbYearsFromGrade(effectiveActualGrade)
+        : null;
+
+      if (gradeEst) {
+        if (gradeEst.smpTargetTa && parseYearStart(gradeEst.smpTargetTa) >= 2024) {
+          candidateYears.add(gradeEst.smpTargetTa);
+        }
+        if (gradeEst.smaTargetTa && parseYearStart(gradeEst.smaTargetTa) >= 2024) {
+          candidateYears.add(gradeEst.smaTargetTa);
+        }
+      } else {
+        const birthYear = extractBirthYearFromNotes(student.siblingNotes);
+        const est = birthYear ? estimateSiblingPsbYears(birthYear) : null;
+        const flexYear = parseFlexibleTargetYear(student.siblingTargetYear);
+        if (est) {
+          if (parseYearStart(est.smpTargetTa) >= 2024) candidateYears.add(est.smpTargetTa);
+          if (parseYearStart(est.smaTargetTa) >= 2024) candidateYears.add(est.smaTargetTa);
+        } else if (flexYear && parseYearStart(flexYear) >= 2024) {
+          candidateYears.add(flexYear);
+        } else if (!student.sourceApplicantId) {
+          unscheduledStudentSiblingsCount += 1;
+        }
       }
     }
 
     const extraSibs = parseExtraSiblingLinesFromNotes(student.siblingNotes);
     for (const extra of extraSibs) {
-      const est = estimateSiblingPsbYears(extra.birthYear);
-      if (!est) continue;
-      if (parseYearStart(est.smpTargetTa) >= 2024) candidateYears.add(est.smpTargetTa);
-      if (parseYearStart(est.smaTargetTa) >= 2024) candidateYears.add(est.smaTargetTa);
+      const extraSaved = findFollowUpRecord(
+        followUpRecords,
+        extra.name,
+        student.guardianPhone,
+        student.guardianName
+      );
+      const effectiveExtraGrade = extraSaved?.actualGrade;
+      const extraGradeEst = effectiveExtraGrade
+        ? estimateSiblingPsbYearsFromGrade(effectiveExtraGrade)
+        : null;
+
+      if (extraGradeEst) {
+        if (extraGradeEst.smpTargetTa && parseYearStart(extraGradeEst.smpTargetTa) >= 2024) {
+          candidateYears.add(extraGradeEst.smpTargetTa);
+        }
+        if (extraGradeEst.smaTargetTa && parseYearStart(extraGradeEst.smaTargetTa) >= 2024) {
+          candidateYears.add(extraGradeEst.smaTargetTa);
+        }
+      } else {
+        const est = estimateSiblingPsbYears(extra.birthYear);
+        if (!est) continue;
+        if (parseYearStart(est.smpTargetTa) >= 2024) candidateYears.add(est.smpTargetTa);
+        if (parseYearStart(est.smaTargetTa) >= 2024) candidateYears.add(est.smaTargetTa);
+      }
     }
   }
 
   for (const app of allApplicants) {
     const siblings = normalizeYoungerSiblings(app.youngerSiblings);
     for (const sib of siblings) {
-      if (sib.name.trim().length < 2 || !/^\d{4}$/.test(sib.birthYear)) continue;
-      const est = estimateSiblingPsbYears(sib.birthYear);
-      if (!est) continue;
-      if (parseYearStart(est.smpTargetTa) >= 2024) candidateYears.add(est.smpTargetTa);
-      if (parseYearStart(est.smaTargetTa) >= 2024) candidateYears.add(est.smaTargetTa);
+      if (sib.name.trim().length < 2) continue;
+      const sibSaved = findFollowUpRecord(
+        followUpRecords,
+        sib.name,
+        app.parentPhone,
+        app.parentName
+      );
+      const effectiveGrade = sibSaved?.actualGrade || sib.actualGrade;
+      const gradeEst = effectiveGrade
+        ? estimateSiblingPsbYearsFromGrade(effectiveGrade)
+        : null;
+
+      if (gradeEst) {
+        if (gradeEst.smpTargetTa && parseYearStart(gradeEst.smpTargetTa) >= 2024) {
+          candidateYears.add(gradeEst.smpTargetTa);
+        }
+        if (gradeEst.smaTargetTa && parseYearStart(gradeEst.smaTargetTa) >= 2024) {
+          candidateYears.add(gradeEst.smaTargetTa);
+        }
+      } else if (/^\d{4}$/.test(sib.birthYear)) {
+        const est = estimateSiblingPsbYears(sib.birthYear);
+        if (!est) continue;
+        if (parseYearStart(est.smpTargetTa) >= 2024) candidateYears.add(est.smpTargetTa);
+        if (parseYearStart(est.smaTargetTa) >= 2024) candidateYears.add(est.smaTargetTa);
+      }
     }
   }
 

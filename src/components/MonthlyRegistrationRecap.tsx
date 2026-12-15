@@ -62,6 +62,12 @@ interface MonthBucket {
   proses: number;
   mengundurkanDiri: number;
   netActive: number;
+  externalTotal: number;
+  externalDiterima: number;
+  externalRagu: number;
+  externalProses: number;
+  externalMundur: number;
+  externalNetActive: number;
 }
 
 function parseTaStartYear(ta: string): number | null {
@@ -201,15 +207,38 @@ export function MonthlyRegistrationRecap({
       let ragu = 0;
       let proses = 0;
       let mengundurkanDiri = 0;
-      for (const a of items) {
-        if (a.track === 'internal_sma') internalSma += 1;
-        else if (a.track === 'eksternal_smp') eksternalSmp += 1;
-        else eksternalSma += 1;
 
-        if (a.status === 'diterima') diterima += 1;
-        else if (a.status === 'ragu') ragu += 1;
-        else if (a.status === 'mengundurkan_diri') mengundurkanDiri += 1;
-        else proses += 1;
+      let externalTotal = 0;
+      let externalDiterima = 0;
+      let externalRagu = 0;
+      let externalProses = 0;
+      let externalMundur = 0;
+
+      for (const a of items) {
+        const isInternal = a.track === 'internal_sma';
+        if (isInternal) {
+          internalSma += 1;
+        } else if (a.track === 'eksternal_smp') {
+          eksternalSmp += 1;
+          externalTotal += 1;
+        } else {
+          eksternalSma += 1;
+          externalTotal += 1;
+        }
+
+        if (a.status === 'diterima') {
+          diterima += 1;
+          if (!isInternal) externalDiterima += 1;
+        } else if (a.status === 'ragu') {
+          ragu += 1;
+          if (!isInternal) externalRagu += 1;
+        } else if (a.status === 'mengundurkan_diri') {
+          mengundurkanDiri += 1;
+          if (!isInternal) externalMundur += 1;
+        } else {
+          proses += 1;
+          if (!isInternal) externalProses += 1;
+        }
       }
       const total = items.length;
       return {
@@ -225,6 +254,12 @@ export function MonthlyRegistrationRecap({
         proses,
         mengundurkanDiri,
         netActive: total - mengundurkanDiri,
+        externalTotal,
+        externalDiterima,
+        externalRagu,
+        externalProses,
+        externalMundur,
+        externalNetActive: externalTotal - externalMundur,
       };
     });
   }, [applicants, effectiveMode]);
@@ -246,6 +281,12 @@ export function MonthlyRegistrationRecap({
     let proses = 0;
     let mundur = 0;
 
+    let externalTotal = 0;
+    let externalDiterima = 0;
+    let externalRagu = 0;
+    let externalProses = 0;
+    let externalMundur = 0;
+
     for (const b of buckets) {
       total += b.total;
       internal += b.internalSma;
@@ -255,6 +296,12 @@ export function MonthlyRegistrationRecap({
       ragu += b.ragu;
       proses += b.proses;
       mundur += b.mengundurkanDiri;
+
+      externalTotal += b.externalTotal;
+      externalDiterima += b.externalDiterima;
+      externalRagu += b.externalRagu;
+      externalProses += b.externalProses;
+      externalMundur += b.externalMundur;
     }
     return {
       total,
@@ -266,6 +313,16 @@ export function MonthlyRegistrationRecap({
       proses,
       mundur,
       netActive: total - mundur,
+      external: {
+        total: externalTotal,
+        eksSmp,
+        eksSma,
+        diterima: externalDiterima,
+        ragu: externalRagu,
+        proses: externalProses,
+        mundur: externalMundur,
+        netActive: externalTotal - externalMundur,
+      },
     };
   }, [buckets]);
 
@@ -323,13 +380,13 @@ export function MonthlyRegistrationRecap({
             Total Periode Ini
           </div>
           <div className="text-xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
-            {periodSummary.total}
+            {periodSummary.external.total}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            Aktif: {periodSummary.netActive}
-            {periodSummary.ragu > 0 ? ` · ${periodSummary.ragu} ragu` : ''}
-            {periodSummary.proses > 0 ? ` · ${periodSummary.proses} proses` : ''}
-            {periodSummary.mundur > 0 ? ` · ${periodSummary.mundur} mundur` : ''}
+            Aktif: {periodSummary.external.netActive}
+            {periodSummary.external.ragu > 0 ? ` · ${periodSummary.external.ragu} ragu` : ''}
+            {periodSummary.external.proses > 0 ? ` · ${periodSummary.external.proses} proses` : ''}
+            {periodSummary.external.mundur > 0 ? ` · ${periodSummary.external.mundur} mundur` : ''}
           </div>
         </div>
 

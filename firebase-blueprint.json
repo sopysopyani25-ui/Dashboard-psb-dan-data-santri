@@ -708,6 +708,7 @@
           "type": "string",
           "enum": ["belum_dihubungi", "sudah_dihubungi", "akan_daftar", "tidak_lanjut"]
         },
+        "actualGrade": { "type": "string", "maxLength": 50 },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 150 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

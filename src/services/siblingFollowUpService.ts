@@ -42,6 +42,7 @@ export function loadLocalSiblingFollowUps(): Record<
           targetLevel: v.targetLevel === 'SMA IT' ? 'SMA IT' : 'SMP IT',
           siblingName: v.siblingName || '',
           status: v.status,
+          actualGrade: typeof v.actualGrade === 'string' ? v.actualGrade : '',
           updatedBy: v.updatedBy || 'Admin',
         };
       }
@@ -88,6 +89,8 @@ export function subscribeSiblingFollowUps(
           siblingName:
             typeof data.siblingName === 'string' ? data.siblingName : '',
           status: data.status,
+          actualGrade:
+            typeof data.actualGrade === 'string' ? data.actualGrade : '',
           updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : 'Admin',
         };
       });
@@ -109,6 +112,7 @@ export async function saveCloudSiblingFollowUpStatus(input: {
   targetLevel: TargetLevel;
   siblingName: string;
   status: SiblingProspectStatus;
+  actualGrade?: string;
   updatedBy: string;
 }): Promise<void> {
   const cleanKey = input.prospectKey
@@ -132,6 +136,7 @@ export async function saveCloudSiblingFollowUpStatus(input: {
         targetLevel: input.targetLevel,
         siblingName: input.siblingName.trim().slice(0, 120),
         status: input.status,
+        actualGrade: (input.actualGrade || '').trim().slice(0, 50),
         updatedBy: (input.updatedBy || 'Admin').trim().slice(0, 150),
         updatedAt: serverTimestamp(),
       },

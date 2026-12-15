@@ -10,6 +10,7 @@ import {
   DEFAULT_REGISTRATION_FEE,
   DOUBT_REASON_CATEGORIES,
   estimateSiblingPsbYears,
+  estimateSiblingPsbYearsFromGrade,
   formatRupiah,
   Gender,
   getDefaultPromoBenefitForName,
@@ -37,6 +38,7 @@ import {
   RegistrationStatus,
   RegistrationTrack,
   shouldMigrateKeluargaJauhPromoTo70,
+  SIBLING_GRADE_OPTIONS,
   SIBLING_INFO_SOURCE,
   STATUS_LABELS,
   WITHDRAWAL_REASON_CATEGORIES,
@@ -228,8 +230,7 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
 
 function getTrackCodePrefix(track: RegistrationTrack): string {
   if (track === 'internal_sma') return 'PSB-INT';
-  if (track === 'eksternal_smp') return 'PSB-SMP';
-  return 'PSB-SMA';
+  return 'PSB-EKS';
 }
 
 function generateNextRegistrationCode(
@@ -237,9 +238,9 @@ function generateNextRegistrationCode(
   academicYear: string,
   applicants: Applicant[]
 ): string {
-  const prefix = getTrackCodePrefix(track);
+  const isInternal = track === 'internal_sma';
+  const prefix = isInternal ? 'PSB-INT' : 'PSB-EKS';
   const cleanYear = (academicYear || DEFAULT_ACADEMIC_YEAR).trim();
-  const codePattern = new RegExp(`^${prefix}-(\\d+)$`);
   const usedCodes = new Set<string>();
   let maxNumber = 0;
 
@@ -250,20 +251,31 @@ function generateNextRegistrationCode(
     if (appCode) {
       usedCodes.add(appCode);
     }
-    const match = appCode.match(codePattern);
-    if (match) {
-      const parsed = Number.parseInt(match[1], 10);
-      if (Number.isFinite(parsed) && parsed > maxNumber) {
-        maxNumber = parsed;
+    if (isInternal) {
+      const match = appCode.match(/^PSB-INT-(\d+)$/);
+      if (match) {
+        const parsed = Number.parseInt(match[1], 10);
+        if (Number.isFinite(parsed) && parsed > maxNumber) {
+          maxNumber = parsed;
+        }
+      }
+    } else {
+      // Eksternal: gabung hitungan SMP dan SMA secara otomatis selanjutnya
+      const match = appCode.match(/^PSB-(?:EKS|SMP|SMA)-(\d+)$/);
+      if (match) {
+        const parsed = Number.parseInt(match[1], 10);
+        if (Number.isFinite(parsed) && parsed > maxNumber) {
+          maxNumber = parsed;
+        }
       }
     }
   }
 
   let nextNumber = maxNumber + 1;
-  let candidate = `${prefix}-${String(nextNumber).padStart(3, '0')}`;
+  let candidate = `${prefix}-${String(nextNumber).padStart(4, '0')}`;
   while (usedCodes.has(candidate)) {
     nextNumber += 1;
-    candidate = `${prefix}-${String(nextNumber).padStart(3, '0')}`;
+    candidate = `${prefix}-${String(nextNumber).padStart(4, '0')}`;
   }
   return candidate;
 }
@@ -873,12 +885,14 @@ export function ApplicantFormModal({
                     registrationCode: e.target.value.toUpperCase(),
                   });
                 }}
-                placeholder="PSB-INT-001"
+                placeholder={
+                  form.track === 'internal_sma' ? 'PSB-INT-0001' : 'PSB-EKS-0001'
+                }
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />
               <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                Urutan otomatis per jalur &amp; TA (tetap bisa diubah manual jika perlu)
+                Urutan otomatis 4 digit (internal &amp; eksternal gabung SMP/SMA berurutan)
               </p>
             </div>
 
@@ -1639,43 +1653,105 @@ export function ApplicantFormModal({
                             <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-900">
                               Estimasi Otomatis Tahun Ajaran (TA) PSB
                             </div>
-                            {estimate ? (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
-                                  {estimate.smpBadgeLabel}
-                                </span>
-                                <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
-                                  {estimate.smaBadgeLabel}
-                                </span>
-                                {estimate.isBelowSmpAge &&
-                                  estimate.estimatedSdGradeLabel && (
-                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
-                                      {estimate.estimatedSdGradeLabel}
+                            {(() => {
+                              const gradeEstimate = estimateSiblingPsbYearsFromGrade(
+                                sib.actualGrade,
+                                form.academicYear
+                              );
+                              const birthEstimate = estimateSiblingPsbYears(
+                                sib.birthYear
+                              );
+
+                              if (gradeEstimate) {
+                                return (
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold bg-teal-100 text-teal-900 border border-teal-300 rounded-md">
+                                        ✅ Terverifikasi: {gradeEstimate.gradeLabel}
+                                      </span>
+                                      {gradeEstimate.smpBadgeLabel && (
+                                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
+                                          {gradeEstimate.smpBadgeLabel}
+                                        </span>
+                                      )}
+                                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                                        {gradeEstimate.smaBadgeLabel}
+                                      </span>
+                                    </div>
+                                    <p className="text-[10.5px] text-teal-700">
+                                      Perhitungan target TA otomatis disesuaikan berdasarkan kelas asli (menggantikan perkiraan tahun lahir).
+                                    </p>
+                                  </div>
+                                );
+                              }
+
+                              if (birthEstimate) {
+                                return (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
+                                      {birthEstimate.smpBadgeLabel}
                                     </span>
-                                  )}
-                              </div>
-                            ) : (
-                              <p className="text-[11px] text-slate-500">
-                                Isi 4 digit Tahun Lahir adik dari KK untuk menghitung otomatis TA PSB SMP (Tahun Lahir + 12) dan SMA (Tahun Lahir + 15).
-                              </p>
-                            )}
+                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                                      {birthEstimate.smaBadgeLabel}
+                                    </span>
+                                    {birthEstimate.isBelowSmpAge &&
+                                      birthEstimate.estimatedSdGradeLabel && (
+                                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
+                                          {birthEstimate.estimatedSdGradeLabel}
+                                        </span>
+                                      )}
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <p className="text-[11px] text-slate-500">
+                                  Pilih kelas asli atau isi 4 digit Tahun Lahir untuk menghitung otomatis TA PSB SMP (Tahun Lahir + 12) dan SMA (Tahun Lahir + 15).
+                                </p>
+                              );
+                            })()}
                           </div>
 
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
-                              Catatan / Kelas Saat Ini (Opsional)
-                            </label>
-                            <input
-                              type="text"
-                              value={sib.notes}
-                              onChange={(e) =>
-                                handleUpdateSibling(idx, {
-                                  notes: e.target.value,
-                                })
-                              }
-                              placeholder="Opsional, misal: Kelas 4 SD / TK B / minat SMP IT"
-                              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
-                            />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Pilihan Cepat Kelas Asli (Koreksi)
+                              </label>
+                              <select
+                                value={sib.actualGrade || ''}
+                                onChange={(e) =>
+                                  handleUpdateSibling(idx, {
+                                    actualGrade: e.target.value,
+                                  })
+                                }
+                                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700 font-medium"
+                              >
+                                <option value="">
+                                  Otomatis dari Tahun Lahir
+                                </option>
+                                {SIBLING_GRADE_OPTIONS.map((g) => (
+                                  <option key={g} value={g}>
+                                    {g}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Catatan Singkat (Opsional)
+                              </label>
+                              <input
+                                type="text"
+                                value={sib.notes}
+                                onChange={(e) =>
+                                  handleUpdateSibling(idx, {
+                                    notes: e.target.value,
+                                  })
+                                }
+                                placeholder="Misal: Minat SMP IT asrama / tawarkan promo saudara"
+                                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                              />
+                            </div>
                           </div>
                         </div>
                       );

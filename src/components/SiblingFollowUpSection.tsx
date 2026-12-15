@@ -7,6 +7,7 @@ import {
   MessageCircle,
   UserPlus,
 } from 'lucide-react';
+import { SIBLING_GRADE_OPTIONS } from '../types/psb';
 import {
   buildSiblingWhatsAppUrl,
   SIBLING_PROSPECT_STATUS_LABELS,
@@ -27,6 +28,10 @@ interface SiblingFollowUpSectionProps {
   onChangeStatus: (
     item: SiblingProspectItem,
     status: SiblingProspectStatus
+  ) => Promise<void>;
+  onChangeActualGrade?: (
+    item: SiblingProspectItem,
+    grade: string
   ) => Promise<void>;
   onEnrollSibling: (item: SiblingProspectItem) => void;
   onOpenLeads?: () => void;
@@ -59,6 +64,7 @@ export function SiblingFollowUpSection({
   unscheduledCount = 0,
   onSelectAcademicYear,
   onChangeStatus,
+  onChangeActualGrade,
   onEnrollSibling,
   onOpenLeads,
 }: SiblingFollowUpSectionProps) {
@@ -69,6 +75,7 @@ export function SiblingFollowUpSection({
     'ALL'
   );
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [gradeNotice, setGradeNotice] = useState<string | null>(null);
   const [expandedCompact, setExpandedCompact] = useState(false);
 
   const taLabel = activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`;
@@ -110,6 +117,25 @@ export function SiblingFollowUpSection({
     setSavingKey(item.prospectKey);
     try {
       await onChangeStatus(item, nextStatus);
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const handleGradeSelect = async (
+    item: SiblingProspectItem,
+    nextGrade: string
+  ) => {
+    if (!onChangeActualGrade) return;
+    setSavingKey(item.prospectKey);
+    try {
+      await onChangeActualGrade(item, nextGrade);
+      setGradeNotice(
+        nextGrade
+          ? `Kelas ananda ${item.siblingName} berhasil dikoreksi menjadi ${nextGrade}. Sistem otomatis memperbarui target TA ke jadwal yang sesuai!`
+          : `Koreksi kelas ananda ${item.siblingName} dikembalikan ke perkiraan tahun lahir.`
+      );
+      setTimeout(() => setGradeNotice(null), 6000);
     } finally {
       setSavingKey(null);
     }
