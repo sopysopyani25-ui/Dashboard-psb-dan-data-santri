@@ -856,21 +856,6 @@ export function OverviewView({
         })()}
       </div>
 
-      {!readOnly && onChangeSiblingFollowUpStatus && onEnrollSibling && (
-        <SiblingFollowUpSection
-          variant="compact"
-          activeYear={activeYear}
-          prospects={siblingProspects}
-          yearSummaries={siblingYearSummaries}
-          allYearsTotal={siblingAllYearsTotal}
-          unscheduledCount={unscheduledSiblingCount}
-          onSelectAcademicYear={onSelectAcademicYear}
-          onChangeStatus={onChangeSiblingFollowUpStatus}
-          onEnrollSibling={onEnrollSibling}
-          onOpenLeads={() => onNavigate('leads')}
-        />
-      )}
-
       {/* ACCORDION: TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX (11 KOLOM) */}
       <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -2397,6 +2382,23 @@ export function OverviewView({
           </div>
         </div>
       )}
+      {!readOnly && onChangeSiblingFollowUpStatus && onEnrollSibling && (
+        <div className="mt-6">
+          <SiblingFollowUpSection
+            variant="compact"
+            activeYear={activeYear}
+            prospects={siblingProspects}
+            yearSummaries={siblingYearSummaries}
+            allYearsTotal={siblingAllYearsTotal}
+            unscheduledCount={unscheduledSiblingCount}
+            onSelectAcademicYear={onSelectAcademicYear}
+            onChangeStatus={onChangeSiblingFollowUpStatus}
+            onEnrollSibling={onEnrollSibling}
+            onOpenLeads={() => onNavigate('leads')}
+          />
+        </div>
+      )}
+
     </div>
   );
 }
