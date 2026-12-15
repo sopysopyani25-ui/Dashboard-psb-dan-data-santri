@@ -184,8 +184,10 @@ export function AnalyticsView({
       ).length,
     },
     {
-      label: 'Lulus Seleksi',
-      count: applicants.filter((a) => a.status === 'diterima').length,
+      label: 'Belum Tes Seleksi',
+      count: applicants.filter(
+        (a) => a.status === 'mendaftar' || a.status === 'ragu'
+      ).length,
     },
     {
       label: 'Resmi Daftar Ulang',
