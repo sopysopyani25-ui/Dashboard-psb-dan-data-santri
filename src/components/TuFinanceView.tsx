@@ -34,9 +34,11 @@ import {
   INTERNAL_DISCOUNT_SCHEME_OPTIONS,
   INTERNAL_FIXED_DISCOUNT_AMOUNT,
   InternalDiscountScheme,
+  isAnakKaryawanPromoName,
   normalizeAnnualFeeAmount,
   normalizeAnnualFeePayments,
   normalizeInternalDiscountScheme,
+  parsePromoNominalDiscount,
   PaymentStatus,
   TargetLevel,
 } from '../types/psb';
@@ -436,12 +438,25 @@ export function TuFinanceView({
     const existingScheme = normalizeInternalDiscountScheme(
       applicant.internalDiscountScheme
     );
+    const autoNominalFromPromo =
+      applicant.track === 'internal_sma' &&
+      existingScheme === 'none' &&
+      isAnakKaryawanPromoName(applicant.promoName)
+        ? parsePromoNominalDiscount(applicant.promoBenefit, applicant.promoName)
+        : 0;
+    const effectiveInitialScheme =
+      autoNominalFromPromo > 0 ? 'anak_karyawan' : existingScheme;
+
     setSelectedApplicantId(applicant.id);
-    setInternalSchemeInput(existingScheme);
+    setInternalSchemeInput(effectiveInitialScheme);
     setInternalCustomDiscountInput(
-      existingScheme === 'anak_karyawan' &&
-        applicant.internalCustomDiscountAmount !== undefined
-        ? String(normalizeAnnualFeeAmount(applicant.internalCustomDiscountAmount))
+      effectiveInitialScheme === 'anak_karyawan'
+        ? applicant.internalCustomDiscountAmount !== undefined &&
+          normalizeAnnualFeeAmount(applicant.internalCustomDiscountAmount) > 0
+          ? String(normalizeAnnualFeeAmount(applicant.internalCustomDiscountAmount))
+          : autoNominalFromPromo > 0
+            ? String(autoNominalFromPromo)
+            : ''
         : ''
     );
     setSchemeNotice(null);
@@ -1382,7 +1397,9 @@ export function TuFinanceView({
                             {applicant.promoBenefit || 'Tanpa potongan'}
                             {summary.discountPct > 0
                               ? ` (${summary.discountPct}% dari UB ${formatRupiah(summary.uangBangunanBase)})`
-                              : ''}
+                              : summary.hasNominalPromoDiscount
+                                ? ` (Potongan otomatis -${formatRupiah(summary.discountAmount)})`
+                                : ''}
                           </div>
                         </>
                       ) : (
@@ -1394,7 +1411,9 @@ export function TuFinanceView({
                             {summary.internalDiscountScheme === 'none'
                               ? 'Skema Internal · Potongan Rp 0'
                               : summary.internalDiscountScheme === 'anak_karyawan'
-                                ? `Potongan Khusus ${formatRupiah(summary.discountAmount)} (Anti Double Promo)`
+                                ? summary.hasNominalPromoDiscount
+                                  ? `Potongan Khusus ${formatRupiah(summary.discountAmount)} (Otomatis dari Detail Promo)`
+                                  : `Potongan Khusus ${formatRupiah(summary.discountAmount)} (Anti Double Promo)`
                                 : `Potongan Tetap ${formatRupiah(INTERNAL_FIXED_DISCOUNT_AMOUNT)} (Anti Double Promo)`}
                           </div>
                         </>
@@ -1626,7 +1645,9 @@ export function TuFinanceView({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-600">
                       {effectiveModalSummary.isExternalTrack
-                        ? `Promo: ${selectedEntry.applicant.promoName} (${effectiveModalSummary.discountPct}% × UB ${formatRupiah(effectiveModalSummary.uangBangunanBase)})`
+                        ? effectiveModalSummary.hasNominalPromoDiscount
+                          ? `Promo: ${selectedEntry.applicant.promoName} (Potongan nominal otomatis)`
+                          : `Promo: ${selectedEntry.applicant.promoName} (${effectiveModalSummary.discountPct}% × UB ${formatRupiah(effectiveModalSummary.uangBangunanBase)})`
                         : `Potongan Internal: ${INTERNAL_DISCOUNT_SCHEME_LABELS[effectiveModalSummary.internalDiscountScheme]}`}
                     </span>
                     <span className="font-mono tabular-nums font-medium text-teal-700">

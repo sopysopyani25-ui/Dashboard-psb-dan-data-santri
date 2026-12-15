@@ -17,6 +17,7 @@ import {
   getSiblingKkCheckSummary,
   INFO_SOURCE_OPTIONS,
   INITIAL_PAYMENT_STATUS_OPTIONS,
+  isAnakKaryawanPromoName,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
   normalizeInfoSourceOption,
@@ -28,6 +29,8 @@ import {
   PAYMENT_STATUS_LABELS,
   PaymentStatus,
   PROMO_BENEFIT_PRESETS,
+  PROMO_INTERNAL_BENEFIT,
+  PROMO_INTERNAL_NAME,
   PROMO_KELUARGA_JAUH_BENEFIT,
   PROMO_KELUARGA_JAUH_NAME,
   PROMO_OPTIONS,
@@ -332,7 +335,8 @@ function buildDefaultForm(
     recentApplicants
   );
   const initialPromo =
-    normalizePromoName(initial?.promoName) || 'Reguler / Tanpa Promo';
+    normalizePromoName(initial?.promoName) ||
+    (track === 'internal_sma' ? PROMO_INTERNAL_NAME : 'Reguler / Tanpa Promo');
   const initialCleanBenefit =
     initial?.promoBenefit && !isLegacyPromoBenefit(initial.promoBenefit)
       ? shouldMigrateKeluargaJauhPromoTo70(initialPromo, initial.promoBenefit)
@@ -341,12 +345,15 @@ function buildDefaultForm(
       : '';
   const matchedInitialDefault = getDefaultPromoBenefitForName(initialPromo);
   const autoPromoBenefit =
-    initialCleanBenefit ||
-    (initialPromo.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
-      ? PROMO_KELUARGA_JAUH_BENEFIT
-      : memory.byPromo[initialPromo] ||
-        memory.lastOverall ||
-        matchedInitialDefault);
+    track === 'internal_sma'
+      ? initialCleanBenefit || PROMO_INTERNAL_BENEFIT
+      : initialCleanBenefit ||
+        (initialPromo.trim().toLowerCase() ===
+        PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+          ? PROMO_KELUARGA_JAUH_BENEFIT
+          : memory.byPromo[initialPromo] ||
+            memory.lastOverall ||
+            matchedInitialDefault);
 
   return {
     academicYear: targetAcademicYear,
@@ -369,7 +376,7 @@ function buildDefaultForm(
           : 'SMP / MTs (Eksternal)'),
     originSchoolName:
       initial?.originSchoolName ||
-      (track === 'internal_sma' ? 'SMP IT Pesantren (Internal)' : ''),
+      (track === 'internal_sma' ? 'SMP IT Ummul Quro' : ''),
     promoName: initialPromo,
     promoBenefit: autoPromoBenefit,
     infoSource:
@@ -386,7 +393,9 @@ function buildDefaultForm(
     selectionSchedule: initial?.selectionSchedule || '',
     paymentStatus: initial?.paymentStatus
       ? normalizePaymentStatus(initial.paymentStatus)
-      : DEFAULT_PAYMENT_STATUS,
+      : track === 'internal_sma'
+        ? 'lunas_pendaftaran'
+        : DEFAULT_PAYMENT_STATUS,
     registrationFeeAmount:
       track === 'internal_sma'
         ? 0
@@ -513,10 +522,28 @@ export function ApplicantFormModal({
             : '-',
         originSchoolName:
           track === 'internal_sma'
-            ? 'SMP IT Pesantren (Internal)'
-            : prev.originSchoolName.includes('(Internal)')
+            ? !prev.originSchoolName.trim() ||
+              prev.originSchoolName.includes('(Internal)')
+              ? 'SMP IT Ummul Quro'
+              : prev.originSchoolName
+            : prev.originSchoolName === 'SMP IT Ummul Quro' ||
+                prev.originSchoolName.includes('(Internal)')
               ? ''
               : prev.originSchoolName,
+        promoName:
+          track === 'internal_sma'
+            ? !editingApplicant || prev.promoName === 'Reguler / Tanpa Promo'
+              ? PROMO_INTERNAL_NAME
+              : prev.promoName
+            : prev.promoName === PROMO_INTERNAL_NAME
+              ? 'Reguler / Tanpa Promo'
+              : prev.promoName,
+        promoBenefit:
+          track === 'internal_sma'
+            ? PROMO_INTERNAL_BENEFIT
+            : prev.track === 'internal_sma'
+              ? promoMemoryRef.current.lastOverall || DEFAULT_PROMO_BENEFIT
+              : prev.promoBenefit,
         infoSource: nextInfoSource,
         infoSourceDetail:
           nextInfoSource !== prev.infoSource ? '' : prev.infoSourceDetail,
@@ -526,6 +553,15 @@ export function ApplicantFormModal({
             : prev.status,
         selectionSchedule:
           track === 'internal_sma' ? '' : prev.selectionSchedule,
+        paymentStatus:
+          track === 'internal_sma'
+            ? prev.paymentStatus === 'cicilan_daftar_ulang' ||
+              prev.paymentStatus === 'lunas_daftar_ulang'
+              ? prev.paymentStatus
+              : 'lunas_pendaftaran'
+            : prev.track === 'internal_sma' && !editingApplicant
+              ? DEFAULT_PAYMENT_STATUS
+              : prev.paymentStatus,
         registrationFeeAmount:
           track === 'internal_sma'
             ? 0
@@ -551,14 +587,19 @@ export function ApplicantFormModal({
     const matched = PROMO_OPTIONS.find((p) => p.name === promoName);
     const rememberedForPromo = promoMemory.byPromo[promoName];
 
+    const isAnakKaryawan = isAnakKaryawanPromoName(promoName);
     const nextBenefit =
-      promoName.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
-        ? PROMO_KELUARGA_JAUH_BENEFIT
-        : rememberedForPromo ||
-          promoMemory.lastOverall ||
-          (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
+      promoName.trim().toLowerCase() === PROMO_INTERNAL_NAME.toLowerCase()
+        ? PROMO_INTERNAL_BENEFIT
+        : promoName.trim().toLowerCase() === PROMO_KELUARGA_JAUH_NAME.toLowerCase()
+          ? PROMO_KELUARGA_JAUH_BENEFIT
+          : isAnakKaryawan
+            ? rememberedForPromo || ''
+            : rememberedForPromo ||
+              promoMemory.lastOverall ||
+              (matched ? matched.benefit : DEFAULT_PROMO_BENEFIT);
 
-    setManualBenefitMode(false);
+    setManualBenefitMode(isAnakKaryawan && !rememberedForPromo);
     setForm((prev) => {
       const shouldSuggestSiblingSource =
         !editingApplicant &&
@@ -580,7 +621,7 @@ export function ApplicantFormModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (feeInput.trim() === '') {
+    if (form.track !== 'internal_sma' && feeInput.trim() === '') {
       setError('Nominal Biaya Pendaftaran wajib diisi (isi 0 jika gratis).');
       return;
     }
@@ -593,7 +634,9 @@ export function ApplicantFormModal({
     setError(null);
     try {
       await onSubmit(form);
-      savePromoBenefitStorage(form.promoName, form.promoBenefit);
+      if (form.track !== 'internal_sma') {
+        savePromoBenefitStorage(form.promoName, form.promoBenefit);
+      }
       onClose();
     } catch (err) {
       setError(
@@ -1015,7 +1058,14 @@ export function ApplicantFormModal({
 
           {/* Section 4: Program Promo Awal Tahun & Sumber Informasi Pesantren */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-            <div>
+            <div
+              className={
+                form.track === 'internal_sma' &&
+                !isAnakKaryawanPromoName(form.promoName)
+                  ? 'sm:col-span-2'
+                  : ''
+              }
+            >
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Program Promo Awal Tahun *
               </label>
@@ -1041,6 +1091,12 @@ export function ApplicantFormModal({
                 ))}
                 <option value="CUSTOM">Tulis Promo Khusus Lain...</option>
               </select>
+              {form.track === 'internal_sma' &&
+                !isAnakKaryawanPromoName(form.promoName) && (
+                  <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                    Potongan biaya awal tahun jalur internal diatur otomatis di fitur Keuangan Awal Tahun (TU).
+                  </p>
+                )}
               {!PROMO_OPTIONS.some((p) => p.name === form.promoName) && (
                 <input
                   type="text"
@@ -1052,95 +1108,109 @@ export function ApplicantFormModal({
               )}
             </div>
 
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-xs font-medium text-slate-700">
-                  Rincian Potongan / Benefit Promo
-                </label>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {promoMemory.lastOverall &&
-                    form.promoBenefit !== promoMemory.lastOverall && (
+            {(form.track !== 'internal_sma' ||
+              isAnakKaryawanPromoName(form.promoName)) && (
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Rincian Potongan / Benefit Promo
+                  </label>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {promoMemory.lastOverall &&
+                      form.promoBenefit !== promoMemory.lastOverall && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManualBenefitMode(false);
+                            setForm({ ...form, promoBenefit: promoMemory.lastOverall });
+                          }}
+                          className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[140px]"
+                          title={`Isi otomatis: ${promoMemory.lastOverall}`}
+                        >
+                          Pakai terakhir
+                        </button>
+                      )}
+                    {showManualBenefitInput && (
                       <button
                         type="button"
                         onClick={() => {
                           setManualBenefitMode(false);
-                          setForm({ ...form, promoBenefit: promoMemory.lastOverall });
+                          if (!allBenefitChoices.includes(form.promoBenefit)) {
+                            setForm({ ...form, promoBenefit: DEFAULT_PROMO_BENEFIT });
+                          }
                         }}
-                        className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer truncate max-w-[140px]"
-                        title={`Isi otomatis: ${promoMemory.lastOverall}`}
+                        className="text-[11px] font-semibold text-slate-600 hover:text-teal-700 hover:underline cursor-pointer"
                       >
-                        Pakai terakhir
+                        Pilih daftar
                       </button>
                     )}
-                  {showManualBenefitInput && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setManualBenefitMode(false);
-                        if (!allBenefitChoices.includes(form.promoBenefit)) {
-                          setForm({ ...form, promoBenefit: DEFAULT_PROMO_BENEFIT });
-                        }
-                      }}
-                      className="text-[11px] font-semibold text-slate-600 hover:text-teal-700 hover:underline cursor-pointer"
-                    >
-                      Pilih daftar
-                    </button>
-                  )}
+                  </div>
                 </div>
-              </div>
-              {showManualBenefitInput ? (
-                <input
-                  type="text"
-                  aria-label="Rincian Potongan Manual"
-                  value={form.promoBenefit}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      promoBenefit: e.target.value.replace(/[\r\n]+/g, ' '),
-                    })
-                  }
-                  placeholder="Ketik rincian potongan di sini..."
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
-                />
-              ) : (
-                <select
-                  aria-label="Pilihan Rincian Potongan"
-                  value={form.promoBenefit}
-                  onChange={(e) => {
-                    if (e.target.value === '__MANUAL__') {
-                      setManualBenefitMode(true);
-                    } else {
-                      setManualBenefitMode(false);
-                      setForm({ ...form, promoBenefit: e.target.value });
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-                >
-                  <optgroup label="Pilihan Potongan Uang Bangunan">
-                    {PROMO_BENEFIT_PRESETS.map((item) => (
-                      <option key={`preset_${item}`} value={item}>
-                        {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {customHistory.length > 0 && (
-                    <optgroup label="Dari Pengisian Data Terakhir">
-                      {customHistory.map((item) => (
-                        <option key={`hist_${item}`} value={item}>
+                {showManualBenefitInput ? (
+                  <>
+                    <input
+                      type="text"
+                      aria-label="Rincian Potongan Manual"
+                      value={form.promoBenefit}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          promoBenefit: e.target.value.replace(/[\r\n]+/g, ' '),
+                        })
+                      }
+                      placeholder={
+                        isAnakKaryawanPromoName(form.promoName)
+                          ? 'Contoh: Potongan Rp 5.000.000 atau 50%'
+                          : 'Ketik rincian potongan di sini...'
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
+                    />
+                    {isAnakKaryawanPromoName(form.promoName) && (
+                      <p className="text-[11px] text-slate-500 mt-1 leading-tight">
+                        Isi nominal potongan (misal: Potongan Rp 5.000.000) agar tagihan keuangan TU otomatis dikurangi nominal tersebut.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <select
+                    aria-label="Pilihan Rincian Potongan"
+                    value={form.promoBenefit}
+                    onChange={(e) => {
+                      if (e.target.value === '__MANUAL__') {
+                        setManualBenefitMode(true);
+                      } else {
+                        setManualBenefitMode(false);
+                        setForm({ ...form, promoBenefit: e.target.value });
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                  >
+                    <optgroup label="Pilihan Potongan Uang Bangunan">
+                      {PROMO_BENEFIT_PRESETS.map((item) => (
+                        <option key={`preset_${item}`} value={item}>
                           {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
                         </option>
                       ))}
                     </optgroup>
-                  )}
-                  {editingBenefit &&
-                    !PROMO_BENEFIT_PRESETS.includes(editingBenefit) &&
-                    !customHistory.includes(editingBenefit) && (
-                      <option value={editingBenefit}>{editingBenefit}</option>
+                    {customHistory.length > 0 && (
+                      <optgroup label="Dari Pengisian Data Terakhir">
+                        {customHistory.map((item) => (
+                          <option key={`hist_${item}`} value={item}>
+                            {promoMemory.lastOverall === item ? `${item} (Terakhir)` : item}
+                          </option>
+                        ))}
+                      </optgroup>
                     )}
-                  <option value="__MANUAL__">Tulis / Ubah Manual...</option>
-                </select>
-              )}
-            </div>
+                    {editingBenefit &&
+                      !PROMO_BENEFIT_PRESETS.includes(editingBenefit) &&
+                      !customHistory.includes(editingBenefit) && (
+                        <option value={editingBenefit}>{editingBenefit}</option>
+                      )}
+                    <option value="__MANUAL__">Tulis / Ubah Manual...</option>
+                  </select>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -1255,108 +1325,109 @@ export function ApplicantFormModal({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label
-                    className={`block text-xs font-semibold ${
-                      form.track === 'internal_sma'
-                        ? 'text-slate-500'
-                        : 'text-slate-800'
-                    }`}
-                  >
-                    Nominal Biaya Pendaftaran (Rp){' '}
-                    {form.track === 'internal_sma' ? '(Tidak Berbayar)' : '*'}
-                  </label>
-                  <span className="text-[11px] font-medium text-emerald-700">
-                    {form.track === 'internal_sma' ? 'Gratis Internal' : 'Lunas Daftar'}
-                  </span>
+            {form.track === 'internal_sma' ? (
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-slate-700">
+                    Biaya Pendaftaran Jalur Internal (Gratis)
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-tight">
+                    Status pembayaran pendaftaran dinonaktifkan karena biaya pendaftaran jalur internal adalah Gratis (Rp 0).
+                  </p>
                 </div>
-                <input
-                  type="number"
-                  min={0}
-                  max={100000000}
-                  step={1}
-                  disabled={form.track === 'internal_sma'}
-                  value={form.track === 'internal_sma' ? '0' : feeInput}
-                  onChange={(e) => {
-                    if (form.track === 'internal_sma') return;
-                    const raw = e.target.value;
-                    if (raw === '') {
-                      setFeeInput('');
-                      return;
-                    }
-                    const parsed = Math.max(0, Math.round(Number(raw)));
-                    if (Number.isFinite(parsed)) {
-                      setFeeInput(raw);
-                      setForm((prev) => ({
-                        ...prev,
-                        registrationFeeAmount: Math.min(100000000, parsed),
-                      }));
-                    }
-                  }}
-                  placeholder={form.track === 'internal_sma' ? '0' : '300000'}
-                  className={`w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none ${
-                    form.track === 'internal_sma'
-                      ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
-                      : 'bg-white border-slate-200 focus:border-teal-700'
-                  }`}
-                  required={form.track !== 'internal_sma'}
-                />
-                <p className="text-[11px] text-slate-500 mt-1.5 leading-tight tabular-nums">
-                  {form.track === 'internal_sma'
-                    ? 'Nonaktif — seluruh pendaftar internal tidak berbayar (Rp 0).'
-                    : feeInput.trim() === ''
+                <span className="text-xs font-bold font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md shrink-0">
+                  Rp 0 · Gratis
+                </span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-800">
+                      Nominal Biaya Pendaftaran (Rp) *
+                    </label>
+                    <span className="text-[11px] font-medium text-emerald-700">
+                      Lunas Daftar
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000000}
+                    step={1}
+                    value={feeInput}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '') {
+                        setFeeInput('');
+                        return;
+                      }
+                      const parsed = Math.max(0, Math.round(Number(raw)));
+                      if (Number.isFinite(parsed)) {
+                        setFeeInput(raw);
+                        setForm((prev) => ({
+                          ...prev,
+                          registrationFeeAmount: Math.min(100000000, parsed),
+                        }));
+                      }
+                    }}
+                    placeholder="300000"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border rounded-lg focus:outline-none bg-white border-slate-200 focus:border-teal-700"
+                    required
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1.5 leading-tight tabular-nums">
+                    {feeInput.trim() === ''
                       ? 'Isi 0 jika gratis biaya pendaftaran'
                       : `Terbaca: ${formatRupiah(form.registrationFeeAmount)}${form.registrationFeeAmount === 0 ? ' (Gratis)' : ''} · Standar Rp 300.000 (ubah jika promo)`}
-                </p>
-              </div>
+                  </p>
+                </div>
 
-              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
-                <label className="block text-xs font-semibold text-slate-800 mb-1.5">
-                  Status Pembayaran Pendaftaran *
-                </label>
-                {editingApplicant &&
-                (form.paymentStatus === 'cicilan_daftar_ulang' ||
-                  form.paymentStatus === 'lunas_daftar_ulang') ? (
-                  <div className="space-y-1.5">
-                    <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
-                      {PAYMENT_STATUS_LABELS[form.paymentStatus]}
+                <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200">
+                  <label className="block text-xs font-semibold text-slate-800 mb-1.5">
+                    Status Pembayaran Pendaftaran *
+                  </label>
+                  {editingApplicant &&
+                  (form.paymentStatus === 'cicilan_daftar_ulang' ||
+                    form.paymentStatus === 'lunas_daftar_ulang') ? (
+                    <div className="space-y-1.5">
+                      <div className="px-3 py-2 text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+                        {PAYMENT_STATUS_LABELS[form.paymentStatus]}
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-tight">
+                        Cicilan &amp; pelunasan Biaya Awal Tahun dikelola terpisah di menu{' '}
+                        <span className="font-semibold text-slate-700">Keuangan Awal Tahun (TU)</span>.
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-tight">
-                      Cicilan &amp; pelunasan Biaya Awal Tahun dikelola terpisah di menu{' '}
-                      <span className="font-semibold text-slate-700">Keuangan Awal Tahun (TU)</span>.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <select
-                      value={
-                        INITIAL_PAYMENT_STATUS_OPTIONS.includes(form.paymentStatus)
-                          ? form.paymentStatus
-                          : DEFAULT_PAYMENT_STATUS
-                      }
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          paymentStatus: e.target.value as PaymentStatus,
-                        })
-                      }
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
-                    >
-                      {INITIAL_PAYMENT_STATUS_OPTIONS.map((pst) => (
-                        <option key={pst} value={pst}>
-                          {PAYMENT_STATUS_LABELS[pst]}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
-                      Opsi awal pendaftaran: Belum Bayar atau Lunas Pendaftaran. Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
-                    </p>
-                  </>
-                )}
+                  ) : (
+                    <>
+                      <select
+                        value={
+                          INITIAL_PAYMENT_STATUS_OPTIONS.includes(form.paymentStatus)
+                            ? form.paymentStatus
+                            : DEFAULT_PAYMENT_STATUS
+                        }
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            paymentStatus: e.target.value as PaymentStatus,
+                          })
+                        }
+                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
+                      >
+                        {INITIAL_PAYMENT_STATUS_OPTIONS.map((pst) => (
+                          <option key={pst} value={pst}>
+                            {PAYMENT_STATUS_LABELS[pst]}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-slate-500 mt-1.5 leading-tight">
+                        Opsi awal pendaftaran: Belum Bayar atau Lunas Pendaftaran. Cicilan &amp; pelunasan Biaya Awal Tahun dikelola Tim TU di menu Keuangan Awal Tahun.
+                      </p>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {needsReason && (
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">

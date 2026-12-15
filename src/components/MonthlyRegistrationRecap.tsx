@@ -84,6 +84,7 @@ export function MonthlyRegistrationRecap({
   }, [activeYear]);
 
   const [periodMode, setPeriodMode] = useState<string>(preferredMode);
+  const [showAllMonths, setShowAllMonths] = useState(false);
 
   useEffect(() => {
     setPeriodMode(preferredMode);
@@ -228,6 +229,13 @@ export function MonthlyRegistrationRecap({
     });
   }, [applicants, effectiveMode]);
 
+  const nonZeroBuckets = useMemo(
+    () => buckets.filter((b) => b.total > 0),
+    [buckets]
+  );
+  const hiddenZeroMonthsCount = buckets.length - nonZeroBuckets.length;
+  const visibleBuckets = showAllMonths ? buckets : nonZeroBuckets;
+
   const periodSummary = useMemo(() => {
     let total = 0;
     let internal = 0;
@@ -237,8 +245,6 @@ export function MonthlyRegistrationRecap({
     let ragu = 0;
     let proses = 0;
     let mundur = 0;
-    let activeMonths = 0;
-    let peak: MonthBucket | null = null;
 
     for (const b of buckets) {
       total += b.total;
@@ -249,12 +255,7 @@ export function MonthlyRegistrationRecap({
       ragu += b.ragu;
       proses += b.proses;
       mundur += b.mengundurkanDiri;
-      if (b.total > 0) activeMonths += 1;
-      if (!peak || b.total > peak.total) {
-        peak = b;
-      }
     }
-    const avg = activeMonths > 0 ? (total / activeMonths).toFixed(1) : '0.0';
     return {
       total,
       internal,
@@ -265,8 +266,6 @@ export function MonthlyRegistrationRecap({
       proses,
       mundur,
       netActive: total - mundur,
-      avg,
-      peak: peak && peak.total > 0 ? peak : null,
     };
   }, [buckets]);
 
@@ -286,26 +285,40 @@ export function MonthlyRegistrationRecap({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-slate-400" />
-          <select
-            aria-label="Filter Periode Rekap Bulanan"
-            value={effectiveMode}
-            onChange={(e) => setPeriodMode(e.target.value)}
-            className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
-          >
-            {periodOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2">
+          {hiddenZeroMonthsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllMonths((prev) => !prev)}
+              aria-expanded={showAllMonths}
+              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {showAllMonths
+                ? `Sembunyikan Bulan Kosong (${hiddenZeroMonthsCount})`
+                : `Tampilkan Semua Bulan (${buckets.length})`}
+            </button>
+          )}
+          <div className="inline-flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-slate-400" />
+            <select
+              aria-label="Filter Periode Rekap Bulanan"
+              value={effectiveMode}
+              onChange={(e) => setPeriodMode(e.target.value)}
+              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
+            >
+              {periodOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
-      {/* Summary Chips */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+      {/* Summary Cards: 2 Columns */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5">
           <div className="text-[11px] font-semibold uppercase text-slate-500">
             Total Periode Ini
           </div>
@@ -320,33 +333,7 @@ export function MonthlyRegistrationRecap({
           </div>
         </div>
 
-        <div className="bg-teal-50 border border-teal-200 rounded-lg p-3">
-          <div className="text-[11px] font-semibold uppercase text-teal-800">
-            Bulan Tertinggi
-          </div>
-          <div className="text-base sm:text-lg font-bold text-teal-900 font-mono tabular-nums mt-0.5 truncate">
-            {periodSummary.peak
-              ? `${periodSummary.peak.shortLabel} (${periodSummary.peak.total})`
-              : 'Belum ada'}
-          </div>
-          <div className="text-[11px] text-teal-700 mt-0.5">
-            Puncak pendaftaran
-          </div>
-        </div>
-
-        <div className="bg-sky-50 border border-sky-200 rounded-lg p-3">
-          <div className="text-[11px] font-semibold uppercase text-sky-800">
-            Rata-rata / Bulan Aktif
-          </div>
-          <div className="text-xl font-bold text-sky-900 font-mono tabular-nums mt-0.5">
-            {periodSummary.avg}
-          </div>
-          <div className="text-[11px] text-sky-700 mt-0.5">
-            Pendaftar per bulan
-          </div>
-        </div>
-
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5">
           <div className="text-[11px] font-semibold uppercase text-emerald-800">
             Berstatus Diterima
           </div>
@@ -365,6 +352,19 @@ export function MonthlyRegistrationRecap({
       {buckets.length === 0 ? (
         <div className="p-8 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs text-slate-500">
           Belum ada data pendaftaran yang tercatat untuk ditampilkan pada rekap bulanan.
+        </div>
+      ) : visibleBuckets.length === 0 ? (
+        <div className="p-6 bg-slate-50 border border-slate-200 rounded-lg text-center space-y-2.5">
+          <p className="text-xs text-slate-600">
+            Belum ada pendaftar yang masuk pada bulan-bulan di periode ini.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowAllMonths(true)}
+            className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-teal-700 bg-white border border-teal-200 rounded-lg hover:bg-teal-50 transition-colors cursor-pointer"
+          >
+            Tampilkan Semua Bulan
+          </button>
         </div>
       ) : (
         <div className="space-y-4">
@@ -399,7 +399,7 @@ export function MonthlyRegistrationRecap({
                 </tr>
               </thead>
               <tbody>
-                {buckets.map((b) => (
+                {visibleBuckets.map((b) => (
                   <tr
                     key={b.monthKey}
                     className={

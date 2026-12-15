@@ -1639,6 +1639,8 @@ function DashboardShell() {
                       quotaVersion={quotaVersion}
                       onQuotaSaved={handleQuotaSaved}
                       masukBasis={masukBasis}
+                      hasTuAccess={!isCloudMode || hasTuAccess}
+                      tuTariffs={tuTariffs}
                     />
                   )}
 

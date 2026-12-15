@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   Plus,
   SlidersHorizontal,
   UserPlus,
@@ -12,8 +14,15 @@ import {
   saveQuotaTargetsForYear,
 } from '../services/quotaService';
 import {
+  getApplicantAnnualFeeBasis,
+  loadTuTariffs,
+  TuTariffConfig,
+} from '../services/tuFinanceService';
+import {
   ActiveView,
   Applicant,
+  computeAnnualFeeSummary,
+  computeReRegistrationDocsProgress,
   DEFAULT_ACADEMIC_YEAR,
   formatRupiah,
   LEAD_CATEGORY_LABELS,
@@ -45,6 +54,8 @@ interface OverviewViewProps {
   quotaVersion?: number;
   onQuotaSaved?: () => void;
   masukBasis?: MasukBasis;
+  hasTuAccess?: boolean;
+  tuTariffs?: TuTariffConfig;
 }
 
 interface GenderSplit {
@@ -95,6 +106,20 @@ function calcShortage(target: number, current: number): {
 function calcProgressWidth(part: number, whole: number): number {
   if (whole <= 0) return 0;
   return Math.min(100, Math.max(0, (part / whole) * 100));
+}
+
+function getApplicantRecencyMs(a: Applicant): number {
+  if (a.updatedAt && typeof a.updatedAt.toMillis === 'function') {
+    return a.updatedAt.toMillis();
+  }
+  if (a.createdAt && typeof a.createdAt.toMillis === 'function') {
+    return a.createdAt.toMillis();
+  }
+  if (a.registrationDate && /^\d{4}-\d{2}-\d{2}$/.test(a.registrationDate)) {
+    const ms = Date.parse(a.registrationDate);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return 0;
 }
 
 export const MASUK_BASIS_STORAGE_KEY = 'psb_masuk_basis_v2';
@@ -311,6 +336,8 @@ export function OverviewView({
   quotaVersion = 0,
   onQuotaSaved,
   masukBasis: controlledMasukBasis,
+  hasTuAccess = false,
+  tuTariffs,
 }: OverviewViewProps) {
   const [targets, setTargets] = useState<PsbQuotaTargets>(() =>
     loadQuotaTargetsForYear(activeYear, availableYears)
@@ -318,6 +345,9 @@ export function OverviewView({
   const [internalMasukBasis] = useState<MasukBasis>(loadMasukBasis);
   const masukBasis = controlledMasukBasis ?? internalMasukBasis;
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
+  const [quotaTableOpen, setQuotaTableOpen] = useState(false);
+  const [showAllDoubtAndWithdrawn, setShowAllDoubtAndWithdrawn] =
+    useState(false);
   const [rekapShortcut, setRekapShortcut] = useState<{
     title: string;
     subtitle: string;
@@ -484,9 +514,45 @@ export function OverviewView({
     {} as Record<LeadCategory, number>
   );
 
-  const doubtAndWithdrawn = applicants.filter(
-    (a) => a.status === 'ragu' || a.status === 'mengundurkan_diri'
+  const doubtAndWithdrawn = applicants
+    .filter((a) => a.status === 'ragu' || a.status === 'mengundurkan_diri')
+    .sort((a, b) => getApplicantRecencyMs(b) - getApplicantRecencyMs(a));
+
+  const effectiveTariffs = tuTariffs || loadTuTariffs();
+  const diterimaList = applicants.filter((a) => a.status === 'diterima');
+  const diterimaInternal = diterimaList.filter(
+    (a) => a.track === 'internal_sma'
   );
+  const diterimaEksternal = diterimaList.filter(
+    (a) => a.track !== 'internal_sma'
+  );
+
+  const isLunasDaftarUlang = (a: Applicant): boolean => {
+    const basis = getApplicantAnnualFeeBasis(effectiveTariffs, {
+      track: a.track,
+      gender: a.gender,
+      academicYear: a.academicYear || DEFAULT_ACADEMIC_YEAR,
+    });
+    const summary = computeAnnualFeeSummary(
+      a,
+      basis.baseTariff,
+      basis.uangBangunanBase
+    );
+    return (
+      a.paymentStatus === 'lunas_daftar_ulang' || summary.progressPct >= 100
+    );
+  };
+
+  const isBerkasLengkap = (a: Applicant): boolean =>
+    computeReRegistrationDocsProgress(a.reRegistrationDocs, a.track).isComplete;
+
+  const payIntLunas = diterimaInternal.filter(isLunasDaftarUlang).length;
+  const payEksLunas = diterimaEksternal.filter(isLunasDaftarUlang).length;
+  const payAllLunas = payIntLunas + payEksLunas;
+
+  const docsIntComplete = diterimaInternal.filter(isBerkasLengkap).length;
+  const docsEksComplete = diterimaEksternal.filter(isBerkasLengkap).length;
+  const docsAllComplete = docsIntComplete + docsEksComplete;
 
   if (loading) {
     return (
@@ -765,21 +831,328 @@ export function OverviewView({
         })()}
       </div>
 
-      {/* COMPACT TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX */}
-      <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+      {/* 2-CARD KESIAPAN DAFTAR ULANG (KHUSUS TU) */}
+      {hasTuAccess && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* Card A: Pembayaran Daftar Ulang */}
+          {(() => {
+            const totalDiterima = diterimaList.length;
+            const unpaidAll = Math.max(0, totalDiterima - payAllLunas);
+            const unpaidInt = Math.max(0, diterimaInternal.length - payIntLunas);
+            const unpaidEks = Math.max(0, diterimaEksternal.length - payEksLunas);
+            return (
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-slate-900 leading-tight truncate">
+                        Pembayaran Daftar Ulang
+                      </h2>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        Santri Diterima Lunas Awal Tahun (TU)
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-base sm:text-lg font-bold font-mono tabular-nums leading-none text-emerald-700">
+                        {formatPercent(payAllLunas, totalDiterima)}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        pelunasan
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                    <span className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-slate-900 leading-none">
+                      {payAllLunas}
+                    </span>
+                    <span className="text-sm sm:text-base font-semibold text-slate-400">
+                      / {totalDiterima}
+                    </span>
+                    <span className="text-[11px] font-sans font-medium text-slate-500 ml-0.5">
+                      Santri
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${calcProgressWidth(payAllLunas, totalDiterima)}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="text-[11px]">
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          totalDiterima === 0
+                            ? 'text-slate-500'
+                            : unpaidAll === 0
+                              ? 'text-emerald-700'
+                              : 'text-amber-700'
+                        }`}
+                      >
+                        {totalDiterima === 0
+                          ? 'Belum ada santri berstatus Diterima'
+                          : unpaidAll === 0
+                            ? 'Semua santri Diterima sudah lunas'
+                            : `Sisa ${unpaidAll} santri belum lunas`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 pt-2.5 space-y-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-700 truncate">
+                        Internal (SMA IT)
+                      </span>
+                      <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
+                        <span className="font-bold text-slate-900">
+                          {payIntLunas}/{diterimaInternal.length}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-semibold ${
+                            unpaidInt === 0 ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {diterimaInternal.length === 0
+                            ? '0'
+                            : unpaidInt === 0
+                              ? 'Lunas'
+                              : `-${unpaidInt} blm`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${calcProgressWidth(
+                            payIntLunas,
+                            diterimaInternal.length
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-700 truncate">
+                        Eksternal (SMP &amp; SMA)
+                      </span>
+                      <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
+                        <span className="font-bold text-slate-900">
+                          {payEksLunas}/{diterimaEksternal.length}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-semibold ${
+                            unpaidEks === 0 ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {diterimaEksternal.length === 0
+                            ? '0'
+                            : unpaidEks === 0
+                              ? 'Lunas'
+                              : `-${unpaidEks} blm`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-teal-600 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${calcProgressWidth(
+                            payEksLunas,
+                            diterimaEksternal.length
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Card B: Kelengkapan Berkas */}
+          {(() => {
+            const totalDiterima = diterimaList.length;
+            const missingAll = Math.max(0, totalDiterima - docsAllComplete);
+            const missingInt = Math.max(
+              0,
+              diterimaInternal.length - docsIntComplete
+            );
+            const missingEks = Math.max(
+              0,
+              diterimaEksternal.length - docsEksComplete
+            );
+            return (
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-slate-900 leading-tight truncate">
+                        Kelengkapan Berkas
+                      </h2>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        Berkas lengkap 7/7 (Eksternal) · 3/3 (Internal)
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-base sm:text-lg font-bold font-mono tabular-nums leading-none text-teal-700">
+                        {formatPercent(docsAllComplete, totalDiterima)}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        lengkap
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                    <span className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-slate-900 leading-none">
+                      {docsAllComplete}
+                    </span>
+                    <span className="text-sm sm:text-base font-semibold text-slate-400">
+                      / {totalDiterima}
+                    </span>
+                    <span className="text-[11px] font-sans font-medium text-slate-500 ml-0.5">
+                      Santri
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-teal-600 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${calcProgressWidth(
+                            docsAllComplete,
+                            totalDiterima
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="text-[11px]">
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          totalDiterima === 0
+                            ? 'text-slate-500'
+                            : missingAll === 0
+                              ? 'text-emerald-700'
+                              : 'text-amber-700'
+                        }`}
+                      >
+                        {totalDiterima === 0
+                          ? 'Belum ada santri berstatus Diterima'
+                          : missingAll === 0
+                            ? 'Semua berkas santri Diterima lengkap'
+                            : `Sisa ${missingAll} santri kurang berkas`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 pt-2.5 space-y-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-700 truncate">
+                        Internal (3/3 berkas)
+                      </span>
+                      <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
+                        <span className="font-bold text-slate-900">
+                          {docsIntComplete}/{diterimaInternal.length}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-semibold ${
+                            missingInt === 0 ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {diterimaInternal.length === 0
+                            ? '0'
+                            : missingInt === 0
+                              ? 'Lengkap'
+                              : `-${missingInt} krg`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${calcProgressWidth(
+                            docsIntComplete,
+                            diterimaInternal.length
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-slate-700 truncate">
+                        Eksternal (7/7 berkas)
+                      </span>
+                      <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
+                        <span className="font-bold text-slate-900">
+                          {docsEksComplete}/{diterimaEksternal.length}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-semibold ${
+                            missingEks === 0 ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {diterimaEksternal.length === 0
+                            ? '0'
+                            : missingEks === 0
+                              ? 'Lengkap'
+                              : `-${missingEks} krg`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-sky-600 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${calcProgressWidth(
+                            docsEksComplete,
+                            diterimaEksternal.length
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* ACCORDION: TARGET KUOTA, SUDAH MASUK & SISA KURANG MATRIX (11 KOLOM) */}
+      <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div>
-            <h2 className="text-xs sm:text-sm font-bold tracking-wide text-slate-800 uppercase">
-              Target Kuota, Jumlah Masuk &amp; Sisa Kurang PSB ·{' '}
-              {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
-            </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {masukBasis === 'diterima_only'
-                ? 'Rincian target per jenjang & gender dikurangi santri berstatus Diterima'
-                : 'Rincian target per jenjang & gender dikurangi pendaftar proses & diterima (tidak termasuk Ragu & Mengundurkan Diri)'}{' '}
-              · Baris Subtotal SMA IT adalah gabungan dari 2 jalur SMA di atasnya
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setQuotaTableOpen((prev) => !prev)}
+            aria-expanded={quotaTableOpen}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs sm:text-sm font-bold text-slate-800 transition-colors cursor-pointer"
+          >
+            {quotaTableOpen ? (
+              <ChevronUp className="w-4 h-4 text-teal-700 shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-teal-700 shrink-0" />
+            )}
+            <span>Lihat Rincian Kuota per Jalur &amp; Gender</span>
+            <span className="text-[11px] font-semibold text-slate-500 font-mono tabular-nums">
+              · {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
+            </span>
+          </button>
+
           {activeYear !== 'ALL' && (
             <button
               type="button"
@@ -792,272 +1165,283 @@ export function OverviewView({
           )}
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 rounded-lg">
-          <table className="w-full border-separate border-spacing-0 text-xs">
-            <thead>
-              <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-700 uppercase">
-                <th
-                  rowSpan={2}
-                  className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 py-1.5 px-2.5 text-center min-w-[135px] sm:min-w-[175px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]"
-                >
-                  Jenjang / Jalur
-                </th>
-                <th
-                  colSpan={3}
-                  className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center bg-teal-50/70 text-teal-900"
-                >
-                  Ikhwan (Putra)
-                </th>
-                <th
-                  colSpan={3}
-                  className="border-b border-r-2 border-r-slate-300 border-slate-200 py-1.5 px-1.5 text-center bg-purple-50/70 text-purple-900"
-                >
-                  Akhwat (Putri)
-                </th>
-                <th
-                  colSpan={4}
-                  className="border-b border-slate-700 py-1.5 px-1.5 text-center bg-slate-800 text-white"
-                >
-                  Keseluruhan (Ikhwan + Akhwat)
-                </th>
-              </tr>
-              <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-600 uppercase">
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
-                  Tgt
-                </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
-                  Msk
-                </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
-                  Krg
-                </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
-                  Tgt
-                </th>
-                <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
-                  Msk
-                </th>
-                <th className="border-b border-r-2 border-r-slate-300 border-slate-200 py-1 px-1.5 text-center">
-                  Krg
-                </th>
-                <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
-                  Tgt
-                </th>
-                <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
-                  Msk
-                </th>
-                <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
-                  Krg
-                </th>
-                <th className="border-b border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
-                  %
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {quotaRows.map((row) => {
-                const sPutra = calcShortage(row.target.putra, row.masuk.putra);
-                const sPutri = calcShortage(row.target.putri, row.masuk.putri);
-                const sTotal = calcShortage(row.target.total, row.masuk.total);
-                const isSubtotal = row.key === 'tot_sma';
-                const isSmaBranch =
-                  row.key === 'int_sma' || row.key === 'eks_sma';
+        {quotaTableOpen && (
+          <div className="space-y-2.5 pt-1 border-t border-slate-100">
+            <p className="text-[11px] text-slate-500">
+              {masukBasis === 'diterima_only'
+                ? 'Rincian target per jenjang & gender dikurangi santri berstatus Diterima'
+                : 'Rincian target per jenjang & gender dikurangi pendaftar proses & diterima (tidak termasuk Ragu & Mengundurkan Diri)'}{' '}
+              · Baris Subtotal SMA IT adalah gabungan dari 2 jalur SMA di atasnya
+            </p>
 
-                return (
-                  <tr
-                    key={row.key}
-                    className={
-                      isSubtotal
-                        ? 'bg-indigo-50/75 font-semibold'
-                        : 'hover:bg-slate-50/60'
-                    }
-                  >
-                    <td
-                      className={`sticky left-0 z-10 border-r border-slate-200 py-1.5 px-2.5 text-center shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${
-                        isSubtotal
-                          ? 'bg-indigo-100/90 text-indigo-950 border-t border-t-indigo-200 border-b-2 border-b-slate-300'
-                          : `border-b ${row.cellStyle}`
-                      }`}
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full border-separate border-spacing-0 text-xs">
+                <thead>
+                  <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-700 uppercase">
+                    <th
+                      rowSpan={2}
+                      className="sticky left-0 z-20 bg-slate-50 border-b border-r border-slate-200 py-1.5 px-2.5 text-center min-w-[135px] sm:min-w-[175px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]"
                     >
-                      <div
-                        className={`text-[11px] font-bold uppercase tracking-wide ${
-                          isSmaBranch ? 'pl-1' : ''
-                        }`}
+                      Jenjang / Jalur
+                    </th>
+                    <th
+                      colSpan={3}
+                      className="border-b border-r border-slate-200 py-1.5 px-1.5 text-center bg-teal-50/70 text-teal-900"
+                    >
+                      Ikhwan (Putra)
+                    </th>
+                    <th
+                      colSpan={3}
+                      className="border-b border-r-2 border-r-slate-300 border-slate-200 py-1.5 px-1.5 text-center bg-purple-50/70 text-purple-900"
+                    >
+                      Akhwat (Putri)
+                    </th>
+                    <th
+                      colSpan={4}
+                      className="border-b border-slate-700 py-1.5 px-1.5 text-center bg-slate-800 text-white"
+                    >
+                      Keseluruhan (Ikhwan + Akhwat)
+                    </th>
+                  </tr>
+                  <tr className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-600 uppercase">
+                    <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                      Tgt
+                    </th>
+                    <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                      Msk
+                    </th>
+                    <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                      Krg
+                    </th>
+                    <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                      Tgt
+                    </th>
+                    <th className="border-b border-r border-slate-200 py-1 px-1.5 text-center">
+                      Msk
+                    </th>
+                    <th className="border-b border-r-2 border-r-slate-300 border-slate-200 py-1 px-1.5 text-center">
+                      Krg
+                    </th>
+                    <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
+                      Tgt
+                    </th>
+                    <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
+                      Msk
+                    </th>
+                    <th className="border-b border-r border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
+                      Krg
+                    </th>
+                    <th className="border-b border-slate-300 py-1 px-1.5 text-center bg-slate-200/80 text-slate-800">
+                      %
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {quotaRows.map((row) => {
+                    const sPutra = calcShortage(row.target.putra, row.masuk.putra);
+                    const sPutri = calcShortage(row.target.putri, row.masuk.putri);
+                    const sTotal = calcShortage(row.target.total, row.masuk.total);
+                    const isSubtotal = row.key === 'tot_sma';
+                    const isSmaBranch =
+                      row.key === 'int_sma' || row.key === 'eks_sma';
+
+                    return (
+                      <tr
+                        key={row.key}
+                        className={
+                          isSubtotal
+                            ? 'bg-indigo-50/75 font-semibold'
+                            : 'hover:bg-slate-50/60'
+                        }
                       >
-                        {isSubtotal ? 'Subtotal SMA IT' : row.label}
+                        <td
+                          className={`sticky left-0 z-10 border-r border-slate-200 py-1.5 px-2.5 text-center shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)] ${
+                            isSubtotal
+                              ? 'bg-indigo-100/90 text-indigo-950 border-t border-t-indigo-200 border-b-2 border-b-slate-300'
+                              : `border-b ${row.cellStyle}`
+                          }`}
+                        >
+                          <div
+                            className={`text-[11px] font-bold uppercase tracking-wide ${
+                              isSmaBranch ? 'pl-1' : ''
+                            }`}
+                          >
+                            {isSubtotal ? 'Subtotal SMA IT' : row.label}
+                          </div>
+                          {isSubtotal && (
+                            <div className="text-[10px] font-medium text-indigo-700 leading-tight mt-0.5">
+                              Gabungan 2 baris SMA di atas
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Ikhwan */}
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-indigo-950 font-semibold'
+                              : 'border-b text-slate-700'
+                          }`}
+                        >
+                          {row.target.putra}
+                        </td>
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-teal-800'
+                              : 'border-b text-teal-700'
+                          }`}
+                        >
+                          {row.masuk.putra}
+                        </td>
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
+                                  sPutra.fulfilled
+                                    ? 'bg-indigo-50/85 text-emerald-700'
+                                    : 'bg-indigo-50/85 text-red-700'
+                                }`
+                              : `border-b ${
+                                  sPutra.fulfilled
+                                    ? 'bg-emerald-50/60 text-emerald-700'
+                                    : 'bg-amber-50/60 text-red-700'
+                                }`
+                          }`}
+                        >
+                          {sPutra.label}
+                        </td>
+
+                        {/* Akhwat */}
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-indigo-950 font-semibold'
+                              : 'border-b text-slate-700'
+                          }`}
+                        >
+                          {row.target.putri}
+                        </td>
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-teal-800'
+                              : 'border-b text-teal-700'
+                          }`}
+                        >
+                          {row.masuk.putri}
+                        </td>
+                        <td
+                          className={`border-r-2 border-r-slate-300 border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
+                                  sPutri.fulfilled
+                                    ? 'bg-indigo-50/85 text-emerald-700'
+                                    : 'bg-indigo-50/85 text-red-700'
+                                }`
+                              : `border-b ${
+                                  sPutri.fulfilled
+                                    ? 'bg-emerald-50/60 text-emerald-700'
+                                    : 'bg-amber-50/60 text-red-700'
+                                }`
+                          }`}
+                        >
+                          {sPutri.label}
+                        </td>
+
+                        {/* Keseluruhan (Distinct Cool Slate Zone) */}
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-indigo-950'
+                              : 'border-b bg-slate-100/80 text-slate-900'
+                          }`}
+                        >
+                          {row.target.total}
+                        </td>
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-teal-900'
+                              : 'border-b bg-slate-100/80 text-teal-800'
+                          }`}
+                        >
+                          {row.masuk.total}
+                        </td>
+                        <td
+                          className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
+                                  sTotal.fulfilled
+                                    ? 'bg-indigo-100/90 text-emerald-800'
+                                    : 'bg-indigo-100/90 text-red-700'
+                                }`
+                              : `border-b ${
+                                  sTotal.fulfilled
+                                    ? 'bg-emerald-100/70 text-emerald-800'
+                                    : 'bg-red-100/60 text-red-700'
+                                }`
+                          }`}
+                        >
+                          {sTotal.label}
+                        </td>
+                        <td
+                          className={`py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
+                            isSubtotal
+                              ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-indigo-900'
+                              : 'border-b border-slate-200 bg-slate-100/80 text-slate-800'
+                          }`}
+                        >
+                          {formatPercent(row.masuk.total, row.target.total)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-900 text-white text-[11px] font-bold">
+                    <td className="sticky left-0 z-10 bg-slate-900 border-r border-slate-700 py-2 px-2.5 text-center shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
+                      <div className="uppercase tracking-wide">Total Seluruh</div>
+                      <div className="text-[9.5px] font-normal text-slate-300 mt-0.5">
+                        SMP IT + Subtotal SMA IT
                       </div>
-                      {isSubtotal && (
-                        <div className="text-[10px] font-medium text-indigo-700 leading-tight mt-0.5">
-                          Gabungan 2 baris SMA di atas
-                        </div>
-                      )}
                     </td>
-
-                    {/* Ikhwan */}
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-indigo-950 font-semibold'
-                          : 'border-b text-slate-700'
-                      }`}
-                    >
-                      {row.target.putra}
+                    <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
+                      {targetAllPutra}
                     </td>
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-teal-800'
-                          : 'border-b text-teal-700'
-                      }`}
-                    >
-                      {row.masuk.putra}
+                    <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
+                      {activeAll.putra}
                     </td>
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
-                              sPutra.fulfilled
-                                ? 'bg-indigo-50/85 text-emerald-700'
-                                : 'bg-indigo-50/85 text-red-700'
-                            }`
-                          : `border-b ${
-                              sPutra.fulfilled
-                                ? 'bg-emerald-50/60 text-emerald-700'
-                                : 'bg-amber-50/60 text-red-700'
-                            }`
-                      }`}
-                    >
-                      {sPutra.label}
+                    <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
+                      {allShortagePutra.label}
                     </td>
-
-                    {/* Akhwat */}
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-indigo-950 font-semibold'
-                          : 'border-b text-slate-700'
-                      }`}
-                    >
-                      {row.target.putri}
+                    <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
+                      {targetAllPutri}
                     </td>
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-50/70 text-teal-800'
-                          : 'border-b text-teal-700'
-                      }`}
-                    >
-                      {row.masuk.putri}
+                    <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
+                      {activeAll.putri}
                     </td>
-                    <td
-                      className={`border-r-2 border-r-slate-300 border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
-                              sPutri.fulfilled
-                                ? 'bg-indigo-50/85 text-emerald-700'
-                                : 'bg-indigo-50/85 text-red-700'
-                            }`
-                          : `border-b ${
-                              sPutri.fulfilled
-                                ? 'bg-emerald-50/60 text-emerald-700'
-                                : 'bg-amber-50/60 text-red-700'
-                            }`
-                      }`}
-                    >
-                      {sPutri.label}
+                    <td className="border-r-2 border-r-slate-500 border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
+                      {allShortagePutri.label}
                     </td>
-
-                    {/* Keseluruhan (Distinct Cool Slate Zone) */}
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-indigo-950'
-                          : 'border-b bg-slate-100/80 text-slate-900'
-                      }`}
-                    >
-                      {row.target.total}
+                    <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
+                      {targetAllTotal}
                     </td>
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-teal-900'
-                          : 'border-b bg-slate-100/80 text-teal-800'
-                      }`}
-                    >
-                      {row.masuk.total}
+                    <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
+                      {activeAll.total}
                     </td>
-                    <td
-                      className={`border-r border-slate-200 py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? `border-t border-t-indigo-200 border-b-2 border-b-slate-300 ${
-                              sTotal.fulfilled
-                                ? 'bg-indigo-100/90 text-emerald-800'
-                                : 'bg-indigo-100/90 text-red-700'
-                            }`
-                          : `border-b ${
-                              sTotal.fulfilled
-                                ? 'bg-emerald-100/70 text-emerald-800'
-                                : 'bg-red-100/60 text-red-700'
-                            }`
-                      }`}
-                    >
-                      {sTotal.label}
+                    <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
+                      {allShortageTotal.label}
                     </td>
-                    <td
-                      className={`py-1.5 px-1.5 text-center font-mono tabular-nums font-bold ${
-                        isSubtotal
-                          ? 'border-t border-t-indigo-200 border-b-2 border-b-slate-300 bg-indigo-100/80 text-indigo-900'
-                          : 'border-b border-slate-200 bg-slate-100/80 text-slate-800'
-                      }`}
-                    >
-                      {formatPercent(row.masuk.total, row.target.total)}
+                    <td className="bg-slate-950 py-2 px-1.5 text-center font-mono tabular-nums text-teal-300">
+                      {formatPercent(activeAll.total, targetAllTotal)}
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="bg-slate-900 text-white text-[11px] font-bold">
-                <td className="sticky left-0 z-10 bg-slate-900 border-r border-slate-700 py-2 px-2.5 text-center shadow-[2px_0_6px_-2px_rgba(0,0,0,0.35)]">
-                  <div className="uppercase tracking-wide">Total Seluruh</div>
-                  <div className="text-[9.5px] font-normal text-slate-300 mt-0.5">
-                    SMP IT + Subtotal SMA IT
-                  </div>
-                </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
-                  {targetAllPutra}
-                </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
-                  {activeAll.putra}
-                </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
-                  {allShortagePutra.label}
-                </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
-                  {targetAllPutri}
-                </td>
-                <td className="border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
-                  {activeAll.putri}
-                </td>
-                <td className="border-r-2 border-r-slate-500 border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
-                  {allShortagePutri.label}
-                </td>
-                <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums">
-                  {targetAllTotal}
-                </td>
-                <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-emerald-300">
-                  {activeAll.total}
-                </td>
-                <td className="bg-slate-950 border-r border-slate-700 py-2 px-1.5 text-center font-mono tabular-nums text-amber-300">
-                  {allShortageTotal.label}
-                </td>
-                <td className="bg-slate-950 py-2 px-1.5 text-center font-mono tabular-nums text-teal-300">
-                  {formatPercent(activeAll.total, targetAllTotal)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* REKAP & GRAFIK PENDAFTARAN PER BULAN */}
@@ -1644,19 +2028,38 @@ export function OverviewView({
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Alasan Ragu-ragu & Mengundurkan Diri
+                Alasan Ragu-ragu &amp; Mengundurkan Diri
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Catatan evaluasi dari jalur internal maupun eksternal
+                {doubtAndWithdrawn.length > 3 && !showAllDoubtAndWithdrawn
+                  ? `Menampilkan 3 data terbaru dari ${doubtAndWithdrawn.length} catatan (internal & eksternal)`
+                  : 'Catatan evaluasi dari jalur internal maupun eksternal'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('pipeline')}
-              className="text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
-            >
-              Lihat Semua ({doubtAndWithdrawn.length})
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {doubtAndWithdrawn.length > 3 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowAllDoubtAndWithdrawn((prev) => !prev)
+                  }
+                  aria-expanded={showAllDoubtAndWithdrawn}
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
+                >
+                  {showAllDoubtAndWithdrawn
+                    ? 'Ringkas (3)'
+                    : `Lihat Semua (${doubtAndWithdrawn.length})`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pipeline')}
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
+                >
+                  Lihat Semua ({doubtAndWithdrawn.length})
+                </button>
+              )}
+            </div>
           </div>
 
           {doubtAndWithdrawn.length === 0 ? (
@@ -1674,7 +2077,10 @@ export function OverviewView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {doubtAndWithdrawn.slice(0, 5).map((item) => (
+                  {(showAllDoubtAndWithdrawn
+                    ? doubtAndWithdrawn
+                    : doubtAndWithdrawn.slice(0, 3)
+                  ).map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50/80">
                       <td className="py-3 px-4 align-top">
                         <div className="font-semibold text-slate-900">

@@ -637,6 +637,70 @@ export function normalizeAnnualFeePayments(
     .filter((entry) => entry.amount > 0 || entry.note.length > 0);
 }
 
+export function isAnakKaryawanPromoName(promoName: unknown): boolean {
+  return (
+    typeof promoName === 'string' && /anak\s*karyawan/i.test(promoName.trim())
+  );
+}
+
+export function parsePromoNominalDiscount(
+  promoBenefit: string,
+  promoName = ''
+): number {
+  const cleanBenefit = (promoBenefit || '').trim();
+  if (!cleanBenefit) return 0;
+
+  // Strip percentage expressions & academic years so e.g. "50%" or "2026/2027" is never treated as nominal Rp
+  const sanitized = cleanBenefit
+    .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')
+    .replace(/\b20\d{2}\s*\/\s*20\d{2}\b/g, ' ');
+
+  const jtMatch = sanitized.match(/(\d+(?:[.,]\d+)?)\s*(?:juta|jt)\b/i);
+  if (jtMatch) {
+    const val = Number(jtMatch[1].replace(',', '.'));
+    if (Number.isFinite(val) && val > 0) {
+      return normalizeAnnualFeeAmount(Math.round(val * 1_000_000));
+    }
+  }
+
+  const rbMatch = sanitized.match(/(\d+(?:[.,]\d+)?)\s*(?:ribu|rb)\b/i);
+  if (rbMatch) {
+    const val = Number(rbMatch[1].replace(',', '.'));
+    if (Number.isFinite(val) && val > 0) {
+      return normalizeAnnualFeeAmount(Math.round(val * 1_000));
+    }
+  }
+
+  const rpMatch = sanitized.match(/rp\.?\s*([\d.,]+)/i);
+  if (rpMatch) {
+    const digitsOnly = rpMatch[1].replace(/[.,]00$/, '').replace(/[.,]/g, '');
+    const val = Number(digitsOnly);
+    if (Number.isFinite(val) && val > 0) {
+      return normalizeAnnualFeeAmount(val);
+    }
+  }
+
+  if (isAnakKaryawanPromoName(promoName)) {
+    const groupedMatch = sanitized.match(/\b(\d{1,3}(?:[.,]\d{3})+)\b/);
+    if (groupedMatch) {
+      const val = Number(groupedMatch[1].replace(/[.,]/g, ''));
+      if (Number.isFinite(val) && val > 0) {
+        return normalizeAnnualFeeAmount(val);
+      }
+    }
+
+    const plainLargeMatch = sanitized.match(/\b(\d{5,9})\b/);
+    if (plainLargeMatch) {
+      const val = Number(plainLargeMatch[1]);
+      if (Number.isFinite(val) && val >= 10_000) {
+        return normalizeAnnualFeeAmount(val);
+      }
+    }
+  }
+
+  return 0;
+}
+
 export function extractPromoDiscountTag(promoBenefit: string): string {
   const clean = (promoBenefit || '').trim();
   if (!clean) return '0%';
@@ -646,6 +710,10 @@ export function extractPromoDiscountTag(promoBenefit: string): string {
   }
   if (/gratis/i.test(clean)) return 'Gratis / 100%';
   if (/tanpa\s*potongan|reguler|standar/i.test(clean)) return '0%';
+  const nominal = parsePromoNominalDiscount(clean, 'Promo Anak Karyawan');
+  if (nominal > 0) {
+    return formatRupiah(nominal);
+  }
   return clean;
 }
 
@@ -684,6 +752,7 @@ export interface AnnualFeeSummary {
   isExternalTrack: boolean;
   internalDiscountScheme: InternalDiscountScheme;
   discountPct: number;
+  hasNominalPromoDiscount: boolean;
   discountAmount: number;
   netBill: number;
   paidAmount: number;
@@ -712,21 +781,33 @@ export function computeAnnualFeeSummary(
   const baseTariff = normalizeAnnualFeeAmount(baseTariffInput);
   const uangBangunanBase = normalizeAnnualFeeAmount(uangBangunanBaseInput);
   const isExternalTrack = applicant.track !== 'internal_sma';
-  const internalDiscountScheme = normalizeInternalDiscountScheme(
+  let internalDiscountScheme = normalizeInternalDiscountScheme(
     applicant.internalDiscountScheme
   );
 
   let discountPct = 0;
   let discountAmount = 0;
+  let hasNominalPromoDiscount = false;
 
   if (isExternalTrack) {
-    // Eksternal: persentase promo memotong Uang Bangunan (Rp 6.000.000)
+    // Eksternal: persentase promo memotong Uang Bangunan, kecuali Promo Anak Karyawan dengan nominal potongan spesifik
     discountPct = parsePromoDiscountPercent(
       applicant.promoBenefit,
       applicant.promoName
     );
-    const discountEligibleBase = Math.min(baseTariff, uangBangunanBase);
-    discountAmount = Math.round((discountEligibleBase * discountPct) / 100);
+    const nominalPromoDiscount =
+      discountPct === 0 && isAnakKaryawanPromoName(applicant.promoName)
+        ? parsePromoNominalDiscount(applicant.promoBenefit, applicant.promoName)
+        : 0;
+
+    if (nominalPromoDiscount > 0) {
+      hasNominalPromoDiscount = true;
+      discountAmount =
+        baseTariff > 0 ? Math.min(baseTariff, nominalPromoDiscount) : 0;
+    } else {
+      const discountEligibleBase = Math.min(baseTariff, uangBangunanBase);
+      discountAmount = Math.round((discountEligibleBase * discountPct) / 100);
+    }
   } else {
     // Internal: hanya boleh memilih 1 skema potongan tunggal (anti double promo & tanpa diskon %)
     let rawInternalDiscount = 0;
@@ -736,9 +817,28 @@ export function computeAnnualFeeSummary(
     ) {
       rawInternalDiscount = INTERNAL_FIXED_DISCOUNT_AMOUNT;
     } else if (internalDiscountScheme === 'anak_karyawan') {
-      rawInternalDiscount = normalizeAnnualFeeAmount(
+      const customAmount = normalizeAnnualFeeAmount(
         applicant.internalCustomDiscountAmount
       );
+      if (customAmount > 0) {
+        rawInternalDiscount = customAmount;
+      } else if (isAnakKaryawanPromoName(applicant.promoName)) {
+        rawInternalDiscount = parsePromoNominalDiscount(
+          applicant.promoBenefit,
+          applicant.promoName
+        );
+        hasNominalPromoDiscount = rawInternalDiscount > 0;
+      }
+    } else if (isAnakKaryawanPromoName(applicant.promoName)) {
+      const promoNominal = parsePromoNominalDiscount(
+        applicant.promoBenefit,
+        applicant.promoName
+      );
+      if (promoNominal > 0) {
+        internalDiscountScheme = 'anak_karyawan';
+        rawInternalDiscount = promoNominal;
+        hasNominalPromoDiscount = true;
+      }
     }
     discountAmount = baseTariff > 0 ? Math.min(baseTariff, rawInternalDiscount) : 0;
   }
@@ -800,6 +900,7 @@ export function computeAnnualFeeSummary(
     isExternalTrack,
     internalDiscountScheme,
     discountPct,
+    hasNominalPromoDiscount,
     discountAmount,
     netBill,
     paidAmount,
@@ -829,6 +930,8 @@ export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
 };
 
 export const DEFAULT_PROMO_BENEFIT = 'Potongan 60% uang bangunan';
+export const PROMO_INTERNAL_NAME = 'Promo Internal';
+export const PROMO_INTERNAL_BENEFIT = 'Potongan sesuai skema internal TU';
 export const PROMO_KELUARGA_JAUH_NAME = 'Promo Keluarga Jauh Karyawan';
 export const PROMO_KELUARGA_JAUH_BENEFIT = 'Potongan 70% uang bangunan';
 export const PROMO_MAHROM_LEGACY_NAME = 'Promo Mahrom Alumni';
@@ -892,6 +995,10 @@ export function shouldMigrateMahromAlumniPromo(promoName: unknown): boolean {
 }
 
 export const PROMO_OPTIONS: Array<{ name: string; benefit: string }> = [
+  {
+    name: PROMO_INTERNAL_NAME,
+    benefit: PROMO_INTERNAL_BENEFIT,
+  },
   {
     name: 'Promo Keluarga Dekat Karyawan',
     benefit: DEFAULT_PROMO_BENEFIT,
