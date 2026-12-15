@@ -466,9 +466,7 @@ export function normalizeYoungerSiblings(
 }
 
 export const SIBLING_GRADE_OPTIONS = [
-  'Belum Sekolah / PAUD',
-  'TK A',
-  'TK B',
+  'TK',
   'Kelas 1 SD',
   'Kelas 2 SD',
   'Kelas 3 SD',
@@ -560,15 +558,21 @@ export function estimateSiblingPsbYearsFromGrade(
     }
   }
 
-  // 3. TK B
-  if (lower.includes('tk b') || lower.includes('tk-b')) {
+  // 3. TK / TK B
+  if (
+    lower.includes('tk b') ||
+    lower.includes('tk-b') ||
+    lower === 'tk' ||
+    lower.match(/\btk\b/) ||
+    lower.includes('taman kanak')
+  ) {
     const smpStart = baseStart + 7;
     const smaStart = smpStart + 3;
     const smpTargetTa = `${smpStart}/${smpStart + 1}`;
     const smaTargetTa = `${smaStart}/${smaStart + 1}`;
     return {
-      actualGrade: 'TK B',
-      gradeLabel: 'TK B',
+      actualGrade: 'TK',
+      gradeLabel: 'TK',
       smpTargetTa,
       smaTargetTa,
       defaultTargetYear: smpTargetTa,

@@ -230,7 +230,8 @@ function computePromoBenefitMemory(recentApplicants: Applicant[]): PromoBenefitM
 
 function getTrackCodePrefix(track: RegistrationTrack): string {
   if (track === 'internal_sma') return 'PSB-INT';
-  return 'PSB-EKS';
+  if (track === 'eksternal_smp') return 'PSB-SMP';
+  return 'PSB-SMA';
 }
 
 function generateNextRegistrationCode(
@@ -239,7 +240,7 @@ function generateNextRegistrationCode(
   applicants: Applicant[]
 ): string {
   const isInternal = track === 'internal_sma';
-  const prefix = isInternal ? 'PSB-INT' : 'PSB-EKS';
+  const prefix = getTrackCodePrefix(track);
   const cleanYear = (academicYear || DEFAULT_ACADEMIC_YEAR).trim();
   const usedCodes = new Set<string>();
   let maxNumber = 0;
@@ -252,7 +253,8 @@ function generateNextRegistrationCode(
       usedCodes.add(appCode);
     }
     if (isInternal) {
-      const match = appCode.match(/^PSB-INT-(\d+)$/);
+      // Jalur Internal tetap terpisah: cari nomor urut tertinggi PSB-INT-XXXX
+      const match = appCode.match(/^PSB-INT-(\d+)$/i);
       if (match) {
         const parsed = Number.parseInt(match[1], 10);
         if (Number.isFinite(parsed) && parsed > maxNumber) {
@@ -260,8 +262,8 @@ function generateNextRegistrationCode(
         }
       }
     } else {
-      // Eksternal: gabung hitungan SMP dan SMA secara otomatis selanjutnya
-      const match = appCode.match(/^PSB-(?:EKS|SMP|SMA)-(\d+)$/);
+      // Nomor Urut Gabungan Eksternal SMP & SMA: cari nomor urut tertinggi dari PSB-SMP, PSB-SMA, dan legacy PSB-EKS
+      const match = appCode.match(/^PSB-(?:SMP|SMA|EKS)-(\d+)$/i);
       if (match) {
         const parsed = Number.parseInt(match[1], 10);
         if (Number.isFinite(parsed) && parsed > maxNumber) {
@@ -886,13 +888,17 @@ export function ApplicantFormModal({
                   });
                 }}
                 placeholder={
-                  form.track === 'internal_sma' ? 'PSB-INT-0001' : 'PSB-EKS-0001'
+                  form.track === 'internal_sma'
+                    ? 'PSB-INT-0001'
+                    : form.track === 'eksternal_smp'
+                      ? 'PSB-SMP-0001'
+                      : 'PSB-SMA-0001'
                 }
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />
               <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                Urutan otomatis 4 digit (internal &amp; eksternal gabung SMP/SMA berurutan)
+                Urutan otomatis 4 digit (PSB-INT terpisah, PSB-SMP &amp; PSB-SMA satu urutan gabungan)
               </p>
             </div>
 

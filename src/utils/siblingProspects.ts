@@ -115,17 +115,25 @@ export function findFollowUpRecord(
   const sibPhone = normalizePhoneLast8(parentPhone);
   const normParent = normalizeText(parentName);
 
+  let matchedRecord: SiblingFollowUpRecord | undefined;
   for (const record of Object.values(followUpRecords)) {
     if (!record) continue;
     const recName = normalizeText(record.siblingName);
     if (!recName) continue;
     if (recName === normSib) {
-      if (sibPhone && record.prospectKey.includes(sibPhone)) return record;
-      if (normParent && record.prospectKey.includes(slugifyId(normParent).slice(0, 12))) return record;
-      return record;
+      const phoneMatch = sibPhone && record.prospectKey.includes(sibPhone);
+      const parentMatch =
+        normParent &&
+        record.prospectKey.includes(slugifyId(normParent).slice(0, 12));
+      if (phoneMatch || parentMatch || !matchedRecord) {
+        matchedRecord = record;
+        if (record.actualGrade) {
+          return record;
+        }
+      }
     }
   }
-  return undefined;
+  return matchedRecord;
 }
 
 export function buildSiblingProspectKey(
@@ -471,7 +479,7 @@ export function buildSiblingProspectsForYear(params: {
         savedRecord?.actualGrade ||
         matchedLinkedSib?.actualGrade ||
         (student.siblingEducationLevel &&
-        SIBLING_GRADE_OPTIONS.includes(student.siblingEducationLevel as (typeof SIBLING_GRADE_OPTIONS)[number])
+        estimateSiblingPsbYearsFromGrade(student.siblingEducationLevel)
           ? student.siblingEducationLevel
           : undefined);
 
@@ -916,7 +924,7 @@ export function buildSiblingProspectRecap(params: {
       const effectiveActualGrade =
         savedRecord?.actualGrade ||
         (student.siblingEducationLevel &&
-        SIBLING_GRADE_OPTIONS.includes(student.siblingEducationLevel as (typeof SIBLING_GRADE_OPTIONS)[number])
+        estimateSiblingPsbYearsFromGrade(student.siblingEducationLevel)
           ? student.siblingEducationLevel
           : undefined);
 
