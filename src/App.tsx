@@ -742,6 +742,42 @@ function DashboardShell() {
     setSiblingFollowUps(next);
   };
 
+  const handleChangeSiblingActualGrade = async (
+    item: SiblingProspectItem,
+    actualGrade: string
+  ) => {
+    if (!isAdmin) return;
+    setDataError(null);
+    const updatedBy = user?.displayName || user?.email || 'Admin';
+    const existing = siblingFollowUps[item.prospectKey];
+    const record: SiblingFollowUpRecord = {
+      prospectKey: item.prospectKey,
+      targetYear: item.targetYear,
+      targetLevel: item.targetLevel,
+      siblingName: item.siblingName,
+      status: existing?.status || item.followUpStatus,
+      actualGrade,
+      updatedBy,
+    };
+
+    if (isCloudMode) {
+      try {
+        await saveCloudSiblingFollowUpStatus(record);
+      } catch (err) {
+        setDataError(
+          formatFirestoreErrorForUi(
+            err,
+            'Gagal memperbarui koreksi kelas adik santri.'
+          )
+        );
+      }
+      return;
+    }
+
+    const next = saveLocalSiblingFollowUpStatus(record);
+    setSiblingFollowUps(next);
+  };
+
   const handleEnrollSibling = (item: SiblingProspectItem) => {
     if (!isAdmin) return;
     setEditingApplicant(null);
@@ -1679,6 +1715,7 @@ function DashboardShell() {
                       onChangeSiblingFollowUpStatus={
                         handleChangeSiblingFollowUpStatus
                       }
+                      onChangeActualGrade={handleChangeSiblingActualGrade}
                       onEnrollSibling={handleEnrollSibling}
                       quotaVersion={quotaVersion}
                       onQuotaSaved={handleQuotaSaved}
@@ -1753,6 +1790,7 @@ function DashboardShell() {
                       onChangeSiblingFollowUpStatus={
                         handleChangeSiblingFollowUpStatus
                       }
+                      onChangeActualGrade={handleChangeSiblingActualGrade}
                       onEnrollSibling={handleEnrollSibling}
                       readOnly={readOnly}
                       onAddNew={handleOpenNewLead}

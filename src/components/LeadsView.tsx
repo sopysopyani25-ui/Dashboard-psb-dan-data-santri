@@ -34,6 +34,10 @@ interface LeadsViewProps {
     item: SiblingProspectItem,
     status: SiblingProspectStatus
   ) => Promise<void>;
+  onChangeActualGrade?: (
+    item: SiblingProspectItem,
+    grade: string
+  ) => Promise<void>;
   onEnrollSibling?: (item: SiblingProspectItem) => void;
   onAddNew: (defaultCategory?: LeadCategory) => void;
   onEdit: (lead: Lead) => void;
@@ -78,6 +82,7 @@ export function LeadsView({
   unscheduledSiblingCount = 0,
   onSelectAcademicYear,
   onChangeSiblingFollowUpStatus,
+  onChangeActualGrade,
   onEnrollSibling,
   onAddNew,
   onEdit,
@@ -178,6 +183,7 @@ export function LeadsView({
           unscheduledCount={unscheduledSiblingCount}
           onSelectAcademicYear={onSelectAcademicYear}
           onChangeStatus={onChangeSiblingFollowUpStatus}
+          onChangeActualGrade={onChangeActualGrade}
           onEnrollSibling={onEnrollSibling}
         />
       )}

@@ -211,6 +211,18 @@ export function SiblingFollowUpSection({
 
     return (
       <section className="bg-amber-50/60 border border-amber-200 rounded-xl overflow-hidden">
+        {gradeNotice && (
+          <div className="mx-4 sm:mx-5 mt-3 p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs font-medium text-teal-900 flex items-center justify-between gap-2">
+            <span>{gradeNotice}</span>
+            <button
+              type="button"
+              onClick={() => setGradeNotice(null)}
+              className="text-teal-700 hover:text-teal-900 font-bold px-1"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <div className="px-4 sm:px-5 py-3.5 border-b border-amber-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-amber-50">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
@@ -405,6 +417,22 @@ export function SiblingFollowUpSection({
                       ))}
                     </select>
 
+                    <select
+                      aria-label={`Koreksi kelas ${item.siblingName}`}
+                      disabled={isSaving}
+                      value={item.actualGrade || ''}
+                      onChange={(e) => handleGradeSelect(item, e.target.value)}
+                      className="px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                      title="Koreksi kelas asli saat dihubungi"
+                    >
+                      <option value="">Kelas Asli (Otomatis)</option>
+                      {SIBLING_GRADE_OPTIONS.map((g) => (
+                        <option key={g} value={g}>
+                          {g} {item.actualGrade === g ? '✓' : ''}
+                        </option>
+                      ))}
+                    </select>
+
                     {waUrl ? (
                       <a
                         href={waUrl}
@@ -444,6 +472,18 @@ export function SiblingFollowUpSection({
   // FULL VARIANT (Input Lead page)
   return (
     <section className="bg-white border border-amber-300/90 rounded-xl overflow-hidden shadow-xs">
+      {gradeNotice && (
+        <div className="mx-5 mt-4 p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs font-medium text-teal-900 flex items-center justify-between gap-2">
+          <span>{gradeNotice}</span>
+          <button
+            type="button"
+            onClick={() => setGradeNotice(null)}
+            className="text-teal-700 hover:text-teal-900 font-bold px-1"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div className="px-5 py-4 bg-amber-50/90 border-b border-amber-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-base font-bold text-slate-900">
@@ -688,6 +728,21 @@ export function SiblingFollowUpSection({
                           {SIBLING_PROSPECT_STATUS_OPTIONS.map((st) => (
                             <option key={st} value={st}>
                               {SIBLING_PROSPECT_STATUS_LABELS[st]}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label={`Koreksi kelas ${item.siblingName}`}
+                          disabled={isSaving}
+                          value={item.actualGrade || ''}
+                          onChange={(e) => handleGradeSelect(item, e.target.value)}
+                          className="w-full px-2 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
+                          title="Koreksi kelas asli saat dihubungi"
+                        >
+                          <option value="">Kelas Asli (Otomatis)</option>
+                          {SIBLING_GRADE_OPTIONS.map((g) => (
+                            <option key={g} value={g}>
+                              {g} {item.actualGrade === g ? '✓' : ''}
                             </option>
                           ))}
                         </select>

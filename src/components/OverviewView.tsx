@@ -65,6 +65,10 @@ interface OverviewViewProps {
     item: SiblingProspectItem,
     status: SiblingProspectStatus
   ) => Promise<void>;
+  onChangeActualGrade?: (
+    item: SiblingProspectItem,
+    grade: string
+  ) => Promise<void>;
   onEnrollSibling?: (item: SiblingProspectItem) => void;
   quotaVersion?: number;
   onQuotaSaved?: () => void;
@@ -354,6 +358,7 @@ export function OverviewView({
   siblingAllYearsTotal = 0,
   unscheduledSiblingCount = 0,
   onChangeSiblingFollowUpStatus,
+  onChangeActualGrade,
   onEnrollSibling,
   quotaVersion = 0,
   onQuotaSaved,
@@ -2393,6 +2398,7 @@ export function OverviewView({
             unscheduledCount={unscheduledSiblingCount}
             onSelectAcademicYear={onSelectAcademicYear}
             onChangeStatus={onChangeSiblingFollowUpStatus}
+            onChangeActualGrade={onChangeActualGrade}
             onEnrollSibling={onEnrollSibling}
             onOpenLeads={() => onNavigate('leads')}
           />
