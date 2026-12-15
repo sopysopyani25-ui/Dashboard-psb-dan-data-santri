@@ -129,6 +129,18 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
 
 export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFormInput {
   const targetLevel = deriveTargetLevel(input.track);
+  const validSchoolLevels = new Set([
+    'SD / MI',
+    'SMP IT (Internal)',
+    'SMP / MTs (Eksternal)',
+    'PKBM / Lainnya',
+  ]);
+  const fallbackOriginSchoolLevel =
+    input.track === 'internal_sma'
+      ? 'SMP IT (Internal)'
+      : input.track === 'eksternal_smp'
+        ? 'SD / MI'
+        : 'SMP / MTs (Eksternal)';
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     registrationCode: sanitizeRegistrationCode(input.registrationCode),
@@ -143,7 +155,9 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     originSchoolLevel:
       input.track === 'internal_sma'
         ? 'SMP IT (Internal)'
-        : input.originSchoolLevel,
+        : validSchoolLevels.has(input.originSchoolLevel)
+          ? input.originSchoolLevel
+          : fallbackOriginSchoolLevel,
     originSchoolName: clamp(input.originSchoolName, 120),
     promoName: (() => {
       const normalized = clamp(normalizePromoName(input.promoName), 100);

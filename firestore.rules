@@ -33,14 +33,24 @@ service cloud.firestore {
 
     function isAdmisiDefault() {
       return isVerified() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
         request.auth.token.email.lower() == 'admisihumasmedia@gmail.com';
     }
 
     function isAdmin() {
       return isVerified() && (
-        request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com'] ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() in ['sopysopyani25@gmail.com', 'admisihumasmedia@gmail.com']
+        ) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
+        )
       );
     }
 
@@ -48,6 +58,8 @@ service cloud.firestore {
       return isVerified() &&
         exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/workspaceSecret/teamPin) &&
+        'pinHash' in get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data &&
+        'pinHash' in get(/databases/$(database)/documents/workspaceSecret/teamPin).data &&
         get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.pinHash ==
           get(/databases/$(database)/documents/workspaceSecret/teamPin).data.pinHash;
     }
@@ -60,6 +72,8 @@ service cloud.firestore {
       return isVerified() &&
         exists(/databases/$(database)/documents/tuMembers/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/workspaceSecret/tuPin) &&
+        'pinHash' in get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data &&
+        'pinHash' in get(/databases/$(database)/documents/workspaceSecret/tuPin).data &&
         get(/databases/$(database)/documents/tuMembers/$(request.auth.uid)).data.pinHash ==
           get(/databases/$(database)/documents/workspaceSecret/tuPin).data.pinHash;
     }
@@ -69,7 +83,7 @@ service cloud.firestore {
     }
 
     function isOwner(data) {
-      return isVerified() && data.createdBy == request.auth.uid;
+      return isVerified() && ('createdBy' in data) && data.createdBy == request.auth.uid;
     }
 
     // --- Validation Blueprints (Synchronized with firebase-blueprint.json) ---
@@ -425,60 +439,85 @@ service cloud.firestore {
 
       allow update: if isVerified() &&
         isValidId(applicantId) &&
-        isValidApplicant(incoming()) &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
           (
-            hasTuAccess() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'paymentStatus', 'annualFeePaidAmount', 'annualFeePayments',
-              'internalDiscountScheme', 'internalCustomDiscountAmount', 'updatedAt'
-            ])
+            (
+              hasTeamAccess() ||
+              (isOwner(existing()) && (!('status' in existing()) || existing().status != 'mengundurkan_diri'))
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reRegistrationDocs', 'updatedAt']) &&
+            ('reRegistrationDocs' in incoming()) &&
+            isValidReRegistrationDocs(incoming().reRegistrationDocs)
           ) ||
           (
-            hasTeamAccess() &&
-            !incoming().diff(existing()).affectedKeys().hasAny([
-              'annualFeePaidAmount', 'annualFeePayments',
-              'internalDiscountScheme', 'internalCustomDiscountAmount'
-            ]) &&
+            isValidApplicant(incoming()) &&
             (
-              !incoming().diff(existing()).affectedKeys().hasAny(['paymentStatus']) ||
-              hasTuAccess() ||
-              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
-            )
-          ) ||
-          (
-            isOwner(existing()) &&
-            existing().status != 'mengundurkan_diri' &&
-            !incoming().diff(existing()).affectedKeys().hasAny([
-              'annualFeePaidAmount', 'annualFeePayments',
-              'internalDiscountScheme', 'internalCustomDiscountAmount'
-            ]) &&
-            (
-              !incoming().diff(existing()).affectedKeys().hasAny(['paymentStatus']) ||
-              incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+              (('createdBy' in existing()) && existing().createdBy is string && existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$') && incoming().createdBy == existing().createdBy) ||
+              (hasTeamAccess() && (!('createdBy' in existing()) || !(existing().createdBy is string) || !existing().createdBy.matches('^[a-zA-Z0-9_\\-]+$')) && incoming().createdBy == request.auth.uid)
             ) &&
             (
-              // Action: Update Registration Status, Reason, Payment & Re-Registration Docs
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'reRegistrationDocs', 'updatedAt']) ||
-              // Action: Update Re-Registration Document Checklist
-              incoming().diff(existing()).affectedKeys().hasOnly(['reRegistrationDocs', 'updatedAt']) ||
-              // Action: Quick Update Registration Payment Status
-              incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'registrationFeeAmount', 'updatedAt']) ||
-              incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
-              // Action: Edit Applicant Profile & Details
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
-                'originClass', 'domicileCity', 'domicileProvince', 'domicileAddress',
-                'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
-                'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
-                'statusCategoryReason', 'statusReason', 'selectionSchedule',
-                'paymentStatus', 'registrationFeeAmount',
-                'hasNoYoungerSibling', 'youngerSiblings',
-                'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
-              ])
+              (('createdAt' in existing()) && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
+              (hasTeamAccess() && (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) && incoming().createdAt == request.time)
+            ) &&
+            (
+              (
+                hasTuAccess() &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'paymentStatus', 'annualFeePaidAmount', 'annualFeePayments',
+                  'internalDiscountScheme', 'internalCustomDiscountAmount', 'updatedAt'
+                ])
+              ) ||
+              (
+                hasTeamAccess() &&
+                !incoming().diff(existing()).affectedKeys().hasAny([
+                  'annualFeePaidAmount', 'annualFeePayments',
+                  'internalDiscountScheme', 'internalCustomDiscountAmount'
+                ]) &&
+                (
+                  !incoming().diff(existing()).affectedKeys().hasAny(['paymentStatus']) ||
+                  hasTuAccess() ||
+                  (
+                    (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
+                    incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+                  )
+                )
+              ) ||
+              (
+                isOwner(existing()) &&
+                (!('status' in existing()) || existing().status != 'mengundurkan_diri') &&
+                !incoming().diff(existing()).affectedKeys().hasAny([
+                  'annualFeePaidAmount', 'annualFeePayments',
+                  'internalDiscountScheme', 'internalCustomDiscountAmount'
+                ]) &&
+                (
+                  !incoming().diff(existing()).affectedKeys().hasAny(['paymentStatus']) ||
+                  (
+                    (!('paymentStatus' in existing()) || !(existing().paymentStatus in ['cicilan_daftar_ulang', 'lunas_daftar_ulang'])) &&
+                    incoming().paymentStatus in ['belum_bayar', 'lunas_pendaftaran']
+                  )
+                ) &&
+                (
+                  // Action: Update Registration Status, Reason, Payment & Re-Registration Docs
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusCategoryReason', 'statusReason', 'selectionSchedule', 'paymentStatus', 'registrationFeeAmount', 'followUpNotes', 'reRegistrationDocs', 'updatedAt']) ||
+                  // Action: Update Re-Registration Document Checklist
+                  incoming().diff(existing()).affectedKeys().hasOnly(['reRegistrationDocs', 'updatedAt']) ||
+                  // Action: Quick Update Registration Payment Status
+                  incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'registrationFeeAmount', 'updatedAt']) ||
+                  incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
+                  // Action: Edit Applicant Profile & Details
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'academicYear', 'registrationCode', 'fullName', 'gender', 'track', 'targetLevel',
+                    'originClass', 'domicileCity', 'domicileProvince', 'domicileAddress',
+                    'originSchoolLevel', 'originSchoolName', 'promoName', 'promoBenefit',
+                    'infoSource', 'infoSourceDetail', 'parentName', 'parentPhone', 'status',
+                    'statusCategoryReason', 'statusReason', 'selectionSchedule',
+                    'paymentStatus', 'registrationFeeAmount',
+                    'hasNoYoungerSibling', 'youngerSiblings',
+                    'followUpNotes', 'linkedLeadId', 'registrationDate', 'updatedAt'
+                  ])
+                )
+              )
             )
           )
         );
@@ -642,7 +681,7 @@ service cloud.firestore {
 
     // --- Collection: adminEmails ---
     match /adminEmails/{emailKey} {
-      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || request.auth.token.email.lower() == emailKey);
+      allow get: if isVerified() && isValidEmailDocId(emailKey) && (isAdmin() || ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == emailKey));
       allow list: if isAdmin();
       allow create, update: if isAdmin() &&
         isValidEmailDocId(emailKey) &&
