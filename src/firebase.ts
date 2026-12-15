@@ -87,6 +87,8 @@ export function formatFirestoreErrorForUi(
   let innerError = raw;
   let operationType = '';
   let path = '';
+  let authEmail = '';
+  let authVerified: boolean | null = null;
 
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
@@ -94,6 +96,11 @@ export function formatFirestoreErrorForUi(
       innerError = parsed.error;
       operationType = parsed.operationType || '';
       path = parsed.path || '';
+      authEmail = parsed.authInfo?.email || '';
+      authVerified =
+        typeof parsed.authInfo?.emailVerified === 'boolean'
+          ? parsed.authInfo.emailVerified
+          : null;
     }
   } catch {
     // raw is already plain text
@@ -111,8 +118,14 @@ export function formatFirestoreErrorForUi(
         : operationType === 'delete'
           ? 'menghapus'
           : 'menyimpan perubahan';
-    const pathSuffix = path ? ` (${path.split('/')[0]})` : '';
-    return `Gagal ${actionLabel} data${pathSuffix}: ditolak oleh aturan keamanan Firestore (Missing or insufficient permissions). Pastikan aturan firestore.rules terbaru sudah aktif di Firebase project ${firebaseConfig.projectId}, dan akun Anda memiliki akses Admin/Tim.`;
+    const pathSuffix = path ? ` (${path})` : '';
+    const diagParts = [
+      authEmail ? `akun: ${authEmail}` : '',
+      authVerified !== null ? `verified: ${authVerified ? 'ya' : 'tidak'}` : '',
+      operationType ? `op: ${operationType}` : '',
+    ].filter(Boolean);
+    const diagSuffix = diagParts.length > 0 ? ` [${diagParts.join(', ')}]` : '';
+    return `Gagal ${actionLabel} data${pathSuffix}: ditolak oleh aturan keamanan Firestore (Missing or insufficient permissions)${diagSuffix}. Pastikan aturan firestore.rules terbaru sudah aktif di Firebase project ${firebaseConfig.projectId}, dan akun Anda memiliki akses Admin/Tim.`;
   }
 
   return innerError.trim() || fallback;

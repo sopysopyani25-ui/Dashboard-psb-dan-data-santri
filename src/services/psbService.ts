@@ -278,24 +278,6 @@ async function buildLegacyApplicantRepairMap(
     repair.createdAt = serverTimestamp();
   }
 
-  if (existing.annualFeePayments !== undefined) {
-    const normalizedPayments = normalizeAnnualFeePayments(existing.annualFeePayments);
-    repair.annualFeePayments = normalizedPayments.map((entry) => ({
-      id: entry.id || `pay_${Date.now()}`,
-      amount: normalizeAnnualFeeAmount(entry.amount),
-      date: typeof entry.date === 'string' ? entry.date.slice(0, 20) : '',
-      note: typeof entry.note === 'string' ? entry.note.slice(0, 200) : '',
-      recordedBy:
-        typeof entry.recordedBy === 'string' ? entry.recordedBy.slice(0, 150) : '',
-    }));
-  }
-
-  if (existing.reRegistrationDocs !== undefined) {
-    repair.reRegistrationDocs = normalizeReRegistrationDocs(
-      existing.reRegistrationDocs
-    );
-  }
-
   if (existing.youngerSiblings !== undefined) {
     repair.youngerSiblings = normalizeYoungerSiblings(
       existing.youngerSiblings
