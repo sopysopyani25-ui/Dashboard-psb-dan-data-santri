@@ -6,7 +6,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   auth,
   db,
@@ -120,7 +120,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           let emailChecked = !emailLower;
           let pinChecked = false;
           let tuPinChecked = false;
-          let syncedAdminDoc = false;
 
           const syncAdminState = () => {
             const adminFlag = uidAdmin || emailAdmin;
@@ -130,31 +129,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setHasTuPin(!adminFlag && tuPinMember);
             if (uidChecked && emailChecked && pinChecked && tuPinChecked) {
               setAuthReady(true);
-            }
-            if (
-              uidChecked &&
-              emailChecked &&
-              emailAdmin &&
-              !uidAdmin &&
-              !syncedAdminDoc &&
-              emailLower
-            ) {
-              syncedAdminDoc = true;
-              const safeName = (
-                currentUser.displayName ||
-                emailLower.split('@')[0] ||
-                'Admin PSB'
-              )
-                .trim()
-                .slice(0, 120);
-              setDoc(doc(db, 'admins', currentUser.uid), {
-                email: emailLower.slice(0, 150),
-                name: safeName || 'Admin PSB',
-                role: 'admin',
-                createdAt: serverTimestamp(),
-              }).catch(() => {
-                // Non-fatal if admins/{uid} sync fails
-              });
             }
           };
 

@@ -39,7 +39,11 @@ import {
   WITHDRAWAL_REASON_CATEGORIES,
   YoungerSiblingEntry,
 } from '../types/psb';
-import { deriveTargetLevel, validateApplicantInput } from '../utils/validation';
+import {
+  deriveTargetLevel,
+  normalizeOriginSchoolLevel,
+  validateApplicantInput,
+} from '../utils/validation';
 
 interface ApplicantFormModalProps {
   open: boolean;
@@ -225,10 +229,47 @@ function getTrackCodePrefix(track: RegistrationTrack): string {
   return 'PSB-SMA';
 }
 
+function generateNextRegistrationCode(
+  track: RegistrationTrack,
+  academicYear: string,
+  applicants: Applicant[]
+): string {
+  const prefix = getTrackCodePrefix(track);
+  const cleanYear = (academicYear || DEFAULT_ACADEMIC_YEAR).trim();
+  const codePattern = new RegExp(`^${prefix}-(\\d+)$`);
+  const usedCodes = new Set<string>();
+  let maxNumber = 0;
+
+  for (const app of applicants) {
+    const appYear = (app.academicYear || DEFAULT_ACADEMIC_YEAR).trim();
+    if (appYear !== cleanYear) continue;
+    const appCode = (app.registrationCode || '').trim().toUpperCase();
+    if (appCode) {
+      usedCodes.add(appCode);
+    }
+    const match = appCode.match(codePattern);
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxNumber) {
+        maxNumber = parsed;
+      }
+    }
+  }
+
+  let nextNumber = maxNumber + 1;
+  let candidate = `${prefix}-${String(nextNumber).padStart(3, '0')}`;
+  while (usedCodes.has(candidate)) {
+    nextNumber += 1;
+    candidate = `${prefix}-${String(nextNumber).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
 function buildDefaultForm(
   editing: Applicant | null,
   defaultAcademicYear: string,
   memory: PromoBenefitMemory,
+  recentApplicants: Applicant[],
   initial?: Partial<ApplicantFormInput>
 ): ApplicantFormInput {
   if (editing) {
@@ -236,24 +277,17 @@ function buildDefaultForm(
       academicYear: editing.academicYear || DEFAULT_ACADEMIC_YEAR,
       registrationCode: editing.registrationCode,
       fullName: editing.fullName,
-      gender: editing.gender,
+      gender: editing.gender === 'Putri' ? 'Putri' : 'Putra',
       track: editing.track,
       targetLevel: editing.targetLevel,
       originClass: editing.originClass,
       domicileCity: editing.domicileCity,
       domicileProvince: editing.domicileProvince,
       domicileAddress: editing.domicileAddress,
-      originSchoolLevel:
-        editing.track === 'internal_sma'
-          ? 'SMP IT (Internal)'
-          : editing.originSchoolLevel === 'SD / MI' ||
-              editing.originSchoolLevel === 'SMP IT (Internal)' ||
-              editing.originSchoolLevel === 'SMP / MTs (Eksternal)' ||
-              editing.originSchoolLevel === 'PKBM / Lainnya'
-            ? editing.originSchoolLevel
-            : editing.track === 'eksternal_smp'
-              ? 'SD / MI'
-              : 'SMP / MTs (Eksternal)',
+      originSchoolLevel: normalizeOriginSchoolLevel(
+        editing.originSchoolLevel,
+        editing.track
+      ),
       originSchoolName: editing.originSchoolName,
       promoName: normalizePromoName(editing.promoName) || 'Reguler / Tanpa Promo',
       promoBenefit: shouldMigrateKeluargaJauhPromoTo70(
@@ -291,8 +325,12 @@ function buildDefaultForm(
 
   const track: RegistrationTrack = initial?.track || 'internal_sma';
   const targetLevel = deriveTargetLevel(track);
-  const randomDigits = Math.floor(100 + Math.random() * 900);
-  const prefix = getTrackCodePrefix(track);
+  const targetAcademicYear = initial?.academicYear || defaultAcademicYear;
+  const autoCode = generateNextRegistrationCode(
+    track,
+    targetAcademicYear,
+    recentApplicants
+  );
   const initialPromo =
     normalizePromoName(initial?.promoName) || 'Reguler / Tanpa Promo';
   const initialCleanBenefit =
@@ -311,8 +349,8 @@ function buildDefaultForm(
         matchedInitialDefault);
 
   return {
-    academicYear: initial?.academicYear || defaultAcademicYear,
-    registrationCode: initial?.registrationCode || `${prefix}-${randomDigits}`,
+    academicYear: targetAcademicYear,
+    registrationCode: initial?.registrationCode || autoCode,
     fullName: initial?.fullName || '',
     gender: initial?.gender || 'Putra',
     track,
@@ -382,11 +420,15 @@ export function ApplicantFormModal({
   const promoMemoryRef = useRef(promoMemory);
   promoMemoryRef.current = promoMemory;
 
+  const recentApplicantsRef = useRef(recentApplicants);
+  recentApplicantsRef.current = recentApplicants;
+
   const [form, setForm] = useState<ApplicantFormInput>(() =>
     buildDefaultForm(
       editingApplicant,
       defaultAcademicYear,
       promoMemory,
+      recentApplicants,
       initialValues
     )
   );
@@ -396,11 +438,13 @@ export function ApplicantFormModal({
         editingApplicant,
         defaultAcademicYear,
         promoMemory,
+        recentApplicants,
         initialValues
       ).registrationFeeAmount
     )
   );
   const [manualBenefitMode, setManualBenefitMode] = useState(false);
+  const [isCustomCodeEdited, setIsCustomCodeEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -412,11 +456,13 @@ export function ApplicantFormModal({
         editingApplicant,
         defaultAcademicYear,
         promoMemoryRef.current,
+        recentApplicantsRef.current,
         initialValues
       );
       setForm(nextForm);
       setFeeInput(String(nextForm.registrationFeeAmount));
       setManualBenefitMode(false);
+      setIsCustomCodeEdited(Boolean(initialValues?.registrationCode));
       setError(null);
     }
     // Intentionally re-initialize only when modal opens or target applicant changes
@@ -435,13 +481,13 @@ export function ApplicantFormModal({
           : 'SMP / MTs (Eksternal)';
 
     setForm((prev) => {
-      const nextPrefix = getTrackCodePrefix(track);
-      const autoCodeMatch = prev.registrationCode.match(
-        /^PSB-(INT|EKS|SMP|SMA)-([A-Z0-9-]+)$/
-      );
       const nextRegistrationCode =
-        !editingApplicant && autoCodeMatch
-          ? `${nextPrefix}-${autoCodeMatch[2]}`
+        !editingApplicant && !isCustomCodeEdited
+          ? generateNextRegistrationCode(
+              track,
+              prev.academicYear,
+              recentApplicantsRef.current
+            )
           : prev.registrationCode;
 
       const nextInfoSource =
@@ -722,9 +768,21 @@ export function ApplicantFormModal({
               </label>
               <select
                 value={form.academicYear}
-                onChange={(e) =>
-                  setForm({ ...form, academicYear: e.target.value })
-                }
+                onChange={(e) => {
+                  const nextYear = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    academicYear: nextYear,
+                    registrationCode:
+                      !editingApplicant && !isCustomCodeEdited
+                        ? generateNextRegistrationCode(
+                            prev.track,
+                            nextYear,
+                            recentApplicantsRef.current
+                          )
+                        : prev.registrationCode,
+                  }));
+                }}
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700 bg-white"
               >
                 {Array.from(new Set([...availableYears, form.academicYear])).map(
@@ -738,21 +796,46 @@ export function ApplicantFormModal({
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Kode Pendaftaran *
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-slate-700">
+                  Kode Pendaftaran *
+                </label>
+                {!editingApplicant && isCustomCodeEdited && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomCodeEdited(false);
+                      setForm((prev) => ({
+                        ...prev,
+                        registrationCode: generateNextRegistrationCode(
+                          prev.track,
+                          prev.academicYear,
+                          recentApplicantsRef.current
+                        ),
+                      }));
+                    }}
+                    className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    Otomatis
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={form.registrationCode}
-                onChange={(e) =>
-                  setForm({ ...form, registrationCode: e.target.value.toUpperCase() })
-                }
+                onChange={(e) => {
+                  setIsCustomCodeEdited(true);
+                  setForm({
+                    ...form,
+                    registrationCode: e.target.value.toUpperCase(),
+                  });
+                }}
                 placeholder="PSB-INT-001"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />
               <p className="text-[11px] text-slate-500 mt-1 leading-tight">
-                ID unik pendaftar (otomatis ikut jalur atau isi nomor formulir sendiri)
+                Urutan otomatis per jalur &amp; TA (tetap bisa diubah manual jika perlu)
               </p>
             </div>
 

@@ -1,12 +1,15 @@
 import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
+  Gender,
   LeadFormInput,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
   normalizeYoungerSiblings,
+  OriginSchoolLevel,
   PAYMENT_STATUS_OPTIONS,
+  RegistrationStatus,
   RegistrationTrack,
 } from '../types/psb';
 
@@ -24,6 +27,46 @@ function clamp(str: string, max: number): string {
 
 export function deriveTargetLevel(track: RegistrationTrack): 'SMP IT' | 'SMA IT' {
   return track === 'eksternal_smp' ? 'SMP IT' : 'SMA IT';
+}
+
+export function normalizeOriginSchoolLevel(
+  level: unknown,
+  track: RegistrationTrack
+): OriginSchoolLevel {
+  if (track === 'internal_sma') return 'SMP IT (Internal)';
+  if (
+    level === 'SD / MI' ||
+    level === 'SMP IT (Internal)' ||
+    level === 'SMP / MTs (Eksternal)' ||
+    level === 'PKBM / Lainnya'
+  ) {
+    return level;
+  }
+  return track === 'eksternal_smp' ? 'SD / MI' : 'SMP / MTs (Eksternal)';
+}
+
+function normalizeGender(gender: unknown): Gender {
+  return gender === 'Putri' ? 'Putri' : 'Putra';
+}
+
+function normalizeRegistrationStatus(
+  status: unknown,
+  track: RegistrationTrack
+): RegistrationStatus {
+  const valid: RegistrationStatus[] = [
+    'mendaftar',
+    'ragu',
+    'tes_seleksi',
+    'diterima',
+    'mengundurkan_diri',
+  ];
+  const base: RegistrationStatus = valid.includes(status as RegistrationStatus)
+    ? (status as RegistrationStatus)
+    : 'mendaftar';
+  if (track === 'internal_sma' && base === 'tes_seleksi') {
+    return 'mendaftar';
+  }
+  return base;
 }
 
 export function sanitizeRegistrationCode(code: string): string {
@@ -129,35 +172,22 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
 
 export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFormInput {
   const targetLevel = deriveTargetLevel(input.track);
-  const validSchoolLevels = new Set([
-    'SD / MI',
-    'SMP IT (Internal)',
-    'SMP / MTs (Eksternal)',
-    'PKBM / Lainnya',
-  ]);
-  const fallbackOriginSchoolLevel =
-    input.track === 'internal_sma'
-      ? 'SMP IT (Internal)'
-      : input.track === 'eksternal_smp'
-        ? 'SD / MI'
-        : 'SMP / MTs (Eksternal)';
+  const safeStatus = normalizeRegistrationStatus(input.status, input.track);
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     registrationCode: sanitizeRegistrationCode(input.registrationCode),
     fullName: clamp(input.fullName, 120),
-    gender: input.gender,
+    gender: normalizeGender(input.gender),
     track: input.track,
     targetLevel,
     originClass: input.track === 'internal_sma' ? clamp(input.originClass || 'Kelas 9', 40) : clamp(input.originClass || '-', 40),
     domicileCity: clamp(input.domicileCity, 80),
     domicileProvince: clamp(input.domicileProvince, 80),
     domicileAddress: clamp(input.domicileAddress, 250),
-    originSchoolLevel:
-      input.track === 'internal_sma'
-        ? 'SMP IT (Internal)'
-        : validSchoolLevels.has(input.originSchoolLevel)
-          ? input.originSchoolLevel
-          : fallbackOriginSchoolLevel,
+    originSchoolLevel: normalizeOriginSchoolLevel(
+      input.originSchoolLevel,
+      input.track
+    ),
     originSchoolName: clamp(input.originSchoolName, 120),
     promoName: (() => {
       const normalized = clamp(normalizePromoName(input.promoName), 100);
@@ -174,16 +204,13 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     infoSourceDetail: clamp(input.infoSourceDetail || '', 150),
     parentName: clamp(input.parentName, 120),
     parentPhone: sanitizePhone(input.parentPhone),
-    status:
-      input.track === 'internal_sma' && input.status === 'tes_seleksi'
-        ? 'mendaftar'
-        : input.status,
+    status: safeStatus,
     statusCategoryReason:
-      input.status === 'ragu' || input.status === 'mengundurkan_diri'
+      safeStatus === 'ragu' || safeStatus === 'mengundurkan_diri'
         ? clamp(input.statusCategoryReason, 100)
         : '',
     statusReason:
-      input.status === 'ragu' || input.status === 'mengundurkan_diri'
+      safeStatus === 'ragu' || safeStatus === 'mengundurkan_diri'
         ? clamp(input.statusReason, 500)
         : '',
     selectionSchedule:

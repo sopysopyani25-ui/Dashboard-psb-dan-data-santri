@@ -1,10 +1,28 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreInstance() {
+  try {
+    return initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'sopysopyani25@gmail.com';
@@ -12,6 +30,7 @@ export const ADMISI_DEFAULT_EMAIL = 'admisihumasmedia@gmail.com';
 export const BOOTSTRAPPED_ADMIN_EMAILS = [
   'sopysopyani25@gmail.com',
   'admisihumasmedia@gmail.com',
+  'wildawasviah2625@gmail.com',
 ] as const;
 
 export function isAdmisiDefaultEmail(email?: string | null): boolean {
@@ -87,8 +106,9 @@ export function formatFirestoreErrorForUi(
   let innerError = raw;
   let operationType = '';
   let path = '';
-  let authEmail = '';
-  let authVerified: boolean | null = null;
+
+  let authEmail = auth.currentUser?.email || '';
+  let emailVerified = auth.currentUser?.emailVerified;
 
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
@@ -96,11 +116,10 @@ export function formatFirestoreErrorForUi(
       innerError = parsed.error;
       operationType = parsed.operationType || '';
       path = parsed.path || '';
-      authEmail = parsed.authInfo?.email || '';
-      authVerified =
-        typeof parsed.authInfo?.emailVerified === 'boolean'
-          ? parsed.authInfo.emailVerified
-          : null;
+      if (parsed.authInfo?.email) authEmail = parsed.authInfo.email;
+      if (typeof parsed.authInfo?.emailVerified === 'boolean') {
+        emailVerified = parsed.authInfo.emailVerified;
+      }
     }
   } catch {
     // raw is already plain text
@@ -120,9 +139,11 @@ export function formatFirestoreErrorForUi(
           : 'menyimpan perubahan';
     const pathSuffix = path ? ` (${path})` : '';
     const diagParts = [
-      authEmail ? `akun: ${authEmail}` : '',
-      authVerified !== null ? `verified: ${authVerified ? 'ya' : 'tidak'}` : '',
-      operationType ? `op: ${operationType}` : '',
+      authEmail ? `akun: ${authEmail}` : null,
+      typeof emailVerified === 'boolean'
+        ? `verified: ${emailVerified ? 'ya' : 'tidak'}`
+        : null,
+      operationType ? `op: ${operationType}` : null,
     ].filter(Boolean);
     const diagSuffix = diagParts.length > 0 ? ` [${diagParts.join(', ')}]` : '';
     return `Gagal ${actionLabel} data${pathSuffix}: ditolak oleh aturan keamanan Firestore (Missing or insufficient permissions)${diagSuffix}. Pastikan aturan firestore.rules terbaru sudah aktif di Firebase project ${firebaseConfig.projectId}, dan akun Anda memiliki akses Admin/Tim.`;
@@ -139,7 +160,20 @@ async function testConnection() {
       error instanceof Error &&
       error.message.includes('the client is offline')
     ) {
-      console.error('Please check your Firebase configuration.');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (retryError) {
+        if (
+          retryError instanceof Error &&
+          retryError.message.includes('the client is offline')
+        ) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
     }
   }
 }
