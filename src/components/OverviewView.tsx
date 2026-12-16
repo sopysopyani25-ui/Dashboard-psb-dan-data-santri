@@ -210,8 +210,8 @@ function QuotaSummaryCard({
   const putriWidth = calcProgressWidth(masukPutri, targetPutri);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
-      <div className="space-y-2">
+    <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-3.5 flex flex-col justify-between gap-2 min-w-0">
+      <div className="space-y-1.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 leading-tight truncate">
@@ -232,7 +232,7 @@ function QuotaSummaryCard({
         </div>
 
         <div className="flex items-baseline gap-1 font-mono tabular-nums">
-          <span className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-none">
+          <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 leading-none">
             {masukTotal}
           </span>
           <span className="text-sm sm:text-base font-semibold text-slate-400">
@@ -680,7 +680,7 @@ export function OverviewView({
       )}
 
       {/* 3-CARD TARGET SUMMARY STRIP */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
         <QuotaSummaryCard
           title="Total Gabungan"
           subtitle="Seluruh PSB (SMP IT + SMA IT)"
@@ -729,8 +729,8 @@ export function OverviewView({
           );
 
           return (
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 min-w-0">
-              <div className="space-y-2">
+            <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-3.5 flex flex-col justify-between gap-2 min-w-0">
+              <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-sm font-bold text-slate-900 leading-tight truncate">
@@ -751,7 +751,7 @@ export function OverviewView({
                 </div>
 
                 <div className="flex items-baseline gap-1 font-mono tabular-nums">
-                  <span className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-none">
+                  <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 leading-none">
                     {activeTotalSma.total}
                   </span>
                   <span className="text-sm sm:text-base font-semibold text-slate-400">
