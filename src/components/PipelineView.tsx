@@ -1210,7 +1210,10 @@ export function PipelineView({
                                     {est && (
                                       <span className="text-emerald-800 font-mono font-semibold">
                                         {' '}
-                                        · {est.smpBadgeLabel}
+                                        ·{' '}
+                                        {est.smpBadgeLabel ||
+                                          est.smaBadgeLabel ||
+                                          est.estimatedSdGradeLabel}
                                       </span>
                                     )}
                                     {sib.notes && (

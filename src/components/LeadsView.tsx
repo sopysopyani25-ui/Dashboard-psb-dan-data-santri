@@ -177,7 +177,22 @@ export function LeadsView({
 
   return (
     <div className="space-y-5">
-      {/* Top Category Strip */}
+      {!readOnly && onChangeSiblingFollowUpStatus && onEnrollSibling && (
+        <SiblingFollowUpSection
+          variant="full"
+          activeYear={activeYear}
+          prospects={siblingProspects}
+          yearSummaries={siblingYearSummaries}
+          allYearsTotal={siblingAllYearsTotal}
+          unscheduledCount={unscheduledSiblingCount}
+          onSelectAcademicYear={onSelectAcademicYear}
+          onChangeStatus={onChangeSiblingFollowUpStatus}
+          onChangeActualGrade={onChangeActualGrade}
+          onEnrollSibling={onEnrollSibling}
+        />
+      )}
+
+      {/* Category Strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {categories.map((cat) => {
           const active = categoryFilter === cat;
@@ -207,21 +222,6 @@ export function LeadsView({
           );
         })}
       </div>
-
-      {!readOnly && onChangeSiblingFollowUpStatus && onEnrollSibling && (
-        <SiblingFollowUpSection
-          variant="full"
-          activeYear={activeYear}
-          prospects={siblingProspects}
-          yearSummaries={siblingYearSummaries}
-          allYearsTotal={siblingAllYearsTotal}
-          unscheduledCount={unscheduledSiblingCount}
-          onSelectAcademicYear={onSelectAcademicYear}
-          onChangeStatus={onChangeSiblingFollowUpStatus}
-          onChangeActualGrade={onChangeActualGrade}
-          onEnrollSibling={onEnrollSibling}
-        />
-      )}
 
       {/* Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">

@@ -4,11 +4,11 @@ import {
   estimateSiblingPsbYears,
   estimateSiblingPsbYearsFromGrade,
   Gender,
+  getCurrentActiveAcademicYearInfo,
   getDefaultPromoBenefitForName,
   normalizeYoungerSiblings,
   PROMO_MAHROM_ALUMNI_NAME,
   RegistrationTrack,
-  SIBLING_GRADE_OPTIONS,
   SIBLING_INFO_SOURCE,
   TargetLevel,
 } from '../types/psb';
@@ -278,7 +278,10 @@ export function buildSiblingApplicantInitialValues(
   };
 }
 
-export const MIN_SIBLING_PROSPECT_START_YEAR = 2027;
+export const MIN_SIBLING_PROSPECT_START_YEAR = Math.max(
+  2027,
+  getCurrentActiveAcademicYearInfo().psbStartYear
+);
 
 function parseYearStart(year: string): number {
   const m = (year || '').match(/^(\d{4})\/\d{4}$/);
@@ -664,25 +667,30 @@ export function buildSiblingProspectsForYear(params: {
 
       if (gradeEst) {
         if (isAllYears) {
-          const fallbackTargetYear = isEligibleSiblingTargetYear(
-            gradeEst.defaultTargetYear
-          )
-            ? gradeEst.defaultTargetYear
-            : gradeEst.smaTargetTa;
-          const fallbackTargetLevel: TargetLevel = isEligibleSiblingTargetYear(
-            gradeEst.defaultTargetYear
-          )
-            ? gradeEst.defaultTargetLevel
-            : 'SMA IT';
-          pushStudentTarget(
-            fallbackTargetYear,
-            fallbackTargetLevel,
-            gradeEst.gradeLabel,
-            gradeEst.actualGrade,
-            true
-          );
+          const fallbackTargetYear =
+            gradeEst.defaultTargetYear &&
+            isEligibleSiblingTargetYear(gradeEst.defaultTargetYear)
+              ? gradeEst.defaultTargetYear
+              : gradeEst.smaTargetTa &&
+                  isEligibleSiblingTargetYear(gradeEst.smaTargetTa)
+                ? gradeEst.smaTargetTa
+                : null;
+          if (fallbackTargetYear) {
+            const fallbackTargetLevel: TargetLevel =
+              gradeEst.smpTargetTa === fallbackTargetYear ? 'SMP IT' : 'SMA IT';
+            pushStudentTarget(
+              fallbackTargetYear,
+              fallbackTargetLevel,
+              gradeEst.gradeLabel,
+              gradeEst.actualGrade,
+              true
+            );
+          }
         } else {
-          if (gradeEst.smpTargetTa === selectedAcademicYear) {
+          if (
+            gradeEst.smpTargetTa &&
+            gradeEst.smpTargetTa === selectedAcademicYear
+          ) {
             pushStudentTarget(
               gradeEst.smpTargetTa,
               'SMP IT',
@@ -691,7 +699,10 @@ export function buildSiblingProspectsForYear(params: {
               true
             );
           }
-          if (gradeEst.smaTargetTa === selectedAcademicYear) {
+          if (
+            gradeEst.smaTargetTa &&
+            gradeEst.smaTargetTa === selectedAcademicYear
+          ) {
             pushStudentTarget(
               gradeEst.smaTargetTa,
               'SMA IT',
@@ -703,17 +714,23 @@ export function buildSiblingProspectsForYear(params: {
         }
       } else if (est) {
         if (isAllYears) {
-          const allTargetYear = isEligibleSiblingTargetYear(est.defaultTargetYear)
-            ? est.defaultTargetYear
-            : est.smaTargetTa;
-          const defaultLvl: TargetLevel =
-            allTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
-          pushStudentTarget(allTargetYear, defaultLvl);
+          const allTargetYear =
+            est.defaultTargetYear &&
+            isEligibleSiblingTargetYear(est.defaultTargetYear)
+              ? est.defaultTargetYear
+              : est.smaTargetTa && isEligibleSiblingTargetYear(est.smaTargetTa)
+                ? est.smaTargetTa
+                : null;
+          if (allTargetYear) {
+            const defaultLvl: TargetLevel =
+              allTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
+            pushStudentTarget(allTargetYear, defaultLvl);
+          }
         } else {
-          if (est.smpTargetTa === selectedAcademicYear) {
+          if (est.smpTargetTa && est.smpTargetTa === selectedAcademicYear) {
             pushStudentTarget(est.smpTargetTa, 'SMP IT');
           }
-          if (est.smaTargetTa === selectedAcademicYear) {
+          if (est.smaTargetTa && est.smaTargetTa === selectedAcademicYear) {
             pushStudentTarget(est.smaTargetTa, 'SMA IT');
           }
         }
@@ -818,25 +835,32 @@ export function buildSiblingProspectsForYear(params: {
 
       if (extraGradeEst) {
         if (isAllYears) {
-          const fallbackTargetYear = isEligibleSiblingTargetYear(
-            extraGradeEst.defaultTargetYear
-          )
-            ? extraGradeEst.defaultTargetYear
-            : extraGradeEst.smaTargetTa;
-          const fallbackTargetLevel: TargetLevel = isEligibleSiblingTargetYear(
-            extraGradeEst.defaultTargetYear
-          )
-            ? extraGradeEst.defaultTargetLevel
-            : 'SMA IT';
-          pushExtra(
-            fallbackTargetYear,
-            fallbackTargetLevel,
-            extraGradeEst.gradeLabel,
-            extraGradeEst.actualGrade,
-            true
-          );
+          const fallbackTargetYear =
+            extraGradeEst.defaultTargetYear &&
+            isEligibleSiblingTargetYear(extraGradeEst.defaultTargetYear)
+              ? extraGradeEst.defaultTargetYear
+              : extraGradeEst.smaTargetTa &&
+                  isEligibleSiblingTargetYear(extraGradeEst.smaTargetTa)
+                ? extraGradeEst.smaTargetTa
+                : null;
+          if (fallbackTargetYear) {
+            const fallbackTargetLevel: TargetLevel =
+              extraGradeEst.smpTargetTa === fallbackTargetYear
+                ? 'SMP IT'
+                : 'SMA IT';
+            pushExtra(
+              fallbackTargetYear,
+              fallbackTargetLevel,
+              extraGradeEst.gradeLabel,
+              extraGradeEst.actualGrade,
+              true
+            );
+          }
         } else {
-          if (extraGradeEst.smpTargetTa === selectedAcademicYear) {
+          if (
+            extraGradeEst.smpTargetTa &&
+            extraGradeEst.smpTargetTa === selectedAcademicYear
+          ) {
             pushExtra(
               extraGradeEst.smpTargetTa,
               'SMP IT',
@@ -845,7 +869,10 @@ export function buildSiblingProspectsForYear(params: {
               true
             );
           }
-          if (extraGradeEst.smaTargetTa === selectedAcademicYear) {
+          if (
+            extraGradeEst.smaTargetTa &&
+            extraGradeEst.smaTargetTa === selectedAcademicYear
+          ) {
             pushExtra(
               extraGradeEst.smaTargetTa,
               'SMA IT',
@@ -857,17 +884,23 @@ export function buildSiblingProspectsForYear(params: {
         }
       } else if (est) {
         if (isAllYears) {
-          const allTargetYear = isEligibleSiblingTargetYear(est.defaultTargetYear)
-            ? est.defaultTargetYear
-            : est.smaTargetTa;
-          const defaultLvl: TargetLevel =
-            allTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
-          pushExtra(allTargetYear, defaultLvl);
+          const allTargetYear =
+            est.defaultTargetYear &&
+            isEligibleSiblingTargetYear(est.defaultTargetYear)
+              ? est.defaultTargetYear
+              : est.smaTargetTa && isEligibleSiblingTargetYear(est.smaTargetTa)
+                ? est.smaTargetTa
+                : null;
+          if (allTargetYear) {
+            const defaultLvl: TargetLevel =
+              allTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
+            pushExtra(allTargetYear, defaultLvl);
+          }
         } else {
-          if (est.smpTargetTa === selectedAcademicYear) {
+          if (est.smpTargetTa && est.smpTargetTa === selectedAcademicYear) {
             pushExtra(est.smpTargetTa, 'SMP IT');
           }
-          if (est.smaTargetTa === selectedAcademicYear) {
+          if (est.smaTargetTa && est.smaTargetTa === selectedAcademicYear) {
             pushExtra(est.smaTargetTa, 'SMA IT');
           }
         }
@@ -977,25 +1010,30 @@ export function buildSiblingProspectsForYear(params: {
 
       if (gradeEst) {
         if (isAllYears) {
-          const fallbackTargetYear = isEligibleSiblingTargetYear(
-            gradeEst.defaultTargetYear
-          )
-            ? gradeEst.defaultTargetYear
-            : gradeEst.smaTargetTa;
-          const fallbackTargetLevel: TargetLevel = isEligibleSiblingTargetYear(
-            gradeEst.defaultTargetYear
-          )
-            ? gradeEst.defaultTargetLevel
-            : 'SMA IT';
-          pushApplicantSib(
-            fallbackTargetYear,
-            fallbackTargetLevel,
-            gradeEst.gradeLabel,
-            gradeEst.actualGrade,
-            true
-          );
+          const fallbackTargetYear =
+            gradeEst.defaultTargetYear &&
+            isEligibleSiblingTargetYear(gradeEst.defaultTargetYear)
+              ? gradeEst.defaultTargetYear
+              : gradeEst.smaTargetTa &&
+                  isEligibleSiblingTargetYear(gradeEst.smaTargetTa)
+                ? gradeEst.smaTargetTa
+                : null;
+          if (fallbackTargetYear) {
+            const fallbackTargetLevel: TargetLevel =
+              gradeEst.smpTargetTa === fallbackTargetYear ? 'SMP IT' : 'SMA IT';
+            pushApplicantSib(
+              fallbackTargetYear,
+              fallbackTargetLevel,
+              gradeEst.gradeLabel,
+              gradeEst.actualGrade,
+              true
+            );
+          }
         } else {
-          if (gradeEst.smpTargetTa === selectedAcademicYear) {
+          if (
+            gradeEst.smpTargetTa &&
+            gradeEst.smpTargetTa === selectedAcademicYear
+          ) {
             pushApplicantSib(
               gradeEst.smpTargetTa,
               'SMP IT',
@@ -1004,7 +1042,10 @@ export function buildSiblingProspectsForYear(params: {
               true
             );
           }
-          if (gradeEst.smaTargetTa === selectedAcademicYear) {
+          if (
+            gradeEst.smaTargetTa &&
+            gradeEst.smaTargetTa === selectedAcademicYear
+          ) {
             pushApplicantSib(
               gradeEst.smaTargetTa,
               'SMA IT',
@@ -1016,17 +1057,23 @@ export function buildSiblingProspectsForYear(params: {
         }
       } else if (est) {
         if (isAllYears) {
-          const allTargetYear = isEligibleSiblingTargetYear(est.defaultTargetYear)
-            ? est.defaultTargetYear
-            : est.smaTargetTa;
-          const defaultLvl: TargetLevel =
-            allTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
-          pushApplicantSib(allTargetYear, defaultLvl);
+          const allTargetYear =
+            est.defaultTargetYear &&
+            isEligibleSiblingTargetYear(est.defaultTargetYear)
+              ? est.defaultTargetYear
+              : est.smaTargetTa && isEligibleSiblingTargetYear(est.smaTargetTa)
+                ? est.smaTargetTa
+                : null;
+          if (allTargetYear) {
+            const defaultLvl: TargetLevel =
+              allTargetYear === est.smaTargetTa ? 'SMA IT' : 'SMP IT';
+            pushApplicantSib(allTargetYear, defaultLvl);
+          }
         } else {
-          if (est.smpTargetTa === selectedAcademicYear) {
+          if (est.smpTargetTa && est.smpTargetTa === selectedAcademicYear) {
             pushApplicantSib(est.smpTargetTa, 'SMP IT');
           }
-          if (est.smaTargetTa === selectedAcademicYear) {
+          if (est.smaTargetTa && est.smaTargetTa === selectedAcademicYear) {
             pushApplicantSib(est.smaTargetTa, 'SMA IT');
           }
         }
@@ -1120,10 +1167,10 @@ export function buildSiblingProspectRecap(params: {
         const est = birthYear ? estimateSiblingPsbYears(birthYear) : null;
         const flexYear = parseFlexibleTargetYear(student.siblingTargetYear);
         if (est) {
-          if (isEligibleSiblingTargetYear(est.smpTargetTa)) {
+          if (est.smpTargetTa && isEligibleSiblingTargetYear(est.smpTargetTa)) {
             candidateYears.add(est.smpTargetTa);
           }
-          if (isEligibleSiblingTargetYear(est.smaTargetTa)) {
+          if (est.smaTargetTa && isEligibleSiblingTargetYear(est.smaTargetTa)) {
             candidateYears.add(est.smaTargetTa);
           }
         } else if (flexYear) {
@@ -1171,10 +1218,10 @@ export function buildSiblingProspectRecap(params: {
       } else {
         const est = estimateSiblingPsbYears(extra.birthYear);
         if (!est) continue;
-        if (isEligibleSiblingTargetYear(est.smpTargetTa)) {
+        if (est.smpTargetTa && isEligibleSiblingTargetYear(est.smpTargetTa)) {
           candidateYears.add(est.smpTargetTa);
         }
-        if (isEligibleSiblingTargetYear(est.smaTargetTa)) {
+        if (est.smaTargetTa && isEligibleSiblingTargetYear(est.smaTargetTa)) {
           candidateYears.add(est.smaTargetTa);
         }
       }
@@ -1211,10 +1258,10 @@ export function buildSiblingProspectRecap(params: {
       } else if (/^\d{4}$/.test(sib.birthYear)) {
         const est = estimateSiblingPsbYears(sib.birthYear);
         if (!est) continue;
-        if (isEligibleSiblingTargetYear(est.smpTargetTa)) {
+        if (est.smpTargetTa && isEligibleSiblingTargetYear(est.smpTargetTa)) {
           candidateYears.add(est.smpTargetTa);
         }
-        if (isEligibleSiblingTargetYear(est.smaTargetTa)) {
+        if (est.smaTargetTa && isEligibleSiblingTargetYear(est.smaTargetTa)) {
           candidateYears.add(est.smaTargetTa);
         }
       }

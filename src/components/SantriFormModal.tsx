@@ -5,6 +5,7 @@ import {
   DEFAULT_ACADEMIC_YEAR,
   estimateSiblingPsbYearsFromGrade,
   Gender,
+  normalizeSiblingGradeValue,
   SIBLING_GRADE_OPTIONS,
   TargetLevel,
 } from '../types/psb';
@@ -539,21 +540,20 @@ export function SantriFormModal({
                       Kelas Asli / Jenjang Saat Ini
                     </label>
                     {(() => {
+                      const normalizedEdu = normalizeSiblingGradeValue(
+                        form.siblingEducationLevel
+                      );
                       const isStandardOption =
-                        form.siblingEducationLevel === '' ||
+                        normalizedEdu === '' ||
                         (SIBLING_GRADE_OPTIONS as readonly string[]).includes(
-                          form.siblingEducationLevel
+                          normalizedEdu
                         ) ||
-                        SIBLING_EDUCATION_OPTIONS.includes(
-                          form.siblingEducationLevel
-                        );
+                        SIBLING_EDUCATION_OPTIONS.includes(normalizedEdu);
                       return (
                         <>
                           <select
                             value={
-                              isStandardOption
-                                ? form.siblingEducationLevel
-                                : '__custom__'
+                              isStandardOption ? normalizedEdu : '__custom__'
                             }
                             onChange={(e) => {
                               const val = e.target.value;
@@ -567,9 +567,9 @@ export function SantriFormModal({
                               setForm((prev) => ({
                                 ...prev,
                                 siblingEducationLevel: val,
-                                siblingTargetYear: gradeEst
-                                  ? gradeEst.defaultTargetYear
-                                  : prev.siblingTargetYear,
+                                siblingTargetYear:
+                                  gradeEst?.defaultTargetYear ||
+                                  prev.siblingTargetYear,
                               }));
                             }}
                             className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -638,16 +638,19 @@ export function SantriFormModal({
                   return (
                     <div className="p-2.5 bg-white border border-teal-200 rounded-lg flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold bg-teal-100 text-teal-900 border border-teal-300 rounded-md">
-                        ✅ Terverifikasi: {gradeEstimate.gradeLabel}
+                        ✅ Terverifikasi: {gradeEstimate.gradeLabel} (TA Aktif{' '}
+                        {gradeEstimate.activeAcademicYear})
                       </span>
                       {gradeEstimate.smpBadgeLabel && (
                         <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
                           {gradeEstimate.smpBadgeLabel}
                         </span>
                       )}
-                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
-                        {gradeEstimate.smaBadgeLabel}
-                      </span>
+                      {gradeEstimate.smaBadgeLabel && (
+                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                          {gradeEstimate.smaBadgeLabel}
+                        </span>
+                      )}
                     </div>
                   );
                 })()}

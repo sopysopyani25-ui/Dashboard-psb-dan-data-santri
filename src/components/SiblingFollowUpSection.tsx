@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import {
   estimateSiblingPsbYearsFromGrade,
+  normalizeSiblingGradeValue,
   SIBLING_GRADE_OPTIONS,
 } from '../types/psb';
 import {
@@ -142,20 +143,20 @@ export function SiblingFollowUpSection({
       const targetSummary = est
         ? [
             est.smpTargetTa ? `SMP IT: TA ${est.smpTargetTa}` : null,
-            `SMA IT: TA ${est.smaTargetTa}`,
+            est.smaTargetTa ? `SMA IT: TA ${est.smaTargetTa}` : null,
           ]
             .filter(Boolean)
             .join(' · ')
         : '';
       const jumpYear =
-        est &&
+        est?.defaultTargetYear &&
         est.defaultTargetYear !== activeYear &&
         activeYear !== 'ALL'
           ? est.defaultTargetYear
           : undefined;
       setGradeNotice({
         message: nextGrade
-          ? `Kelas ananda ${item.siblingName} dikoreksi menjadi ${nextGrade}. Target otomatis disesuaikan (${targetSummary}).`
+          ? `Kelas ananda ${item.siblingName} dikoreksi menjadi ${nextGrade}.${targetSummary ? ` Target otomatis disesuaikan (${targetSummary}).` : ''}`
           : `Koreksi kelas ananda ${item.siblingName} dikembalikan ke Belum Dikonfirmasi (Ikut Tahun Lahir).`,
         jumpYear,
       });
@@ -464,7 +465,7 @@ export function SiblingFollowUpSection({
                     <select
                       aria-label={`Koreksi kelas ${item.siblingName}`}
                       disabled={isSaving}
-                      value={item.actualGrade || ''}
+                      value={normalizeSiblingGradeValue(item.actualGrade)}
                       onChange={(e) => handleGradeSelect(item, e.target.value)}
                       className="px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700 cursor-pointer"
                       title="Koreksi kelas asli saat dihubungi (bisa direvisi berulang kali)"
@@ -799,7 +800,7 @@ export function SiblingFollowUpSection({
                         <select
                           aria-label={`Koreksi kelas ${item.siblingName}`}
                           disabled={isSaving}
-                          value={item.actualGrade || ''}
+                          value={normalizeSiblingGradeValue(item.actualGrade)}
                           onChange={(e) => handleGradeSelect(item, e.target.value)}
                           className="w-full px-2 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700 cursor-pointer"
                           title="Koreksi kelas asli saat dihubungi (bisa direvisi berulang kali)"

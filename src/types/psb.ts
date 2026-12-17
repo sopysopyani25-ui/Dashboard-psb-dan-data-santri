@@ -471,8 +471,31 @@ export function normalizeYoungerSiblings(
     });
 }
 
+export interface DynamicAcademicYearInfo {
+  activeStartYear: number;
+  psbStartYear: number;
+  activeAcademicYear: string;
+  psbAcademicYear: string;
+}
+
+export function getCurrentActiveAcademicYearInfo(
+  referenceDate = new Date()
+): DynamicAcademicYearInfo {
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth(); // 0-indexed: 6 = Juli, 11 = Desember
+  const activeStartYear = month >= 6 ? year : year - 1;
+  const psbStartYear = activeStartYear + 1;
+  return {
+    activeStartYear,
+    psbStartYear,
+    activeAcademicYear: `${activeStartYear}/${activeStartYear + 1}`,
+    psbAcademicYear: `${psbStartYear}/${psbStartYear + 1}`,
+  };
+}
+
 export const SIBLING_GRADE_OPTIONS = [
-  'TK',
+  'TK A',
+  'TK B',
   'Kelas 1 SD',
   'Kelas 2 SD',
   'Kelas 3 SD',
@@ -486,39 +509,53 @@ export const SIBLING_GRADE_OPTIONS = [
 
 export type SiblingGradeOption = (typeof SIBLING_GRADE_OPTIONS)[number];
 
+export function normalizeSiblingGradeValue(
+  value: string | undefined | null
+): string {
+  const cleaned = (value || '').trim();
+  if (!cleaned) return '';
+  if (cleaned.toLowerCase() === 'tk') return 'TK B';
+  return cleaned;
+}
+
 export interface SiblingGradeCalculationResult {
   actualGrade: string;
   gradeLabel: string;
+  activeAcademicYear: string;
   smpTargetTa: string | null;
-  smaTargetTa: string;
-  defaultTargetYear: string;
-  defaultTargetLevel: TargetLevel;
+  smaTargetTa: string | null;
+  defaultTargetYear: string | null;
+  defaultTargetLevel: TargetLevel | null;
   smpBadgeLabel: string | null;
-  smaBadgeLabel: string;
+  smaBadgeLabel: string | null;
   isVerifiedGrade: boolean;
 }
 
 export function estimateSiblingPsbYearsFromGrade(
   actualGradeInput: string | undefined | null,
-  baseAcademicYear = '2026/2027'
+  baseAcademicYear?: string
 ): SiblingGradeCalculationResult | null {
   const cleaned = (actualGradeInput || '').trim();
   if (!cleaned) return null;
   const lower = cleaned.toLowerCase();
 
-  const baseYearMatch = baseAcademicYear.match(/^(\d{4})\/\d{4}$/);
-  const baseStart = baseYearMatch ? Number(baseYearMatch[1]) : 2026;
+  const resolvedActiveInfo = getCurrentActiveAcademicYearInfo();
+  const effectiveBaseYear = baseAcademicYear || resolvedActiveInfo.activeAcademicYear;
+  const baseYearMatch = effectiveBaseYear.match(/^(\d{4})\/\d{4}$/);
+  const baseStart = baseYearMatch
+    ? Number(baseYearMatch[1])
+    : resolvedActiveInfo.activeStartYear;
+  const activeAcademicYear = `${baseStart}/${baseStart + 1}`;
 
   // 1. SD Grades (1 - 6)
-  // e.g. "Kelas 5 SD", "SD / MI Kelas 5", "5 SD"
+  // Usia 6 = Kelas 1 SD ... Usia 11 = Kelas 6 SD
+  // Kelas 6 SD di TA Aktif 2026/2027 -> Siap PSB SMP TA 2027/2028, SMA TA 2030/2031
   const sdMatch =
     lower.match(/(?:kelas|kls)\s*([1-6])(?:\s*sd|\s*mi)?/i) ||
     lower.match(/\b([1-6])\s*(?:sd|mi)\b/i);
   if (sdMatch) {
     const gradeNum = Number(sdMatch[1]);
     if (gradeNum >= 1 && gradeNum <= 6) {
-      // Kelas 6 in 2026/2027 -> enters SMP in 2027/2028 (baseStart + 1)
-      // Kelas 5 in 2026/2027 -> enters SMP in 2028/2029 (baseStart + 2)
       const smpStart = baseStart + (7 - gradeNum);
       const smaStart = smpStart + 3;
       const smpTargetTa = `${smpStart}/${smpStart + 1}`;
@@ -526,6 +563,7 @@ export function estimateSiblingPsbYearsFromGrade(
       return {
         actualGrade: `Kelas ${gradeNum} SD`,
         gradeLabel: `Kelas ${gradeNum} SD`,
+        activeAcademicYear,
         smpTargetTa,
         smaTargetTa,
         defaultTargetYear: smpTargetTa,
@@ -538,22 +576,20 @@ export function estimateSiblingPsbYearsFromGrade(
   }
 
   // 2. SMP Grades (7 - 9)
-  // e.g. "Kelas 7 SMP", "SMP / MTs Kelas 8", "Kelas 9"
+  // Usia 12 = Kelas 7 SMP ... Usia 14 = Kelas 9 SMP
   const smpMatch =
     lower.match(/(?:kelas|kls)\s*([7-9])(?:\s*smp|\s*mts)?/i) ||
     lower.match(/\b([7-9])\s*(?:smp|mts)\b/i);
   if (smpMatch) {
     const gradeNum = Number(smpMatch[1]);
     if (gradeNum >= 7 && gradeNum <= 9) {
-      // Kelas 9 in 2026/2027 -> enters SMA in 2027/2028 (baseStart + 1)
-      // Kelas 8 in 2026/2027 -> enters SMA in 2028/2029 (baseStart + 2)
-      // Kelas 7 in 2026/2027 -> enters SMA in 2029/2030 (baseStart + 3)
       const smaStart = baseStart + (10 - gradeNum);
       const smaTargetTa = `${smaStart}/${smaStart + 1}`;
       return {
         actualGrade: `Kelas ${gradeNum} SMP`,
         gradeLabel: `Kelas ${gradeNum} SMP`,
-        smpTargetTa: null, // Sudah di SMP
+        activeAcademicYear,
+        smpTargetTa: null,
         smaTargetTa,
         defaultTargetYear: smaTargetTa,
         defaultTargetLevel: 'SMA IT',
@@ -564,10 +600,66 @@ export function estimateSiblingPsbYearsFromGrade(
     }
   }
 
-  // 3. TK / TK B
+  // 3. SMA Grades (10 - 12) & Lulus / Alumni
+  const smaMatch =
+    lower.match(/(?:kelas|kls)\s*(1[0-2])(?:\s*sma|\s*ma|\s*smk)?/i) ||
+    lower.match(/\b(1[0-2])\s*(?:sma|ma|smk)\b/i);
+  if (smaMatch) {
+    const gradeNum = Number(smaMatch[1]);
+    return {
+      actualGrade: `Kelas ${gradeNum} SMA`,
+      gradeLabel: `Kelas ${gradeNum} SMA`,
+      activeAcademicYear,
+      smpTargetTa: null,
+      smaTargetTa: null,
+      defaultTargetYear: null,
+      defaultTargetLevel: null,
+      smpBadgeLabel: null,
+      smaBadgeLabel: null,
+      isVerifiedGrade: true,
+    };
+  }
+
+  if (lower.includes('lulus') || lower.includes('alumni')) {
+    return {
+      actualGrade: 'Lulus / Alumni',
+      gradeLabel: 'Lulus / Alumni',
+      activeAcademicYear,
+      smpTargetTa: null,
+      smaTargetTa: null,
+      defaultTargetYear: null,
+      defaultTargetLevel: null,
+      smpBadgeLabel: null,
+      smaBadgeLabel: null,
+      isVerifiedGrade: true,
+    };
+  }
+
+  // 4. TK A (harus dicek sebelum TK/TK B generik)
+  if (lower.includes('tk a') || lower.includes('tk-a') || lower === 'tka') {
+    const smpStart = baseStart + 8;
+    const smaStart = smpStart + 3;
+    const smpTargetTa = `${smpStart}/${smpStart + 1}`;
+    const smaTargetTa = `${smaStart}/${smaStart + 1}`;
+    return {
+      actualGrade: 'TK A',
+      gradeLabel: 'TK A',
+      activeAcademicYear,
+      smpTargetTa,
+      smaTargetTa,
+      defaultTargetYear: smpTargetTa,
+      defaultTargetLevel: 'SMP IT',
+      smpBadgeLabel: `Siap PSB SMP: TA ${smpTargetTa}`,
+      smaBadgeLabel: `Siap PSB SMA: TA ${smaTargetTa}`,
+      isVerifiedGrade: true,
+    };
+  }
+
+  // 5. TK B (atau legacy 'TK')
   if (
     lower.includes('tk b') ||
     lower.includes('tk-b') ||
+    lower === 'tkb' ||
     lower === 'tk' ||
     lower.match(/\btk\b/) ||
     lower.includes('taman kanak')
@@ -577,8 +669,9 @@ export function estimateSiblingPsbYearsFromGrade(
     const smpTargetTa = `${smpStart}/${smpStart + 1}`;
     const smaTargetTa = `${smaStart}/${smaStart + 1}`;
     return {
-      actualGrade: 'TK',
-      gradeLabel: 'TK',
+      actualGrade: 'TK B',
+      gradeLabel: 'TK B',
+      activeAcademicYear,
       smpTargetTa,
       smaTargetTa,
       defaultTargetYear: smpTargetTa,
@@ -589,26 +682,7 @@ export function estimateSiblingPsbYearsFromGrade(
     };
   }
 
-  // 4. TK A
-  if (lower.includes('tk a') || lower.includes('tk-a')) {
-    const smpStart = baseStart + 8;
-    const smaStart = smpStart + 3;
-    const smpTargetTa = `${smpStart}/${smpStart + 1}`;
-    const smaTargetTa = `${smaStart}/${smaStart + 1}`;
-    return {
-      actualGrade: 'TK A',
-      gradeLabel: 'TK A',
-      smpTargetTa,
-      smaTargetTa,
-      defaultTargetYear: smpTargetTa,
-      defaultTargetLevel: 'SMP IT',
-      smpBadgeLabel: `Siap PSB SMP: TA ${smpTargetTa}`,
-      smaBadgeLabel: `Siap PSB SMA: TA ${smaTargetTa}`,
-      isVerifiedGrade: true,
-    };
-  }
-
-  // 5. Belum Sekolah / PAUD / Balita
+  // 6. Belum Sekolah / PAUD / Pra-Sekolah / Balita
   if (
     lower.includes('paud') ||
     lower.includes('belum sekolah') ||
@@ -620,8 +694,9 @@ export function estimateSiblingPsbYearsFromGrade(
     const smpTargetTa = `${smpStart}/${smpStart + 1}`;
     const smaTargetTa = `${smaStart}/${smaStart + 1}`;
     return {
-      actualGrade: 'Belum Sekolah / PAUD',
-      gradeLabel: 'Belum Sekolah / PAUD',
+      actualGrade: 'Pra-Sekolah / Balita',
+      gradeLabel: 'Pra-Sekolah / Balita',
+      activeAcademicYear,
       smpTargetTa,
       smaTargetTa,
       defaultTargetYear: smpTargetTa,
@@ -666,15 +741,20 @@ export function getSiblingKkCheckSummary(
 
 export interface SiblingPsbEstimate {
   birthYear: number;
-  smpStartYear: number;
-  smaStartYear: number;
-  smpTargetTa: string;
-  smaTargetTa: string;
-  smpBadgeLabel: string;
-  smaBadgeLabel: string;
+  ageInActiveTa: number;
+  activeAcademicYear: string;
+  psbAcademicYear: string;
+  currentGradeLabel: string;
+  smpStartYear: number | null;
+  smaStartYear: number | null;
+  smpTargetTa: string | null;
+  smaTargetTa: string | null;
+  smpBadgeLabel: string | null;
+  smaBadgeLabel: string | null;
   isBelowSmpAge: boolean;
-  estimatedSdGradeLabel: string | null;
-  defaultTargetYear: string;
+  estimatedSdGradeLabel: string;
+  defaultTargetYear: string | null;
+  defaultTargetLevel: TargetLevel | null;
 }
 
 export function estimateSiblingPsbYears(
@@ -687,39 +767,89 @@ export function estimateSiblingPsbYears(
   if (!Number.isFinite(birthYear) || birthYear < 1990 || birthYear > 2050) {
     return null;
   }
-  const smpStartYear = birthYear + 12;
-  const smaStartYear = birthYear + 15;
-  const smpTargetTa = `${smpStartYear}/${smpStartYear + 1}`;
-  const smaTargetTa = `${smaStartYear}/${smaStartYear + 1}`;
-  const currentYear = referenceDate.getFullYear();
-  const currentAcademicStart =
-    referenceDate.getMonth() >= 6 ? currentYear : currentYear - 1;
-  const nextAcademicStart = currentAcademicStart + 1;
-  const isBelowSmpAge = smpStartYear > currentAcademicStart;
-  const estimatedGrade = 7 - (smpStartYear - nextAcademicStart);
-  let estimatedSdGradeLabel: string | null = null;
-  if (isBelowSmpAge) {
-    if (estimatedGrade >= 1 && estimatedGrade <= 6) {
-      estimatedSdGradeLabel = `Perkiraan saat ini: Kelas ${estimatedGrade} SD`;
-    } else if (estimatedGrade >= -1 && estimatedGrade <= 0) {
-      estimatedSdGradeLabel = 'Perkiraan saat ini: TK / PAUD';
-    } else if (estimatedGrade < -1) {
-      estimatedSdGradeLabel = 'Perkiraan saat ini: Pra-Sekolah / Balita';
-    }
+
+  const {
+    activeStartYear,
+    activeAcademicYear,
+    psbAcademicYear,
+  } = getCurrentActiveAcademicYearInfo(referenceDate);
+
+  // Patokan Usia berdasarkan TA Aktif: Usia = tahunAwal_TA_Aktif - TahunLahir
+  const age = activeStartYear - birthYear;
+
+  let currentGradeLabel: string;
+  let smpStartYear: number | null = null;
+  let smaStartYear: number | null = null;
+  let isBelowSmpAge = false;
+
+  if (age < 4) {
+    currentGradeLabel = 'Pra-Sekolah / Balita';
+    smpStartYear = birthYear + 12;
+    smaStartYear = smpStartYear + 3;
+    isBelowSmpAge = true;
+  } else if (age === 4) {
+    currentGradeLabel = 'TK A';
+    smpStartYear = activeStartYear + 8;
+    smaStartYear = smpStartYear + 3;
+    isBelowSmpAge = true;
+  } else if (age === 5) {
+    currentGradeLabel = 'TK B';
+    smpStartYear = activeStartYear + 7;
+    smaStartYear = smpStartYear + 3;
+    isBelowSmpAge = true;
+  } else if (age >= 6 && age <= 11) {
+    const sdGrade = age - 5; // usia 6 = Kelas 1 SD, usia 11 = Kelas 6 SD
+    currentGradeLabel = `Kelas ${sdGrade} SD`;
+    smpStartYear = activeStartYear + (7 - sdGrade);
+    smaStartYear = smpStartYear + 3;
+    isBelowSmpAge = true;
+  } else if (age >= 12 && age <= 14) {
+    const smpGrade = age - 5; // usia 12 = Kelas 7 SMP, usia 14 = Kelas 9 SMP
+    currentGradeLabel = `Kelas ${smpGrade} SMP`;
+    smpStartYear = null;
+    smaStartYear = activeStartYear + (10 - smpGrade);
+    isBelowSmpAge = false;
+  } else if (age >= 15 && age <= 17) {
+    const smaGrade = age - 5; // usia 15 = Kelas 10 SMA, usia 17 = Kelas 12 SMA
+    currentGradeLabel = `Kelas ${smaGrade} SMA`;
+    smpStartYear = null;
+    smaStartYear = null;
+    isBelowSmpAge = false;
+  } else {
+    currentGradeLabel = 'Lulus / Alumni';
+    smpStartYear = null;
+    smaStartYear = null;
+    isBelowSmpAge = false;
   }
-  const defaultTargetYear =
-    smpStartYear >= nextAcademicStart ? smpTargetTa : smaTargetTa;
+
+  const smpTargetTa =
+    smpStartYear !== null ? `${smpStartYear}/${smpStartYear + 1}` : null;
+  const smaTargetTa =
+    smaStartYear !== null ? `${smaStartYear}/${smaStartYear + 1}` : null;
+
+  const defaultTargetYear = smpTargetTa || smaTargetTa || null;
+  const defaultTargetLevel: TargetLevel | null = smpTargetTa
+    ? 'SMP IT'
+    : smaTargetTa
+      ? 'SMA IT'
+      : null;
+
   return {
     birthYear,
+    ageInActiveTa: age,
+    activeAcademicYear,
+    psbAcademicYear,
+    currentGradeLabel,
     smpStartYear,
     smaStartYear,
     smpTargetTa,
     smaTargetTa,
-    smpBadgeLabel: `Siap PSB SMP: TA ${smpTargetTa}`,
-    smaBadgeLabel: `Siap PSB SMA: TA ${smaTargetTa}`,
+    smpBadgeLabel: smpTargetTa ? `Siap PSB SMP: TA ${smpTargetTa}` : null,
+    smaBadgeLabel: smaTargetTa ? `Siap PSB SMA: TA ${smaTargetTa}` : null,
     isBelowSmpAge,
-    estimatedSdGradeLabel,
+    estimatedSdGradeLabel: `Perkiraan saat ini: ${currentGradeLabel}`,
     defaultTargetYear,
+    defaultTargetLevel,
   };
 }
 

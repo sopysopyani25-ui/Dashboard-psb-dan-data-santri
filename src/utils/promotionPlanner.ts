@@ -184,7 +184,11 @@ function buildStudentPayloadFromPsb(
   const extraSiblingNotes = validSiblings.slice(1).map((sib, idx) => {
     const genderLabel = sib.gender ? ` (${sib.gender})` : '';
     const est = estimateSiblingPsbYears(sib.birthYear);
-    const estLabel = est ? `, Siap SMP TA ${est.smpTargetTa}` : '';
+    const estLabel = est?.smpTargetTa
+      ? `, Siap SMP TA ${est.smpTargetTa}`
+      : est?.smaTargetTa
+        ? `, Siap SMA TA ${est.smaTargetTa}`
+        : '';
     const noteLabel = sib.notes ? ` - ${sib.notes}` : '';
     return `Adik #${idx + 2}: ${sib.name}${genderLabel}, lahir ${sib.birthYear}${estLabel}${noteLabel}`;
   });

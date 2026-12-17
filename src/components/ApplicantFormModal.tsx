@@ -13,6 +13,7 @@ import {
   estimateSiblingPsbYearsFromGrade,
   formatRupiah,
   Gender,
+  getCurrentActiveAcademicYearInfo,
   getDefaultPromoBenefitForName,
   getInfoSourceDetailHint,
   getSiblingKkCheckSummary,
@@ -25,6 +26,7 @@ import {
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
+  normalizeSiblingGradeValue,
   normalizeYoungerSiblings,
   OriginSchoolLevel,
   PAYMENT_STATUS_LABELS,
@@ -1587,7 +1589,7 @@ export function ApplicantFormModal({
                 ) : (
                   <>
                     {siblingsList.map((sib, idx) => {
-                      const estimate = estimateSiblingPsbYears(sib.birthYear);
+                      const activeTaInfo = getCurrentActiveAcademicYearInfo();
                       return (
                         <div
                           key={sib.id || idx}
@@ -1665,13 +1667,20 @@ export function ApplicantFormModal({
                           </div>
 
                           <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
-                            <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-900">
-                              Estimasi Otomatis Tahun Ajaran (TA) PSB
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-900">
+                                Estimasi Otomatis Tahun Ajaran (TA) PSB
+                              </div>
+                              <span className="text-[10px] font-mono font-semibold text-slate-600">
+                                TA Aktif {activeTaInfo.activeAcademicYear} · TA PSB{' '}
+                                {activeTaInfo.psbAcademicYear}
+                              </span>
                             </div>
                             {(() => {
-                              const gradeEstimate = estimateSiblingPsbYearsFromGrade(
-                                sib.actualGrade
-                              );
+                              const gradeEstimate =
+                                estimateSiblingPsbYearsFromGrade(
+                                  sib.actualGrade
+                                );
                               const birthEstimate = estimateSiblingPsbYears(
                                 sib.birthYear
                               );
@@ -1688,12 +1697,20 @@ export function ApplicantFormModal({
                                           {gradeEstimate.smpBadgeLabel}
                                         </span>
                                       )}
-                                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
-                                        {gradeEstimate.smaBadgeLabel}
-                                      </span>
+                                      {gradeEstimate.smaBadgeLabel && (
+                                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                                          {gradeEstimate.smaBadgeLabel}
+                                        </span>
+                                      )}
+                                      {!gradeEstimate.smpBadgeLabel &&
+                                        !gradeEstimate.smaBadgeLabel && (
+                                          <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-300 rounded-md">
+                                            Sudah melewati jenjang PSB SMP &amp; SMA
+                                          </span>
+                                        )}
                                     </div>
                                     <p className="text-[10.5px] text-teal-700">
-                                      Perhitungan target TA otomatis disesuaikan berdasarkan kelas asli (menggantikan perkiraan tahun lahir).
+                                      Perhitungan target TA otomatis disesuaikan berdasarkan koreksi kelas asli di TA Aktif {gradeEstimate.activeAcademicYear}.
                                     </p>
                                   </div>
                                 );
@@ -1702,16 +1719,23 @@ export function ApplicantFormModal({
                               if (birthEstimate) {
                                 return (
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
-                                      {birthEstimate.smpBadgeLabel}
+                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
+                                      {birthEstimate.estimatedSdGradeLabel}
                                     </span>
-                                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
-                                      {birthEstimate.smaBadgeLabel}
-                                    </span>
-                                    {birthEstimate.isBelowSmpAge &&
-                                      birthEstimate.estimatedSdGradeLabel && (
-                                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200 rounded-md">
-                                          {birthEstimate.estimatedSdGradeLabel}
+                                    {birthEstimate.smpBadgeLabel && (
+                                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
+                                        {birthEstimate.smpBadgeLabel}
+                                      </span>
+                                    )}
+                                    {birthEstimate.smaBadgeLabel && (
+                                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                                        {birthEstimate.smaBadgeLabel}
+                                      </span>
+                                    )}
+                                    {!birthEstimate.smpBadgeLabel &&
+                                      !birthEstimate.smaBadgeLabel && (
+                                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-300 rounded-md">
+                                          Sudah melewati jenjang PSB SMP &amp; SMA
                                         </span>
                                       )}
                                   </div>
@@ -1720,7 +1744,7 @@ export function ApplicantFormModal({
 
                               return (
                                 <p className="text-[11px] text-slate-500">
-                                  Pilih kelas asli atau isi 4 digit Tahun Lahir untuk menghitung otomatis TA PSB SMP (Tahun Lahir + 12) dan SMA (Tahun Lahir + 15).
+                                  Pilih kelas asli atau isi 4 digit Tahun Lahir untuk menghitung otomatis perkiraan kelas saat ini (berdasarkan TA Aktif {activeTaInfo.activeAcademicYear}) dan target TA PSB SMP/SMA.
                                 </p>
                               );
                             })()}
@@ -1732,7 +1756,9 @@ export function ApplicantFormModal({
                                 Pilihan Cepat Kelas Asli (Koreksi)
                               </label>
                               <select
-                                value={sib.actualGrade || ''}
+                                value={normalizeSiblingGradeValue(
+                                  sib.actualGrade
+                                )}
                                 onChange={(e) =>
                                   handleUpdateSibling(idx, {
                                     actualGrade: e.target.value,

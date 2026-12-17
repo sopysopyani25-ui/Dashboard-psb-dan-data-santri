@@ -871,8 +871,8 @@ function DashboardShell() {
       item.prospectKey
     );
     const est = actualGrade ? estimateSiblingPsbYearsFromGrade(actualGrade) : null;
-    const nextTargetYear = est ? est.defaultTargetYear : item.targetYear;
-    const nextTargetLevel = est ? est.defaultTargetLevel : item.targetLevel;
+    const nextTargetYear = est?.defaultTargetYear || item.targetYear;
+    const nextTargetLevel = est?.defaultTargetLevel || item.targetLevel;
 
     try {
       await syncSiblingRecordKeys({
