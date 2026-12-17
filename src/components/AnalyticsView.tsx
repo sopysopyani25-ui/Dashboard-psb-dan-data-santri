@@ -1093,7 +1093,7 @@ export function AnalyticsView({
                 🔔 Rekap Prospek Adik Santri per Tahun Ajaran (PSB Lanjutan)
               </h3>
               <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                Rekap otomatis adik kandung dari Santri Aktif &amp; Pendaftar PSB berdasarkan estimasi masuk SMP IT (Tahun Lahir + 12) &amp; SMA IT (Tahun Lahir + 15) · Total lintas TA:{' '}
+                Rekap otomatis adik kandung dari Santri Aktif &amp; Pendaftar PSB mulai TA 2027/2028 ke atas (estimasi Tahun Lahir + 12 SMP IT / + 15 SMA IT &amp; koreksi kelas asli) · Total lintas TA:{' '}
                 <span className="font-bold text-slate-900 font-mono">
                   {siblingAllYearsTotal}
                 </span>{' '}

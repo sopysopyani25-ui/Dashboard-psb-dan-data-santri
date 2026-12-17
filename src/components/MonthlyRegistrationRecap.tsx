@@ -327,8 +327,8 @@ export function MonthlyRegistrationRecap({
   }, [buckets]);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-5 lg:p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="bg-white border border-slate-200 rounded-xl p-3 lg:px-4 lg:py-3 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-teal-700" />
@@ -337,7 +337,7 @@ export function MonthlyRegistrationRecap({
               {activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`}
             </h2>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-[11px] text-slate-500 mt-0.5 leading-tight">
             Periode pendaftaran PSB dibuka September s.d. Juni (Internal SMA, Eksternal SMP, dan Eksternal SMA)
           </p>
         </div>
@@ -348,20 +348,20 @@ export function MonthlyRegistrationRecap({
               type="button"
               onClick={() => setShowAllMonths((prev) => !prev)}
               aria-expanded={showAllMonths}
-              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1 text-xs font-semibold border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
             >
               {showAllMonths
                 ? `Sembunyikan Bulan Kosong (${hiddenZeroMonthsCount})`
                 : `Tampilkan Semua Bulan (${buckets.length})`}
             </button>
           )}
-          <div className="inline-flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-slate-400" />
+          <div className="inline-flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
             <select
               aria-label="Filter Periode Rekap Bulanan"
               value={effectiveMode}
               onChange={(e) => setPeriodMode(e.target.value)}
-              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
+              className="px-2.5 py-1 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
             >
               {periodOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -374,12 +374,12 @@ export function MonthlyRegistrationRecap({
       </div>
 
       {/* Summary Cards: 2 Columns */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
           <div className="text-[11px] font-semibold uppercase text-slate-500">
             Total Periode Ini
           </div>
-          <div className="text-xl font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+          <div className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 leading-tight">
             {periodSummary.external.total}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
@@ -390,11 +390,11 @@ export function MonthlyRegistrationRecap({
           </div>
         </div>
 
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
           <div className="text-[11px] font-semibold uppercase text-emerald-800">
             Berstatus Diterima
           </div>
-          <div className="text-xl font-bold text-emerald-900 font-mono tabular-nums mt-0.5">
+          <div className="text-lg font-bold text-emerald-900 font-mono tabular-nums mt-0.5 leading-tight">
             {periodSummary.diterima}
           </div>
           <div className="text-[11px] text-emerald-700 mt-0.5 tabular-nums">

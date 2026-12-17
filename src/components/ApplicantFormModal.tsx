@@ -1661,8 +1661,7 @@ export function ApplicantFormModal({
                             </div>
                             {(() => {
                               const gradeEstimate = estimateSiblingPsbYearsFromGrade(
-                                sib.actualGrade,
-                                form.academicYear
+                                sib.actualGrade
                               );
                               const birthEstimate = estimateSiblingPsbYears(
                                 sib.birthYear
@@ -1733,7 +1732,7 @@ export function ApplicantFormModal({
                                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700 font-medium"
                               >
                                 <option value="">
-                                  Otomatis dari Tahun Lahir
+                                  Belum Dikonfirmasi (Ikut Tahun Lahir)
                                 </option>
                                 {SIBLING_GRADE_OPTIONS.map((g) => (
                                   <option key={g} value={g}>

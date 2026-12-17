@@ -701,6 +701,7 @@
       "type": "object",
       "properties": {
         "prospectKey": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "stableKey": { "type": "string", "maxLength": 100 },
         "targetYear": { "type": "string", "minLength": 4, "maxLength": 16 },
         "targetLevel": { "type": "string", "enum": ["SMP IT", "SMA IT"] },
         "siblingName": { "type": "string", "minLength": 1, "maxLength": 120 },
@@ -709,6 +710,8 @@
           "enum": ["belum_dihubungi", "sudah_dihubungi", "akan_daftar", "tidak_lanjut"]
         },
         "actualGrade": { "type": "string", "maxLength": 50 },
+        "actualGradeOverridden": { "type": "boolean" },
+        "updatedAtMs": { "type": "number" },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 150 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -125,7 +125,7 @@ import {
 import {
   loadLocalSiblingFollowUps,
   saveCloudSiblingFollowUpStatus,
-  saveLocalSiblingFollowUpStatus,
+  saveLocalSiblingFollowUpBatch,
   subscribeSiblingFollowUps,
 } from './services/siblingFollowUpService';
 import {
@@ -141,12 +141,14 @@ import {
   ApplicantFormInput,
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_PROMO_BENEFIT,
+  estimateSiblingPsbYearsFromGrade,
   getDefaultPromoBenefitForName,
   InternalDiscountScheme,
   Lead,
   LeadCategory,
   LeadFormInput,
   normalizePromoName,
+  normalizeYoungerSiblings,
   PaymentStatus,
   RegistrationStatus,
   RegistrationTrack,
@@ -169,9 +171,12 @@ import {
   saveLastPromotionRollback,
 } from './utils/promotionPlanner';
 import {
+  buildCanonicalSiblingRecordKey,
   buildSiblingApplicantInitialValues,
   buildSiblingProspectRecap,
   buildSiblingProspectsForYear,
+  findFollowUpRecord,
+  findMatchingFollowUpKeys,
   SiblingFollowUpRecord,
   SiblingProspectItem,
   SiblingProspectStatus,
@@ -708,6 +713,59 @@ function DashboardShell() {
     }
   };
 
+  const syncSiblingRecordKeys = async (params: {
+    siblingName: string;
+    parentPhone: string;
+    parentName: string;
+    fallbackProspectKey?: string;
+    targetYear: string;
+    targetLevel: TargetLevel;
+    status: SiblingProspectStatus;
+    actualGrade: string;
+    actualGradeOverridden: boolean;
+    updatedBy: string;
+  }) => {
+    const stableKey = buildCanonicalSiblingRecordKey(
+      params.siblingName,
+      params.parentPhone,
+      params.parentName
+    );
+    const existingKeys = findMatchingFollowUpKeys(
+      siblingFollowUps,
+      params.siblingName,
+      params.parentPhone,
+      params.parentName
+    );
+    const keysToWrite = Array.from(
+      new Set([
+        stableKey,
+        ...(params.fallbackProspectKey ? [params.fallbackProspectKey] : []),
+        ...existingKeys,
+      ])
+    );
+    const nowMs = Date.now();
+    const records: SiblingFollowUpRecord[] = keysToWrite.map((k) => ({
+      prospectKey: k,
+      stableKey,
+      targetYear: params.targetYear,
+      targetLevel: params.targetLevel,
+      siblingName: params.siblingName,
+      status: params.status,
+      actualGrade: params.actualGrade,
+      actualGradeOverridden: params.actualGradeOverridden,
+      updatedAtMs: nowMs,
+      updatedBy: params.updatedBy,
+    }));
+
+    if (isCloudMode) {
+      await Promise.all(records.map((r) => saveCloudSiblingFollowUpStatus(r)));
+      return;
+    }
+
+    const next = saveLocalSiblingFollowUpBatch(records);
+    setSiblingFollowUps(next);
+  };
+
   const handleChangeSiblingFollowUpStatus = async (
     item: SiblingProspectItem,
     status: SiblingProspectStatus
@@ -715,31 +773,37 @@ function DashboardShell() {
     if (!isAdmin) return;
     setDataError(null);
     const updatedBy = user?.displayName || user?.email || 'Admin';
-    const record: SiblingFollowUpRecord = {
-      prospectKey: item.prospectKey,
-      targetYear: item.targetYear,
-      targetLevel: item.targetLevel,
-      siblingName: item.siblingName,
-      status,
-      updatedBy,
-    };
+    const existing = findFollowUpRecord(
+      siblingFollowUps,
+      item.siblingName,
+      item.parentPhone,
+      item.parentName,
+      item.prospectKey
+    );
 
-    if (isCloudMode) {
-      try {
-        await saveCloudSiblingFollowUpStatus(record);
-      } catch (err) {
-        setDataError(
-          formatFirestoreErrorForUi(
-            err,
-            'Gagal memperbarui status follow-up adik santri.'
-          )
-        );
-      }
-      return;
+    try {
+      await syncSiblingRecordKeys({
+        siblingName: item.siblingName,
+        parentPhone: item.parentPhone,
+        parentName: item.parentName,
+        fallbackProspectKey: item.prospectKey,
+        targetYear: item.targetYear,
+        targetLevel: item.targetLevel,
+        status,
+        actualGrade: existing?.actualGrade ?? item.actualGrade ?? '',
+        actualGradeOverridden: Boolean(
+          existing?.actualGradeOverridden || item.isVerifiedGrade
+        ),
+        updatedBy,
+      });
+    } catch (err) {
+      setDataError(
+        formatFirestoreErrorForUi(
+          err,
+          'Gagal memperbarui status follow-up adik santri.'
+        )
+      );
     }
-
-    const next = saveLocalSiblingFollowUpStatus(record);
-    setSiblingFollowUps(next);
   };
 
   const handleChangeSiblingActualGrade = async (
@@ -749,33 +813,38 @@ function DashboardShell() {
     if (!isAdmin) return;
     setDataError(null);
     const updatedBy = user?.displayName || user?.email || 'Admin';
-    const existing = siblingFollowUps[item.prospectKey];
-    const record: SiblingFollowUpRecord = {
-      prospectKey: item.prospectKey,
-      targetYear: item.targetYear,
-      targetLevel: item.targetLevel,
-      siblingName: item.siblingName,
-      status: existing?.status || item.followUpStatus,
-      actualGrade,
-      updatedBy,
-    };
+    const existing = findFollowUpRecord(
+      siblingFollowUps,
+      item.siblingName,
+      item.parentPhone,
+      item.parentName,
+      item.prospectKey
+    );
+    const est = actualGrade ? estimateSiblingPsbYearsFromGrade(actualGrade) : null;
+    const nextTargetYear = est ? est.defaultTargetYear : item.targetYear;
+    const nextTargetLevel = est ? est.defaultTargetLevel : item.targetLevel;
 
-    if (isCloudMode) {
-      try {
-        await saveCloudSiblingFollowUpStatus(record);
-      } catch (err) {
-        setDataError(
-          formatFirestoreErrorForUi(
-            err,
-            'Gagal memperbarui koreksi kelas adik santri.'
-          )
-        );
-      }
-      return;
+    try {
+      await syncSiblingRecordKeys({
+        siblingName: item.siblingName,
+        parentPhone: item.parentPhone,
+        parentName: item.parentName,
+        fallbackProspectKey: item.prospectKey,
+        targetYear: nextTargetYear,
+        targetLevel: nextTargetLevel,
+        status: existing?.status || item.followUpStatus,
+        actualGrade,
+        actualGradeOverridden: true,
+        updatedBy,
+      });
+    } catch (err) {
+      setDataError(
+        formatFirestoreErrorForUi(
+          err,
+          'Gagal memperbarui koreksi kelas adik santri.'
+        )
+      );
     }
-
-    const next = saveLocalSiblingFollowUpStatus(record);
-    setSiblingFollowUps(next);
   };
 
   const handleEnrollSibling = (item: SiblingProspectItem) => {
@@ -823,19 +892,54 @@ function DashboardShell() {
           setConvertingLeadId(null);
         }
       }
-      return;
+    } else {
+      if (editingApplicant) {
+        updateLocalApplicant(editingApplicant.id, data);
+      } else {
+        const newId = createLocalApplicant(data, taConfig.teamName);
+        if (convertingLeadId) {
+          markLocalLeadConverted(convertingLeadId, newId);
+          setConvertingLeadId(null);
+        }
+      }
+      refreshLocalState();
     }
 
-    if (editingApplicant) {
-      updateLocalApplicant(editingApplicant.id, data);
-    } else {
-      const newId = createLocalApplicant(data, taConfig.teamName);
-      if (convertingLeadId) {
-        markLocalLeadConverted(convertingLeadId, newId);
-        setConvertingLeadId(null);
+    const updatedBy = user?.displayName || user?.email || 'Admin';
+    const prevSibs = editingApplicant
+      ? normalizeYoungerSiblings(editingApplicant.youngerSiblings)
+      : [];
+    const nextSibs = normalizeYoungerSiblings(data.youngerSiblings);
+    for (let i = 0; i < nextSibs.length; i += 1) {
+      const sib = nextSibs[i];
+      if (sib.name.trim().length < 2) continue;
+      const prevSib =
+        prevSibs.find(
+          (p) => p.name.trim().toLowerCase() === sib.name.trim().toLowerCase()
+        ) || prevSibs[i];
+      const nextGrade = (sib.actualGrade || '').trim();
+      const prevGrade = (prevSib?.actualGrade || '').trim();
+      if (nextGrade !== prevGrade || (!editingApplicant && nextGrade)) {
+        const existingRec = findFollowUpRecord(
+          siblingFollowUps,
+          sib.name,
+          data.parentPhone,
+          data.parentName
+        );
+        const est = nextGrade ? estimateSiblingPsbYearsFromGrade(nextGrade) : null;
+        await syncSiblingRecordKeys({
+          siblingName: sib.name,
+          parentPhone: data.parentPhone,
+          parentName: data.parentName,
+          targetYear: est?.defaultTargetYear || data.academicYear,
+          targetLevel: est?.defaultTargetLevel || 'SMP IT',
+          status: existingRec?.status || 'belum_dihubungi',
+          actualGrade: nextGrade,
+          actualGradeOverridden: true,
+          updatedBy,
+        }).catch(() => {});
       }
     }
-    refreshLocalState();
   };
 
   const handleSaveStatus = async (
@@ -1006,15 +1110,54 @@ function DashboardShell() {
           user.email || 'tu@ummulquro.sch.id'
         );
       }
-      return;
+    } else {
+      if (editingStudent) {
+        updateLocalActiveStudent(editingStudent.id, data);
+      } else {
+        createLocalActiveStudent(data, taConfig.teamName);
+      }
+      refreshLocalState();
     }
 
-    if (editingStudent) {
-      updateLocalActiveStudent(editingStudent.id, data);
-    } else {
-      createLocalActiveStudent(data, taConfig.teamName);
+    const sibName = (data.siblingName || '').trim();
+    if (data.siblingFollowUpStatus !== 'tidak_ada' && sibName.length >= 2) {
+      const nextEdu = (data.siblingEducationLevel || '').trim();
+      const prevEdu = (editingStudent?.siblingEducationLevel || '').trim();
+      const est = estimateSiblingPsbYearsFromGrade(nextEdu);
+      const prevEst = estimateSiblingPsbYearsFromGrade(prevEdu);
+
+      if (
+        (est && (!editingStudent || nextEdu !== prevEdu)) ||
+        (editingStudent && prevEst && !est && nextEdu !== prevEdu)
+      ) {
+        const updatedBy = user?.displayName || user?.email || 'Admin';
+        const existingRec = findFollowUpRecord(
+          siblingFollowUps,
+          sibName,
+          data.guardianPhone,
+          data.guardianName
+        );
+        const mappedStatus: SiblingProspectStatus =
+          existingRec?.status ||
+          (data.siblingFollowUpStatus === 'sudah_difollow_up'
+            ? 'sudah_dihubungi'
+            : data.siblingFollowUpStatus === 'sudah_daftar'
+              ? 'akan_daftar'
+              : 'belum_dihubungi');
+        await syncSiblingRecordKeys({
+          siblingName: sibName,
+          parentPhone: data.guardianPhone,
+          parentName: data.guardianName,
+          targetYear:
+            est?.defaultTargetYear || data.siblingTargetYear || DEFAULT_ACADEMIC_YEAR,
+          targetLevel: est?.defaultTargetLevel || 'SMP IT',
+          status: mappedStatus,
+          actualGrade: est ? est.actualGrade : '',
+          actualGradeOverridden: true,
+          updatedBy,
+        }).catch(() => {});
+      }
     }
-    refreshLocalState();
   };
 
   // Alumni & Promotion Handlers
@@ -1332,7 +1475,7 @@ function DashboardShell() {
 
           <div className="flex-1 min-w-0 flex flex-col">
             {/* Top Workspace Header */}
-            <header className="bg-white border-b border-slate-200 px-5 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30">
+            <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
@@ -1685,7 +1828,7 @@ function DashboardShell() {
             </header>
 
             {/* Main Viewport */}
-            <main className="flex-1 p-5 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
+            <main className="flex-1 p-3 sm:p-4 lg:px-6 lg:py-3 max-w-[1440px] w-full mx-auto space-y-2.5">
               {(dataError || authError) && (
                 <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 break-words">
                   {dataError || authError}

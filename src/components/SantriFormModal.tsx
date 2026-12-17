@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { formatFirestoreErrorForUi } from '../firebase';
-import { DEFAULT_ACADEMIC_YEAR, Gender, TargetLevel } from '../types/psb';
+import {
+  DEFAULT_ACADEMIC_YEAR,
+  estimateSiblingPsbYearsFromGrade,
+  Gender,
+  SIBLING_GRADE_OPTIONS,
+  TargetLevel,
+} from '../types/psb';
 import {
   ActiveStudent,
   ActiveStudentFormInput,
@@ -530,51 +536,82 @@ export function SantriFormModal({
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Jenjang / Kelas Saat Ini
+                      Kelas Asli / Jenjang Saat Ini
                     </label>
-                    <select
-                      value={
+                    {(() => {
+                      const isStandardOption =
+                        form.siblingEducationLevel === '' ||
+                        (SIBLING_GRADE_OPTIONS as readonly string[]).includes(
+                          form.siblingEducationLevel
+                        ) ||
                         SIBLING_EDUCATION_OPTIONS.includes(
                           form.siblingEducationLevel
-                        )
-                          ? form.siblingEducationLevel
-                          : '__custom__'
-                      }
-                      onChange={(e) => {
-                        if (e.target.value === '__custom__') {
-                          setForm({ ...form, siblingEducationLevel: '' });
-                        } else {
-                          setForm({
-                            ...form,
-                            siblingEducationLevel: e.target.value,
-                          });
-                        }
-                      }}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                    >
-                      {SIBLING_EDUCATION_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                      <option value="__custom__">Tulis Jenjang Lain...</option>
-                    </select>
-                    {!SIBLING_EDUCATION_OPTIONS.includes(
-                      form.siblingEducationLevel
-                    ) && (
-                      <input
-                        type="text"
-                        value={form.siblingEducationLevel}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            siblingEducationLevel: e.target.value,
-                          })
-                        }
-                        placeholder="Misal: SD Kelas 4"
-                        className="mt-1.5 w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
-                      />
-                    )}
+                        );
+                      return (
+                        <>
+                          <select
+                            value={
+                              isStandardOption
+                                ? form.siblingEducationLevel
+                                : '__custom__'
+                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__custom__') {
+                                setForm({ ...form, siblingEducationLevel: '' });
+                                return;
+                              }
+                              const gradeEst = val
+                                ? estimateSiblingPsbYearsFromGrade(val)
+                                : null;
+                              setForm((prev) => ({
+                                ...prev,
+                                siblingEducationLevel: val,
+                                siblingTargetYear: gradeEst
+                                  ? gradeEst.defaultTargetYear
+                                  : prev.siblingTargetYear,
+                              }));
+                            }}
+                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                          >
+                            <option value="">
+                              Belum Dikonfirmasi (Ikut Tahun Lahir)
+                            </option>
+                            <optgroup label="Kelas Asli (Otomatis Geser Target TA)">
+                              {SIBLING_GRADE_OPTIONS.map((g) => (
+                                <option key={g} value={g}>
+                                  {g}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="Kategori Umum">
+                              {SIBLING_EDUCATION_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <option value="__custom__">
+                              Tulis Jenjang Lain...
+                            </option>
+                          </select>
+                          {!isStandardOption && (
+                            <input
+                              type="text"
+                              value={form.siblingEducationLevel}
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  siblingEducationLevel: e.target.value,
+                                })
+                              }
+                              placeholder="Misal: SD Kelas 4"
+                              className="mt-1.5 w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+                            />
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div>
@@ -592,6 +629,28 @@ export function SantriFormModal({
                     />
                   </div>
                 </div>
+
+                {(() => {
+                  const gradeEstimate = estimateSiblingPsbYearsFromGrade(
+                    form.siblingEducationLevel
+                  );
+                  if (!gradeEstimate) return null;
+                  return (
+                    <div className="p-2.5 bg-white border border-teal-200 rounded-lg flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold bg-teal-100 text-teal-900 border border-teal-300 rounded-md">
+                        ✅ Terverifikasi: {gradeEstimate.gradeLabel}
+                      </span>
+                      {gradeEstimate.smpBadgeLabel && (
+                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md tabular-nums">
+                          {gradeEstimate.smpBadgeLabel}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 rounded-md tabular-nums">
+                        {gradeEstimate.smaBadgeLabel}
+                      </span>
+                    </div>
+                  );
+                })()}
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

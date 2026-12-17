@@ -7,7 +7,10 @@ import {
   MessageCircle,
   UserPlus,
 } from 'lucide-react';
-import { SIBLING_GRADE_OPTIONS } from '../types/psb';
+import {
+  estimateSiblingPsbYearsFromGrade,
+  SIBLING_GRADE_OPTIONS,
+} from '../types/psb';
 import {
   buildSiblingWhatsAppUrl,
   SIBLING_PROSPECT_STATUS_LABELS,
@@ -75,7 +78,10 @@ export function SiblingFollowUpSection({
     'ALL'
   );
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [gradeNotice, setGradeNotice] = useState<string | null>(null);
+  const [gradeNotice, setGradeNotice] = useState<{
+    message: string;
+    jumpYear?: string;
+  } | null>(null);
   const [expandedCompact, setExpandedCompact] = useState(false);
 
   const taLabel = activeYear === 'ALL' ? 'Semua TA' : `TA ${activeYear}`;
@@ -130,12 +136,30 @@ export function SiblingFollowUpSection({
     setSavingKey(item.prospectKey);
     try {
       await onChangeActualGrade(item, nextGrade);
-      setGradeNotice(
-        nextGrade
-          ? `Kelas ananda ${item.siblingName} berhasil dikoreksi menjadi ${nextGrade}. Sistem otomatis memperbarui target TA ke jadwal yang sesuai!`
-          : `Koreksi kelas ananda ${item.siblingName} dikembalikan ke perkiraan tahun lahir.`
-      );
-      setTimeout(() => setGradeNotice(null), 6000);
+      const est = nextGrade
+        ? estimateSiblingPsbYearsFromGrade(nextGrade)
+        : null;
+      const targetSummary = est
+        ? [
+            est.smpTargetTa ? `SMP IT: TA ${est.smpTargetTa}` : null,
+            `SMA IT: TA ${est.smaTargetTa}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : '';
+      const jumpYear =
+        est &&
+        est.defaultTargetYear !== activeYear &&
+        activeYear !== 'ALL'
+          ? est.defaultTargetYear
+          : undefined;
+      setGradeNotice({
+        message: nextGrade
+          ? `Kelas ananda ${item.siblingName} dikoreksi menjadi ${nextGrade}. Target otomatis disesuaikan (${targetSummary}).`
+          : `Koreksi kelas ananda ${item.siblingName} dikembalikan ke Belum Dikonfirmasi (Ikut Tahun Lahir).`,
+        jumpYear,
+      });
+      setTimeout(() => setGradeNotice(null), 8000);
     } finally {
       setSavingKey(null);
     }
@@ -212,15 +236,30 @@ export function SiblingFollowUpSection({
     return (
       <section className="bg-amber-50/60 border border-amber-200 rounded-xl overflow-hidden">
         {gradeNotice && (
-          <div className="mx-4 sm:mx-5 mt-3 p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs font-medium text-teal-900 flex items-center justify-between gap-2">
-            <span>{gradeNotice}</span>
-            <button
-              type="button"
-              onClick={() => setGradeNotice(null)}
-              className="text-teal-700 hover:text-teal-900 font-bold px-1"
-            >
-              ×
-            </button>
+          <div className="mx-4 sm:mx-5 mt-3 p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs font-medium text-teal-900 flex flex-wrap items-center justify-between gap-2">
+            <span>{gradeNotice.message}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              {gradeNotice.jumpYear && onSelectAcademicYear && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectAcademicYear(gradeNotice.jumpYear!);
+                    setGradeNotice(null);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold rounded-md transition-colors cursor-pointer"
+                >
+                  <span>Buka TA {gradeNotice.jumpYear}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setGradeNotice(null)}
+                className="text-teal-700 hover:text-teal-900 font-bold px-1 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
           </div>
         )}
         <div className="px-4 sm:px-5 py-3.5 border-b border-amber-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-amber-50">
@@ -259,11 +298,11 @@ export function SiblingFollowUpSection({
                   <span className="font-bold text-slate-900 font-mono">
                     {allYearsTotal}
                   </span>{' '}
-                  prospek adik santri di TA lainnya — klik tombol TA di bawah untuk melihat.
+                  prospek adik santri mulai TA 2027/2028 ke atas — klik tombol TA di bawah untuk melihat.
                 </>
               ) : (
                 <>
-                  Memantau otomatis adik kandung dari Santri Aktif &amp; Pendaftar PSB yang memasuki jadwal SMP IT (Tahun Lahir + 12) / SMA IT (Tahun Lahir + 15).
+                  Memantau otomatis adik kandung dari Santri Aktif &amp; Pendaftar PSB mulai TA 2027/2028 ke atas (Tahun Lahir + 12 SMP IT / + 15 SMA IT atau hasil koreksi kelas).
                 </>
               )}
             </p>
@@ -368,6 +407,11 @@ export function SiblingFollowUpSection({
                           TA {item.targetYear}
                         </span>
                       )}
+                      {item.isVerifiedGrade && item.actualGrade && (
+                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-300 rounded">
+                          ✅ Terverifikasi: {item.actualGrade}
+                        </span>
+                      )}
                       <span
                         className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded border ${
                           STATUS_BADGE_STYLES[item.followUpStatus]
@@ -422,13 +466,15 @@ export function SiblingFollowUpSection({
                       disabled={isSaving}
                       value={item.actualGrade || ''}
                       onChange={(e) => handleGradeSelect(item, e.target.value)}
-                      className="px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
-                      title="Koreksi kelas asli saat dihubungi"
+                      className="px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700 cursor-pointer"
+                      title="Koreksi kelas asli saat dihubungi (bisa direvisi berulang kali)"
                     >
-                      <option value="">Kelas Asli (Otomatis)</option>
+                      <option value="">
+                        Belum Dikonfirmasi (Ikut Tahun Lahir)
+                      </option>
                       {SIBLING_GRADE_OPTIONS.map((g) => (
                         <option key={g} value={g}>
-                          {g} {item.actualGrade === g ? '✓' : ''}
+                          {g}
                         </option>
                       ))}
                     </select>
@@ -473,15 +519,30 @@ export function SiblingFollowUpSection({
   return (
     <section className="bg-white border border-amber-300/90 rounded-xl overflow-hidden shadow-xs">
       {gradeNotice && (
-        <div className="mx-5 mt-4 p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs font-medium text-teal-900 flex items-center justify-between gap-2">
-          <span>{gradeNotice}</span>
-          <button
-            type="button"
-            onClick={() => setGradeNotice(null)}
-            className="text-teal-700 hover:text-teal-900 font-bold px-1"
-          >
-            ×
-          </button>
+        <div className="mx-5 mt-4 p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs font-medium text-teal-900 flex flex-wrap items-center justify-between gap-2">
+          <span>{gradeNotice.message}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {gradeNotice.jumpYear && onSelectAcademicYear && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectAcademicYear(gradeNotice.jumpYear!);
+                  setGradeNotice(null);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                <span>Buka TA {gradeNotice.jumpYear}</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setGradeNotice(null)}
+              className="text-teal-700 hover:text-teal-900 font-bold px-1 cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
         </div>
       )}
       <div className="px-5 py-4 bg-amber-50/90 border-b border-amber-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -490,8 +551,7 @@ export function SiblingFollowUpSection({
             🔔 Prospek Adik Santri Siap Follow-Up — {taLabel}
           </h2>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Daftar otomatis adik kandung dari data Santri Aktif &amp; Pendaftar PSB yang estimasi masuk SMP IT (Tahun Lahir + 12) atau SMA IT (Tahun Lahir + 15) jatuh pada{' '}
-            <span className="font-semibold text-slate-800">{taLabel}</span>. Adik yang sudah terdaftar di PSB pada TA ini otomatis dikecualikan.
+            Daftar otomatis adik kandung dari data Santri Aktif &amp; Pendaftar PSB mulai TA 2027/2028 ke atas (estimasi Tahun Lahir + 12 SMP IT / + 15 SMA IT atau hasil koreksi kelas asli). Prospek di bawah TA 2027/2028 dan yang sudah terdaftar PSB otomatis dikecualikan.
           </p>
         </div>
 
@@ -659,6 +719,11 @@ export function SiblingFollowUpSection({
                             TA {item.targetYear}
                           </span>
                         )}
+                        {item.isVerifiedGrade && item.actualGrade && (
+                          <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-bold bg-teal-50 text-teal-900 border border-teal-300 rounded">
+                            ✅ Terverifikasi: {item.actualGrade}
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span>
@@ -736,13 +801,15 @@ export function SiblingFollowUpSection({
                           disabled={isSaving}
                           value={item.actualGrade || ''}
                           onChange={(e) => handleGradeSelect(item, e.target.value)}
-                          className="w-full px-2 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700"
-                          title="Koreksi kelas asli saat dihubungi"
+                          className="w-full px-2 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-700 cursor-pointer"
+                          title="Koreksi kelas asli saat dihubungi (bisa direvisi berulang kali)"
                         >
-                          <option value="">Kelas Asli (Otomatis)</option>
+                          <option value="">
+                            Belum Dikonfirmasi (Ikut Tahun Lahir)
+                          </option>
                           {SIBLING_GRADE_OPTIONS.map((g) => (
                             <option key={g} value={g}>
-                              {g} {item.actualGrade === g ? '✓' : ''}
+                              {g}
                             </option>
                           ))}
                         </select>

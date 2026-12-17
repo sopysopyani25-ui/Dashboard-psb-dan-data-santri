@@ -38,11 +38,14 @@ export function loadLocalSiblingFollowUps(): Record<
       if (v && isValidStatus(v.status)) {
         res[k] = {
           prospectKey: k,
+          stableKey: typeof v.stableKey === 'string' ? v.stableKey : undefined,
           targetYear: v.targetYear || '',
           targetLevel: v.targetLevel === 'SMA IT' ? 'SMA IT' : 'SMP IT',
           siblingName: v.siblingName || '',
           status: v.status,
           actualGrade: typeof v.actualGrade === 'string' ? v.actualGrade : '',
+          actualGradeOverridden: Boolean(v.actualGradeOverridden),
+          updatedAtMs: typeof v.updatedAtMs === 'number' ? v.updatedAtMs : 0,
           updatedBy: v.updatedBy || 'Admin',
         };
       }
@@ -69,6 +72,24 @@ export function saveLocalSiblingFollowUpStatus(
   return next;
 }
 
+export function saveLocalSiblingFollowUpBatch(
+  inputs: SiblingFollowUpRecord[]
+): Record<string, SiblingFollowUpRecord> {
+  const current = loadLocalSiblingFollowUps();
+  const next = { ...current };
+  for (const input of inputs) {
+    if (input.prospectKey) {
+      next[input.prospectKey] = input;
+    }
+  }
+  try {
+    localStorage.setItem(LOCAL_SIBLING_FOLLOWUPS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
 export function subscribeSiblingFollowUps(
   onData: (records: Record<string, SiblingFollowUpRecord>) => void,
   onError?: (err: Error) => void
@@ -80,10 +101,20 @@ export function subscribeSiblingFollowUps(
     (snap) => {
       const map: Record<string, SiblingFollowUpRecord> = {};
       snap.docs.forEach((d) => {
-        const data = d.data() as Partial<SiblingFollowUpRecord>;
+        const data = d.data() as Partial<SiblingFollowUpRecord> & {
+          updatedAt?: { toMillis?: () => number };
+        };
         if (!isValidStatus(data.status)) return;
+        const tsMs =
+          typeof data.updatedAtMs === 'number'
+            ? data.updatedAtMs
+            : typeof data.updatedAt?.toMillis === 'function'
+              ? data.updatedAt.toMillis()
+              : 0;
         map[d.id] = {
           prospectKey: d.id,
+          stableKey:
+            typeof data.stableKey === 'string' ? data.stableKey : undefined,
           targetYear: typeof data.targetYear === 'string' ? data.targetYear : '',
           targetLevel: data.targetLevel === 'SMA IT' ? 'SMA IT' : 'SMP IT',
           siblingName:
@@ -91,6 +122,8 @@ export function subscribeSiblingFollowUps(
           status: data.status,
           actualGrade:
             typeof data.actualGrade === 'string' ? data.actualGrade : '',
+          actualGradeOverridden: Boolean(data.actualGradeOverridden),
+          updatedAtMs: tsMs,
           updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : 'Admin',
         };
       });
@@ -108,11 +141,14 @@ export function subscribeSiblingFollowUps(
 
 export async function saveCloudSiblingFollowUpStatus(input: {
   prospectKey: string;
+  stableKey?: string;
   targetYear: string;
   targetLevel: TargetLevel;
   siblingName: string;
   status: SiblingProspectStatus;
   actualGrade?: string;
+  actualGradeOverridden?: boolean;
+  updatedAtMs?: number;
   updatedBy: string;
 }): Promise<void> {
   const cleanKey = input.prospectKey
@@ -132,11 +168,22 @@ export async function saveCloudSiblingFollowUpStatus(input: {
       doc(db, 'siblingFollowUps', cleanKey),
       {
         prospectKey: cleanKey,
+        ...(input.stableKey
+          ? {
+              stableKey: input.stableKey
+                .trim()
+                .replace(/[^a-zA-Z0-9_-]/g, '_')
+                .slice(0, 100),
+            }
+          : {}),
         targetYear: input.targetYear.trim().slice(0, 16),
         targetLevel: input.targetLevel,
         siblingName: input.siblingName.trim().slice(0, 120),
         status: input.status,
         actualGrade: (input.actualGrade || '').trim().slice(0, 50),
+        actualGradeOverridden: Boolean(input.actualGradeOverridden),
+        updatedAtMs:
+          typeof input.updatedAtMs === 'number' ? input.updatedAtMs : Date.now(),
         updatedBy: (input.updatedBy || 'Admin').trim().slice(0, 150),
         updatedAt: serverTimestamp(),
       },
