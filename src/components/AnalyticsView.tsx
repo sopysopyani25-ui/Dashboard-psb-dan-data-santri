@@ -176,10 +176,25 @@ export function AnalyticsView({
   const domicileBreakdown = groupAndCount(
     applicants.map((a) => `${a.domicileCity}, ${a.domicileProvince}`)
   );
-  const schoolBreakdown = groupAndCount(
-    applicants.map((a) => `${a.originSchoolLevel} — ${a.originSchoolName}`)
+  const externalSchoolApplicants = applicants.filter(
+    (a) =>
+      a.originSchoolLevel !== 'SMP IT (Internal)' &&
+      a.track !== 'internal_sma'
   );
-  const infoSourceGroups = buildInfoSourceBreakdown(applicants);
+  const schoolBreakdown = groupAndCount(
+    externalSchoolApplicants.map(
+      (a) => `${a.originSchoolLevel} — ${a.originSchoolName}`
+    )
+  );
+  const infoSourceApplicants = applicants.filter(
+    (a) =>
+      (a.infoSource || '').trim().toLowerCase() !== 'santri internal kelas ix'
+  );
+  const infoSourceGroups = buildInfoSourceBreakdown(infoSourceApplicants);
+  const infoSourceTotal = infoSourceGroups.reduce(
+    (sum, g) => sum + g.count,
+    0
+  );
   const reasonBreakdown = groupAndCount(
     applicants
       .filter((a) => a.status === 'ragu' || a.status === 'mengundurkan_diri')
@@ -613,10 +628,10 @@ export function AnalyticsView({
             <div className="divide-y divide-slate-100">
               {visibleInfoSources.map((group) => {
                 const pct =
-                  applicants.length > 0
+                  infoSourceTotal > 0
                     ? Math.min(
                         100,
-                        Math.round((group.count / applicants.length) * 100)
+                        Math.round((group.count / infoSourceTotal) * 100)
                       )
                     : 0;
                 return (
@@ -709,9 +724,9 @@ export function AnalyticsView({
 
         {renderRankingCard(
           'Jenjang & Asal Sekolah',
-          'Menampilkan seluruh asal sekolah pendaftar internal maupun eksternal',
+          'Menampilkan asal sekolah pendaftar eksternal (tanpa SMP IT Internal)',
           schoolBreakdown,
-          applicants.length,
+          externalSchoolApplicants.length,
           { countUnit: 'asal sekolah tercatat' }
         )}
         {renderRankingCard(
