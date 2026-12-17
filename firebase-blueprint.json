@@ -210,6 +210,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Waktu pembaruan terakhir."
+        },
+        "skipAutoLeadSync": {
+          "type": "boolean",
+          "description": "Penanda jika admin menonaktifkan sinkronisasi otomatis ke Leads saat input pendaftar."
         }
       },
       "required": [
@@ -341,6 +345,15 @@
           "type": "string",
           "maxLength": 128,
           "description": "ID dokumen pendaftar jika lead sudah dikonversi."
+        },
+        "isAutoFromRegistration": {
+          "type": "boolean",
+          "description": "Penanda apakah lead dibuat otomatis dari form pendaftaran (walk-in)."
+        },
+        "leadInputDate": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Tanggal input lead (YYYY-MM-DD)."
         },
         "createdBy": {
           "type": "string",

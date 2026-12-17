@@ -1900,7 +1900,7 @@ export function OverviewView({
             <div className="text-xs text-slate-600 font-mono tabular-nums flex items-center justify-between px-0.5">
               <span>Total Kontak Leads: {leads.length}</span>
               <span>
-                Jadi Pendaftar:{' '}
+                Sudah Mendaftar:{' '}
                 {leads.filter((l) => l.followUpStatus === 'dikonversi').length}
               </span>
             </div>

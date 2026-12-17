@@ -5,6 +5,7 @@ import {
   Edit3,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -39,6 +40,12 @@ interface LeadsViewProps {
     grade: string
   ) => Promise<void>;
   onEnrollSibling?: (item: SiblingProspectItem) => void;
+  unsyncedExternalCount?: number;
+  onSyncExternalApplicants?: () => Promise<{
+    createdCount: number;
+    convertedCount: number;
+    totalSynced: number;
+  }>;
   onAddNew: (defaultCategory?: LeadCategory) => void;
   onEdit: (lead: Lead) => void;
   onConvertToApplicant: (lead: Lead) => void;
@@ -84,6 +91,8 @@ export function LeadsView({
   onChangeSiblingFollowUpStatus,
   onChangeActualGrade,
   onEnrollSibling,
+  unsyncedExternalCount = 0,
+  onSyncExternalApplicants,
   onAddNew,
   onEdit,
   onConvertToApplicant,
@@ -92,6 +101,30 @@ export function LeadsView({
 }: LeadsViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | LeadCategory>('ALL');
   const [search, setSearch] = useState('');
+  const [syncingExternal, setSyncingExternal] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const handleManualSyncExternal = async () => {
+    if (!onSyncExternalApplicants || syncingExternal) return;
+    setSyncingExternal(true);
+    setSyncNotice(null);
+    try {
+      const res = await onSyncExternalApplicants();
+      if (res.totalSynced === 0) {
+        setSyncNotice(
+          'Seluruh pendaftar eksternal SMP & SMA sudah sinkron ke data Leads.'
+        );
+      } else {
+        setSyncNotice(
+          `Berhasil menyinkronkan ${res.totalSynced} pendaftar eksternal ke Leads (${res.createdCount} baru dibuat, ${res.convertedCount} status diperbarui ke Sudah Mendaftar).`
+        );
+      }
+    } catch {
+      setSyncNotice('Gagal menyinkronkan pendaftar eksternal ke data Leads.');
+    } finally {
+      setSyncingExternal(false);
+    }
+  };
 
   const categories: LeadCategory[] = [
     'kontak_baru',
@@ -129,6 +162,8 @@ export function LeadsView({
           l.existingSantriRef,
           l.inquirySummary,
           l.nextFollowUpDate,
+          l.leadInputDate || '',
+          l.isAutoFromRegistration ? 'auto dari pendaftaran walk-in' : '',
         ]
           .join(' ')
           .toLowerCase();
@@ -234,6 +269,31 @@ export function LeadsView({
             ))}
           </div>
 
+          {!readOnly && onSyncExternalApplicants && (
+            <button
+              type="button"
+              onClick={handleManualSyncExternal}
+              disabled={syncingExternal}
+              title="Sinkronkan pendaftar eksternal SMP & SMA yang belum masuk ke data Leads"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                unsyncedExternalCount > 0
+                  ? 'bg-sky-50 text-sky-900 border-sky-300 hover:bg-sky-100'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${syncingExternal ? 'animate-spin' : ''}`}
+              />
+              <span>
+                {syncingExternal
+                  ? 'Menyinkronkan...'
+                  : unsyncedExternalCount > 0
+                    ? `Sinkronkan Eksternal (${unsyncedExternalCount})`
+                    : 'Sinkronkan Eksternal'}
+              </span>
+            </button>
+          )}
+
           {!readOnly && (
             <button
               type="button"
@@ -246,6 +306,19 @@ export function LeadsView({
           )}
         </div>
       </div>
+
+      {syncNotice && (
+        <div className="px-4 py-2.5 bg-teal-50 border border-teal-200 rounded-xl flex items-center justify-between gap-3 text-xs text-teal-900">
+          <span>{syncNotice}</span>
+          <button
+            type="button"
+            onClick={() => setSyncNotice(null)}
+            className="text-teal-700 hover:text-teal-950 font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* Leads Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -294,6 +367,11 @@ export function LeadsView({
                         <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
                           {lead.phone}
                         </div>
+                        {lead.leadInputDate && (
+                          <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                            Input: {formatIndoDate(lead.leadInputDate)}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 align-top">
@@ -335,6 +413,13 @@ export function LeadsView({
 
                       <td className="py-3.5 px-4 align-top">
                         <LeadFollowUpText status={lead.followUpStatus} />
+                        {lead.isAutoFromRegistration && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 rounded whitespace-nowrap">
+                              Auto dari Pendaftaran
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 align-top whitespace-nowrap">

@@ -40,6 +40,10 @@ import {
   validateApplicantInput,
   validateLeadInput,
 } from '../utils/validation';
+import {
+  computeExternalApplicantLeadSyncPlan,
+  type LeadConversionSyncFields,
+} from '../utils/leadSync';
 
 const APPLICANTS_KEY = 'psb_pesantren_applicants_v1';
 const LEADS_KEY = 'psb_pesantren_leads_v1';
@@ -118,6 +122,7 @@ function toApplicant(raw: StoredApplicant): Applicant {
     reRegistrationDocs: normalizeReRegistrationDocs(raw.reRegistrationDocs),
     hasNoYoungerSibling: raw.hasNoYoungerSibling === true,
     youngerSiblings: normalizeYoungerSiblings(raw.youngerSiblings),
+    skipAutoLeadSync: raw.skipAutoLeadSync === true,
     registrationDate: raw.registrationDate || fallbackDate,
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
@@ -133,6 +138,8 @@ function toLead(raw: StoredLead): Lead {
     promoInterest: normalizePromoName(raw.promoInterest),
     followUpStatus: normalizeLeadFollowUpStatus(raw.followUpStatus),
     nextFollowUpDate: raw.nextFollowUpDate || '',
+    isAutoFromRegistration: raw.isAutoFromRegistration === true,
+    leadInputDate: raw.leadInputDate || '',
     createdAt: Timestamp.fromMillis(raw.createdAtMs),
     updatedAt: Timestamp.fromMillis(raw.updatedAtMs),
   };
@@ -594,7 +601,8 @@ export function updateLocalLead(leadId: string, rawInput: LeadFormInput): void {
 
 export function markLocalLeadConverted(
   leadId: string,
-  applicantId: string
+  applicantId: string,
+  syncFields?: LeadConversionSyncFields
 ): void {
   const current = readStoredLeads();
   const now = Date.now();
@@ -603,6 +611,7 @@ export function markLocalLeadConverted(
       item.id === leadId
         ? {
             ...item,
+            ...(syncFields || {}),
             followUpStatus: 'dikonversi',
             nextFollowUpDate: '',
             convertedApplicantId: applicantId.slice(0, 128),
@@ -611,6 +620,78 @@ export function markLocalLeadConverted(
         : item
     )
   );
+}
+
+export function syncLocalExternalApplicantsToLeads(
+  teamName = 'Tim Panitia PSB'
+): { createdCount: number; convertedCount: number; totalSynced: number } {
+  const storedApplicants = readStoredApplicants();
+  const storedLeads = readStoredLeads();
+  const applicants = storedApplicants.map(toApplicant);
+  const leads = storedLeads.map(toLead);
+
+  const plan = computeExternalApplicantLeadSyncPlan(applicants, leads);
+  if (plan.totalOps === 0) {
+    return { createdCount: 0, convertedCount: 0, totalSynced: 0 };
+  }
+
+  const now = Date.now();
+  const createdLeads: StoredLead[] = [];
+  const applicantLeadLinkMap = new Map<string, string>();
+
+  for (const item of plan.toCreate) {
+    const newLeadId = makeId('lead');
+    createdLeads.push({
+      id: newLeadId,
+      ...item.leadInput,
+      createdBy: 'local_panitia',
+      createdByEmail: teamName.slice(0, 80),
+      createdAtMs: now,
+      updatedAtMs: now,
+    });
+    applicantLeadLinkMap.set(item.applicant.id, newLeadId);
+  }
+
+  const convertMap = new Map(
+    plan.toConvert.map((item) => [
+      item.lead.id,
+      {
+        ...item.syncFields,
+        followUpStatus: 'dikonversi' as const,
+        nextFollowUpDate: '',
+        convertedApplicantId: item.applicant.id.slice(0, 128),
+        updatedAtMs: now,
+      },
+    ])
+  );
+
+  for (const link of plan.toLinkApplicant) {
+    applicantLeadLinkMap.set(link.applicantId, link.leadId);
+  }
+
+  const nextStoredLeads: StoredLead[] = [
+    ...createdLeads,
+    ...storedLeads.map((l) => {
+      const patch = convertMap.get(l.id);
+      return patch ? { ...l, ...patch } : l;
+    }),
+  ];
+
+  const nextStoredApplicants: StoredApplicant[] = storedApplicants.map((a) => {
+    const linkedLeadId = applicantLeadLinkMap.get(a.id);
+    return linkedLeadId
+      ? { ...a, linkedLeadId, updatedAtMs: now }
+      : a;
+  });
+
+  writeStoredLeads(nextStoredLeads);
+  writeStoredApplicants(nextStoredApplicants);
+
+  return {
+    createdCount: plan.toCreate.length,
+    convertedCount: plan.toConvert.length,
+    totalSynced: plan.totalUnsyncedApplicants,
+  };
 }
 
 export function deleteLocalLead(leadId: string): void {

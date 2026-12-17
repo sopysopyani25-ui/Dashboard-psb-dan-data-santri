@@ -58,6 +58,10 @@ import {
   validateApplicantInput,
   validateLeadInput,
 } from '../utils/validation';
+import {
+  computeExternalApplicantLeadSyncPlan,
+  type LeadConversionSyncFields,
+} from '../utils/leadSync';
 
 function sortByUpdatedDesc<T extends { updatedAt: Timestamp | null }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
@@ -124,6 +128,7 @@ export function subscribeApplicants(
           reRegistrationDocs: normalizeReRegistrationDocs(data.reRegistrationDocs),
           hasNoYoungerSibling: data.hasNoYoungerSibling === true,
           youngerSiblings: normalizeYoungerSiblings(data.youngerSiblings),
+          skipAutoLeadSync: data.skipAutoLeadSync === true,
           registrationDate: data.registrationDate || fallbackDate,
         };
       });
@@ -164,6 +169,8 @@ export function subscribeLeads(
           promoInterest: normalizePromoName(data.promoInterest),
           followUpStatus: normalizeLeadFollowUpStatus(data.followUpStatus),
           nextFollowUpDate: data.nextFollowUpDate || '',
+          isAutoFromRegistration: data.isAutoFromRegistration === true,
+          leadInputDate: data.leadInputDate || '',
         };
       });
       onData(isAdmin ? rows : sortByUpdatedDesc(rows));
@@ -239,6 +246,7 @@ const ALLOWED_APPLICANT_DOC_KEYS = new Set([
   'youngerSiblings',
   'followUpNotes',
   'linkedLeadId',
+  'skipAutoLeadSync',
   'registrationDate',
   'createdBy',
   'createdByEmail',
@@ -507,11 +515,13 @@ export async function updateLead(
 
 export async function markLeadConverted(
   leadId: string,
-  applicantId: string
+  applicantId: string,
+  syncFields?: LeadConversionSyncFields
 ): Promise<void> {
   const path = `leads/${leadId}`;
   try {
     await updateDoc(doc(db, 'leads', leadId), {
+      ...(syncFields || {}),
       followUpStatus: 'dikonversi',
       nextFollowUpDate: '',
       convertedApplicantId: applicantId.slice(0, 128),
@@ -722,6 +732,154 @@ export async function migrateCloudPsbPromoAndInfoDetail(
     return pendingUpdates.length;
   } catch {
     return 0;
+  }
+}
+
+export async function syncCloudExternalApplicantsToLeads(
+  uid: string,
+  email: string,
+  hasTeamAccess: boolean
+): Promise<{ createdCount: number; convertedCount: number; totalSynced: number }> {
+  const applicantsQuery = hasTeamAccess
+    ? query(collection(db, 'applicants'), limit(500))
+    : query(collection(db, 'applicants'), where('createdBy', '==', uid), limit(500));
+
+  const leadsQuery = hasTeamAccess
+    ? query(collection(db, 'leads'), limit(500))
+    : query(collection(db, 'leads'), where('createdBy', '==', uid), limit(500));
+
+  try {
+    const [applicantsSnap, leadsSnap] = await Promise.all([
+      getDocs(applicantsQuery),
+      getDocs(leadsQuery),
+    ]);
+
+    const applicants: Applicant[] = applicantsSnap.docs.map((d) => {
+      const data = d.data() as Omit<Applicant, 'id'>;
+      const fallbackDate = data.createdAt
+        ? data.createdAt.toDate().toISOString().slice(0, 10)
+        : '';
+      return {
+        id: d.id,
+        ...data,
+        academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+        promoName: normalizePromoName(data.promoName) || 'Reguler / Tanpa Promo',
+        infoSource: normalizeInfoSourceOption(data.infoSource),
+        infoSourceDetail: data.infoSourceDetail || '',
+        paymentStatus: normalizePaymentStatus(data.paymentStatus),
+        registrationFeeAmount:
+          data.track === 'internal_sma'
+            ? 0
+            : normalizeRegistrationFee(data.registrationFeeAmount),
+        skipAutoLeadSync: data.skipAutoLeadSync === true,
+        registrationDate: data.registrationDate || fallbackDate,
+      };
+    });
+
+    const leads: Lead[] = leadsSnap.docs.map((d) => {
+      const data = d.data() as Omit<Lead, 'id'>;
+      return {
+        id: d.id,
+        ...data,
+        academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+        infoSource: normalizeInfoSourceOption(data.infoSource),
+        infoSourceDetail: data.infoSourceDetail || '',
+        promoInterest: normalizePromoName(data.promoInterest),
+        followUpStatus: normalizeLeadFollowUpStatus(data.followUpStatus),
+        nextFollowUpDate: data.nextFollowUpDate || '',
+        isAutoFromRegistration: data.isAutoFromRegistration === true,
+        leadInputDate: data.leadInputDate || '',
+      };
+    });
+
+    const plan = computeExternalApplicantLeadSyncPlan(applicants, leads);
+    if (plan.totalOps === 0) {
+      return { createdCount: 0, convertedCount: 0, totalSynced: 0 };
+    }
+
+    type BatchOp =
+      | {
+          kind: 'set';
+          ref: ReturnType<typeof doc>;
+          payload: Record<string, unknown>;
+        }
+      | {
+          kind: 'update';
+          ref: ReturnType<typeof doc>;
+          payload: Record<string, unknown>;
+        };
+
+    const ops: BatchOp[] = [];
+
+    for (const item of plan.toCreate) {
+      const newLeadRef = doc(collection(db, 'leads'));
+      ops.push({
+        kind: 'set',
+        ref: newLeadRef,
+        payload: {
+          ...item.leadInput,
+          createdBy: uid,
+          createdByEmail: email.slice(0, 150),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+      ops.push({
+        kind: 'update',
+        ref: doc(db, 'applicants', item.applicant.id),
+        payload: {
+          linkedLeadId: newLeadRef.id,
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const item of plan.toConvert) {
+      ops.push({
+        kind: 'update',
+        ref: doc(db, 'leads', item.lead.id),
+        payload: {
+          ...item.syncFields,
+          followUpStatus: 'dikonversi',
+          nextFollowUpDate: '',
+          convertedApplicantId: item.applicant.id.slice(0, 128),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const link of plan.toLinkApplicant) {
+      ops.push({
+        kind: 'update',
+        ref: doc(db, 'applicants', link.applicantId),
+        payload: {
+          linkedLeadId: link.leadId,
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const chunk = ops.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        if (op.kind === 'set') {
+          batch.set(op.ref, op.payload);
+        } else {
+          batch.update(op.ref, op.payload);
+        }
+      }
+      await batch.commit();
+    }
+
+    return {
+      createdCount: plan.toCreate.length,
+      convertedCount: plan.toConvert.length,
+      totalSynced: plan.totalUnsyncedApplicants,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'leads');
   }
 }
 

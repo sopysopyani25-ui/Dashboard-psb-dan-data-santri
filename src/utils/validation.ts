@@ -229,6 +229,7 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
           ),
     followUpNotes: clamp(input.followUpNotes, 500),
     linkedLeadId: clamp(input.linkedLeadId, 128),
+    skipAutoLeadSync: Boolean(input.skipAutoLeadSync),
     registrationDate: /^\d{4}-\d{2}-\d{2}$/.test(
       (input.registrationDate || '').trim()
     )
@@ -283,6 +284,8 @@ export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
   const isTerminal =
     normalizedStatus === 'dikonversi' || normalizedStatus === 'tidak_lanjut';
 
+  const rawInputDate = (input.leadInputDate || '').trim();
+
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
     contactName: clamp(input.contactName, 120),
@@ -306,5 +309,9 @@ export function sanitizeLeadPayload(input: LeadFormInput): LeadFormInput {
     nextFollowUpDate:
       !isTerminal && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '',
     convertedApplicantId: clamp(input.convertedApplicantId, 128),
+    isAutoFromRegistration: Boolean(input.isAutoFromRegistration),
+    leadInputDate: /^\d{4}-\d{2}-\d{2}$/.test(rawInputDate)
+      ? rawInputDate
+      : '',
   };
 }

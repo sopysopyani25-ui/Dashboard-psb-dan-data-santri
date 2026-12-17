@@ -62,6 +62,8 @@ function buildDefaultLead(
           ? editing.nextFollowUpDate || ''
           : '',
       convertedApplicantId: editing.convertedApplicantId,
+      isAutoFromRegistration: Boolean(editing.isAutoFromRegistration),
+      leadInputDate: editing.leadInputDate || '',
     };
   }
   return {

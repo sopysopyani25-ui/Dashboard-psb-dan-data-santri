@@ -113,6 +113,7 @@ export interface Applicant {
   youngerSiblings?: YoungerSiblingEntry[];
   followUpNotes: string;
   linkedLeadId: string;
+  skipAutoLeadSync?: boolean;
   registrationDate?: string;
   createdBy: string;
   createdByEmail: string;
@@ -149,6 +150,7 @@ export interface ApplicantFormInput {
   youngerSiblings?: YoungerSiblingEntry[];
   followUpNotes: string;
   linkedLeadId: string;
+  skipAutoLeadSync?: boolean;
   registrationDate: string;
 }
 
@@ -172,6 +174,8 @@ export interface Lead {
   followUpStatus: LeadFollowUpStatus;
   nextFollowUpDate: string;
   convertedApplicantId: string;
+  isAutoFromRegistration?: boolean;
+  leadInputDate?: string;
   createdBy: string;
   createdByEmail: string;
   createdAt: Timestamp | null;
@@ -197,6 +201,8 @@ export interface LeadFormInput {
   followUpStatus: LeadFollowUpStatus;
   nextFollowUpDate: string;
   convertedApplicantId: string;
+  isAutoFromRegistration?: boolean;
+  leadInputDate?: string;
 }
 
 export const DEFAULT_ACADEMIC_YEAR = '2026/2027';
@@ -1094,7 +1100,7 @@ export const LEAD_CATEGORY_LABELS: Record<LeadCategory, string> = {
 export const LEAD_FOLLOWUP_LABELS: Record<LeadFollowUpStatus, string> = {
   sudah_diinfo: 'Sudah Di-info / Tanya-tanya',
   berminat: 'Berminat Mendaftar',
-  dikonversi: 'Sudah Jadi Pendaftar',
+  dikonversi: 'Sudah Mendaftar',
   tidak_lanjut: 'Tidak Lanjut',
 };
 

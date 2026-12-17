@@ -58,7 +58,10 @@ interface ApplicantFormModalProps {
   availableYears: string[];
   defaultAcademicYear: string;
   onClose: () => void;
-  onSubmit: (data: ApplicantFormInput) => Promise<void>;
+  onSubmit: (
+    data: ApplicantFormInput,
+    options?: { syncToLeads?: boolean }
+  ) => Promise<void>;
 }
 
 const PROMO_BENEFIT_CACHE_KEY = 'psb_last_promo_benefit_v1';
@@ -418,6 +421,7 @@ function buildDefaultForm(
           : DEFAULT_REGISTRATION_FEE,
     followUpNotes: initial?.followUpNotes || '',
     linkedLeadId: initial?.linkedLeadId || '',
+    skipAutoLeadSync: Boolean(initial?.skipAutoLeadSync),
     registrationDate:
       initial?.registrationDate || new Date().toISOString().slice(0, 10),
     hasNoYoungerSibling: Boolean(initial?.hasNoYoungerSibling),
@@ -468,6 +472,7 @@ export function ApplicantFormModal({
   );
   const [manualBenefitMode, setManualBenefitMode] = useState(false);
   const [isCustomCodeEdited, setIsCustomCodeEdited] = useState(false);
+  const [syncToLeads, setSyncToLeads] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -486,6 +491,7 @@ export function ApplicantFormModal({
       setFeeInput(String(nextForm.registrationFeeAmount));
       setManualBenefitMode(false);
       setIsCustomCodeEdited(Boolean(initialValues?.registrationCode));
+      setSyncToLeads(true);
       setError(null);
     }
     // Intentionally re-initialize only when modal opens or target applicant changes
@@ -647,7 +653,10 @@ export function ApplicantFormModal({
     setSaving(true);
     setError(null);
     try {
-      await onSubmit(form);
+      await onSubmit(form, {
+        syncToLeads:
+          !editingApplicant && form.track !== 'internal_sma' ? syncToLeads : false,
+      });
       if (form.track !== 'internal_sma') {
         savePromoBenefitStorage(form.promoName, form.promoBenefit);
       }
@@ -1785,25 +1794,40 @@ export function ApplicantFormModal({
                 {error}
               </div>
             )}
-            <div className="flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
-              >
-                {saving
-                  ? 'Menyimpan...'
-                  : editingApplicant
-                    ? 'Simpan Perubahan'
-                    : 'Simpan Pendaftar'}
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {!editingApplicant && form.track !== 'internal_sma' ? (
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={syncToLeads}
+                    onChange={(e) => setSyncToLeads(e.target.checked)}
+                    className="w-4 h-4 text-teal-700 border-slate-300 rounded focus:ring-teal-600 cursor-pointer"
+                  />
+                  <span>Sinkronkan otomatis ke data Leads</span>
+                </label>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-3 ml-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60 cursor-pointer"
+                >
+                  {saving
+                    ? 'Menyimpan...'
+                    : editingApplicant
+                      ? 'Simpan Perubahan'
+                      : 'Simpan Pendaftar'}
+                </button>
+              </div>
             </div>
           </div>
         </form>

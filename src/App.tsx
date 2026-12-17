@@ -75,6 +75,7 @@ import {
   exportLocalBackupJson,
   loadLocalData,
   markLocalLeadConverted,
+  syncLocalExternalApplicantsToLeads,
   updateLocalApplicant,
   updateLocalApplicantAnnualFeePayments,
   updateLocalApplicantPaymentStatus,
@@ -103,6 +104,7 @@ import {
   migrateCloudPsbPromoAndInfoDetail,
   subscribeApplicants,
   subscribeLeads,
+  syncCloudExternalApplicantsToLeads,
   updateApplicant,
   updateApplicantAnnualFeePayments,
   updateApplicantPaymentStatus,
@@ -181,6 +183,12 @@ import {
   SiblingProspectItem,
   SiblingProspectStatus,
 } from './utils/siblingProspects';
+import {
+  buildAutoLeadFromApplicant,
+  buildConvertedLeadSyncFields,
+  computeExternalApplicantLeadSyncPlan,
+  findMatchingLeadForApplicant,
+} from './utils/leadSync';
 
 type PortalMode = 'hub' | 'psb' | 'santri' | 'alumni';
 
@@ -318,6 +326,7 @@ function DashboardShell() {
       loadLastPromotionRollback('cloud')
     );
   const migratedSessionKeyRef = useRef<string>('');
+  const autoLeadBackfillSessionRef = useRef<string>('');
   const hasUserSelectedTaRef = useRef<boolean>(hasSavedAcademicYearConfig());
 
   useEffect(() => {
@@ -667,6 +676,47 @@ function DashboardShell() {
     }
   }, [loadingData, taConfig, yearApplicantCounts, leads, otherYearSummaries]);
 
+  const externalLeadSyncPlan = useMemo(
+    () => computeExternalApplicantLeadSyncPlan(applicants, leads),
+    [applicants, leads]
+  );
+
+  const scopedExternalLeadSyncPlan = useMemo(
+    () => computeExternalApplicantLeadSyncPlan(scopedApplicants, scopedLeads),
+    [scopedApplicants, scopedLeads]
+  );
+
+  useEffect(() => {
+    if (!authReady || loadingData || !isAdmin) return;
+    if (externalLeadSyncPlan.totalOps === 0) return;
+
+    const sessionKey = isCloudMode && uid ? `cloud_${uid}` : 'local';
+    if (autoLeadBackfillSessionRef.current === sessionKey) return;
+    autoLeadBackfillSessionRef.current = sessionKey;
+
+    if (isCloudMode && uid) {
+      syncCloudExternalApplicantsToLeads(
+        uid,
+        user?.email || 'panitia@pesantren.id',
+        true
+      ).catch(() => {
+        autoLeadBackfillSessionRef.current = '';
+      });
+    } else {
+      syncLocalExternalApplicantsToLeads(taConfig.teamName);
+      refreshLocalState();
+    }
+  }, [
+    authReady,
+    loadingData,
+    isAdmin,
+    isCloudMode,
+    uid,
+    user?.email,
+    taConfig.teamName,
+    externalLeadSyncPlan.totalOps,
+  ]);
+
   const handleUpdateTaConfig = (next: AcademicYearConfig) => {
     hasUserSelectedTaRef.current = true;
     const saved = saveAcademicYearConfig(next);
@@ -876,30 +926,113 @@ function DashboardShell() {
     setApplicantModalOpen(true);
   };
 
-  const handleSaveApplicant = async (data: ApplicantFormInput) => {
+  const handleSaveApplicant = async (
+    data: ApplicantFormInput,
+    options?: { syncToLeads?: boolean }
+  ) => {
     if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat menyimpan data.');
+
+    const shouldAutoSyncLead =
+      !editingApplicant &&
+      data.track !== 'internal_sma' &&
+      options?.syncToLeads !== false;
+
+    const matchedExistingLead =
+      shouldAutoSyncLead && !convertingLeadId
+        ? findMatchingLeadForApplicant(leads, data)
+        : null;
+
+    const payloadToSave: ApplicantFormInput = {
+      ...data,
+      ...(matchedExistingLead && !data.linkedLeadId
+        ? { linkedLeadId: matchedExistingLead.id }
+        : {}),
+      ...(!editingApplicant &&
+      data.track !== 'internal_sma' &&
+      options?.syncToLeads === false
+        ? { skipAutoLeadSync: true }
+        : {}),
+    };
+
     if (isCloudMode && user) {
       if (editingApplicant) {
-        await updateApplicant(editingApplicant.id, data);
+        await updateApplicant(editingApplicant.id, payloadToSave);
       } else {
         const newId = await createApplicant(
-          data,
+          payloadToSave,
           user.uid,
           user.email || 'panitia@pesantren.id'
         );
         if (convertingLeadId) {
-          await markLeadConverted(convertingLeadId, newId);
+          const explicitLead = leads.find((l) => l.id === convertingLeadId);
+          await markLeadConverted(
+            convertingLeadId,
+            newId,
+            explicitLead
+              ? buildConvertedLeadSyncFields(explicitLead, payloadToSave)
+              : undefined
+          );
           setConvertingLeadId(null);
+        } else if (shouldAutoSyncLead) {
+          if (matchedExistingLead) {
+            await markLeadConverted(
+              matchedExistingLead.id,
+              newId,
+              buildConvertedLeadSyncFields(matchedExistingLead, payloadToSave)
+            );
+          } else {
+            const autoLeadInput = buildAutoLeadFromApplicant(
+              payloadToSave,
+              newId
+            );
+            const autoLeadId = await createLead(
+              autoLeadInput,
+              user.uid,
+              user.email || 'panitia@pesantren.id'
+            );
+            await updateApplicant(newId, {
+              ...payloadToSave,
+              linkedLeadId: autoLeadId,
+            }).catch(() => {});
+          }
         }
       }
     } else {
       if (editingApplicant) {
-        updateLocalApplicant(editingApplicant.id, data);
+        updateLocalApplicant(editingApplicant.id, payloadToSave);
       } else {
-        const newId = createLocalApplicant(data, taConfig.teamName);
+        const newId = createLocalApplicant(payloadToSave, taConfig.teamName);
         if (convertingLeadId) {
-          markLocalLeadConverted(convertingLeadId, newId);
+          const explicitLead = leads.find((l) => l.id === convertingLeadId);
+          markLocalLeadConverted(
+            convertingLeadId,
+            newId,
+            explicitLead
+              ? buildConvertedLeadSyncFields(explicitLead, payloadToSave)
+              : undefined
+          );
           setConvertingLeadId(null);
+        } else if (shouldAutoSyncLead) {
+          if (matchedExistingLead) {
+            markLocalLeadConverted(
+              matchedExistingLead.id,
+              newId,
+              buildConvertedLeadSyncFields(matchedExistingLead, payloadToSave)
+            );
+          } else {
+            const autoLeadInput = buildAutoLeadFromApplicant(
+              payloadToSave,
+              newId
+            );
+            const autoLeadId = createLocalLead(
+              autoLeadInput,
+              taConfig.teamName
+            );
+            updateLocalApplicant(newId, {
+              ...payloadToSave,
+              linkedLeadId: autoLeadId,
+            });
+          }
         }
       }
       refreshLocalState();
@@ -1081,6 +1214,26 @@ function DashboardShell() {
       linkedLeadId: lead.id,
     });
     setApplicantModalOpen(true);
+  };
+
+  const handleSyncExistingExternalApplicants = async (): Promise<{
+    createdCount: number;
+    convertedCount: number;
+    totalSynced: number;
+  }> => {
+    if (!isAdmin) {
+      throw new Error('Mode Hanya Baca: hanya Admin yang dapat menyinkronkan data Leads.');
+    }
+    if (isCloudMode && user) {
+      return syncCloudExternalApplicantsToLeads(
+        user.uid,
+        user.email || 'panitia@pesantren.id',
+        true
+      );
+    }
+    const result = syncLocalExternalApplicantsToLeads(taConfig.teamName);
+    refreshLocalState();
+    return result;
   };
 
   // Active Student Handlers
@@ -1935,6 +2088,12 @@ function DashboardShell() {
                       }
                       onChangeActualGrade={handleChangeSiblingActualGrade}
                       onEnrollSibling={handleEnrollSibling}
+                      unsyncedExternalCount={
+                        scopedExternalLeadSyncPlan.totalUnsyncedApplicants
+                      }
+                      onSyncExternalApplicants={
+                        handleSyncExistingExternalApplicants
+                      }
                       readOnly={readOnly}
                       onAddNew={handleOpenNewLead}
                       onEdit={handleOpenEditLead}
