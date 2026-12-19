@@ -13,6 +13,7 @@ import {
   formatRupiah,
   Gender,
   getSiblingKkCheckSummary,
+  getTransferBadgeLabel,
   INITIAL_PAYMENT_STATUS_OPTIONS,
   normalizeYoungerSiblings,
   PAYMENT_STATUS_LABELS,
@@ -85,10 +86,14 @@ export function ApplicantsTableView({
         const siblingTokens = normalizeYoungerSiblings(item.youngerSiblings)
           .map((s) => `${s.name} ${s.birthYear} ${s.notes}`)
           .join(' ');
+        const transferLabel = getTransferBadgeLabel(item);
         const hay = [
           item.fullName,
           item.registrationCode,
           item.originClass,
+          transferLabel || '',
+          item.enrollmentType === 'pindahan' ? 'pindahan mutasi' : '',
+          item.targetGrade || '',
           item.domicileCity,
           item.domicileProvince,
           item.originSchoolName,
@@ -423,12 +428,20 @@ export function ApplicantsTableView({
                 <tbody className="text-sm [&_td]:border-b [&_td]:border-slate-100">
                 {scopedApplicants.map((item) => {
                   const kkSummary = getSiblingKkCheckSummary(item);
+                  const transferBadge = getTransferBadgeLabel(item);
                   return (
                   <tr key={item.id} className="group hover:bg-slate-50">
                     <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 py-3.5 px-4 align-top min-w-[190px] max-w-[220px] border-r border-r-slate-200">
                       <div className="font-semibold text-slate-900">
                         {item.fullName}
                       </div>
+                      {transferBadge && (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-md">
+                            {transferBadge}
+                          </span>
+                        </div>
+                      )}
                       <div className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
                         {item.registrationCode} · {item.gender}
                       </div>
@@ -480,7 +493,9 @@ export function ApplicantsTableView({
                         {item.targetLevel}
                         {mode === 'internal' && item.originClass !== '-'
                           ? ` · Kelas ${item.originClass}`
-                          : ''}
+                          : transferBadge
+                            ? ` · ${item.targetGrade}`
+                            : ''}
                       </div>
                       <div className="text-xs text-slate-600 mt-0.5">
                         {item.originSchoolLevel} — {item.originSchoolName}

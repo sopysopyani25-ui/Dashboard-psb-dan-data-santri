@@ -17,7 +17,11 @@ import {
   shiftAcademicYear,
   sortAcademicYears,
 } from '../services/academicYearService';
-import { Applicant, DEFAULT_ACADEMIC_YEAR } from '../types/psb';
+import {
+  Applicant,
+  DEFAULT_ACADEMIC_YEAR,
+  isTransferApplicant,
+} from '../types/psb';
 import { ActiveStudent, Alumni } from '../types/santri';
 import {
   buildPromotionPlan,
@@ -218,6 +222,9 @@ export function GradePromotionModal({
   ).length;
   const psbSmaCount = plan.importedFromPsb.filter(
     (p) => p.payload.unitLevel === 'SMA IT'
+  ).length;
+  const psbTransferCount = plan.importedFromPsb.filter((p) =>
+    isTransferApplicant(p.applicant)
   ).length;
 
   const handleRun = async () => {
@@ -640,7 +647,14 @@ export function GradePromotionModal({
                 <div className="text-slate-500 mt-0.5">
                   {canImportSelectedPsb ? (
                     <>
-                      Eksternal SMP → <span className="font-semibold">Kelas 7 SMP IT</span> ({psbSmpCount}) · Internal &amp; Eksternal SMA → <span className="font-semibold">Kelas 10 SMA IT</span> ({psbSmaCount}).
+                      Eksternal SMP → <span className="font-semibold">SMP IT</span> ({psbSmpCount}) · Internal &amp; Eksternal SMA → <span className="font-semibold">SMA IT</span> ({psbSmaCount}). Santri reguler masuk Kelas 7/10
+                      {psbTransferCount > 0 ? (
+                        <>
+                          , sedangkan <span className="font-semibold text-indigo-800">{psbTransferCount} santri pindahan</span> otomatis masuk ke kelas tujuannya (Kelas 8/9 atau 11/12).
+                        </>
+                      ) : (
+                        '; santri pindahan otomatis masuk ke kelas tujuannya.'
+                      )}
                     </>
                   ) : (
                     'Dinonaktifkan karena PSB TA 2025/2026 & 2026/2027 hanya untuk basis data terpisah.'

@@ -3,14 +3,17 @@ import {
   DEFAULT_ACADEMIC_YEAR,
   Gender,
   LeadFormInput,
+  normalizeEnrollmentType,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
+  normalizeTargetGrade,
   normalizeYoungerSiblings,
   OriginSchoolLevel,
   PAYMENT_STATUS_OPTIONS,
   RegistrationStatus,
   RegistrationTrack,
+  TRANSFER_GRADE_OPTIONS,
 } from '../types/psb';
 
 export function sanitizeAcademicYear(yr: string): string {
@@ -38,6 +41,7 @@ export function normalizeOriginSchoolLevel(
     level === 'SD / MI' ||
     level === 'SMP IT (Internal)' ||
     level === 'SMP / MTs (Eksternal)' ||
+    level === 'SMA / MA (Eksternal)' ||
     level === 'PKBM / Lainnya'
   ) {
     return level;
@@ -101,6 +105,16 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
   }
   if (input.originSchoolName.trim().length < 2) {
     return 'Nama sekolah asal wajib diisi.';
+  }
+  if (
+    input.track !== 'internal_sma' &&
+    input.enrollmentType === 'pindahan'
+  ) {
+    const level = deriveTargetLevel(input.track);
+    const allowedGrades = TRANSFER_GRADE_OPTIONS[level];
+    if (!input.targetGrade || !allowedGrades.includes(input.targetGrade)) {
+      return `Kelas tujuan pindahan untuk ${level} wajib dipilih (${allowedGrades.join(' atau ')}).`;
+    }
   }
   if (input.infoSource.trim().length < 2) {
     return 'Sumber informasi pesantren wajib diisi minimal 2 karakter.';
@@ -172,6 +186,15 @@ export function validateApplicantInput(input: ApplicantFormInput): string | null
 
 export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFormInput {
   const targetLevel = deriveTargetLevel(input.track);
+  const enrollmentType = normalizeEnrollmentType(
+    input.enrollmentType,
+    input.track
+  );
+  const targetGrade = normalizeTargetGrade(
+    input.targetGrade,
+    input.track,
+    enrollmentType
+  );
   const safeStatus = normalizeRegistrationStatus(input.status, input.track);
   return {
     academicYear: sanitizeAcademicYear(input.academicYear),
@@ -180,6 +203,8 @@ export function sanitizeApplicantPayload(input: ApplicantFormInput): ApplicantFo
     gender: normalizeGender(input.gender),
     track: input.track,
     targetLevel,
+    enrollmentType,
+    targetGrade,
     originClass: input.track === 'internal_sma' ? clamp(input.originClass || 'Kelas 9', 40) : clamp(input.originClass || '-', 40),
     domicileCity: clamp(input.domicileCity, 80),
     domicileProvince: clamp(input.domicileProvince, 80),

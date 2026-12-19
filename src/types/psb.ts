@@ -10,7 +10,18 @@ export type OriginSchoolLevel =
   | 'SD / MI'
   | 'SMP IT (Internal)'
   | 'SMP / MTs (Eksternal)'
+  | 'SMA / MA (Eksternal)'
   | 'PKBM / Lainnya';
+
+export type EnrollmentType = 'reguler' | 'pindahan';
+
+export type TargetGrade =
+  | 'Kelas 7'
+  | 'Kelas 8'
+  | 'Kelas 9'
+  | 'Kelas 10'
+  | 'Kelas 11'
+  | 'Kelas 12';
 
 export type RegistrationStatus =
   | 'mendaftar'
@@ -86,6 +97,8 @@ export interface Applicant {
   gender: Gender;
   track: RegistrationTrack;
   targetLevel: TargetLevel;
+  enrollmentType?: EnrollmentType;
+  targetGrade?: TargetGrade;
   originClass: string;
   domicileCity: string;
   domicileProvince: string;
@@ -128,6 +141,8 @@ export interface ApplicantFormInput {
   gender: Gender;
   track: RegistrationTrack;
   targetLevel: TargetLevel;
+  enrollmentType?: EnrollmentType;
+  targetGrade?: TargetGrade;
   originClass: string;
   domicileCity: string;
   domicileProvince: string;
@@ -229,6 +244,65 @@ export const TRACK_LABELS: Record<RegistrationTrack, string> = {
   eksternal_smp: 'Eksternal → SMP IT',
   eksternal_sma: 'Eksternal → SMA IT',
 };
+
+export const ENROLLMENT_TYPE_LABELS: Record<EnrollmentType, string> = {
+  reguler: 'Reguler (Kelas Awal)',
+  pindahan: 'Pindahan (Mutasi)',
+};
+
+export const DEFAULT_ENTRY_GRADE: Record<TargetLevel, TargetGrade> = {
+  'SMP IT': 'Kelas 7',
+  'SMA IT': 'Kelas 10',
+};
+
+export const TRANSFER_GRADE_OPTIONS: Record<TargetLevel, TargetGrade[]> = {
+  'SMP IT': ['Kelas 8', 'Kelas 9'],
+  'SMA IT': ['Kelas 11', 'Kelas 12'],
+};
+
+export function normalizeEnrollmentType(
+  value: unknown,
+  track?: RegistrationTrack
+): EnrollmentType {
+  if (track === 'internal_sma') return 'reguler';
+  return value === 'pindahan' ? 'pindahan' : 'reguler';
+}
+
+export function normalizeTargetGrade(
+  value: unknown,
+  track: RegistrationTrack,
+  enrollmentType: EnrollmentType
+): TargetGrade {
+  const level: TargetLevel = track === 'eksternal_smp' ? 'SMP IT' : 'SMA IT';
+  if (enrollmentType === 'pindahan' && track !== 'internal_sma') {
+    const allowed = TRANSFER_GRADE_OPTIONS[level];
+    if (allowed.includes(value as TargetGrade)) {
+      return value as TargetGrade;
+    }
+    return allowed[0];
+  }
+  return DEFAULT_ENTRY_GRADE[level];
+}
+
+export function isTransferApplicant(
+  applicant: Pick<Applicant, 'track' | 'enrollmentType'>
+): boolean {
+  return (
+    applicant.track !== 'internal_sma' && applicant.enrollmentType === 'pindahan'
+  );
+}
+
+export function getTransferBadgeLabel(
+  applicant: Pick<Applicant, 'track' | 'enrollmentType' | 'targetGrade'>
+): string | null {
+  if (!isTransferApplicant(applicant)) return null;
+  const grade = normalizeTargetGrade(
+    applicant.targetGrade,
+    applicant.track,
+    'pindahan'
+  );
+  return `Pindahan - ${grade}`;
+}
 
 export const STATUS_LABELS: Record<RegistrationStatus, string> = {
   mendaftar: 'Mendaftar',

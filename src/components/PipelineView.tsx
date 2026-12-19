@@ -20,6 +20,7 @@ import {
   getRaguDescriptionForTrack,
   getReRegistrationDocItemsForTrack,
   getSiblingKkCheckSummary,
+  getTransferBadgeLabel,
   normalizeYoungerSiblings,
   PAYMENT_STATUS_LABELS,
   RAGU_EXTERNAL_DESC,
@@ -59,6 +60,8 @@ const ALLOWED_APPLICANT_FIELDS = new Set(
     'gender',
     'track',
     'targetLevel',
+    'enrollmentType',
+    'targetGrade',
     'originClass',
     'domicileCity',
     'domicileProvince',
@@ -98,6 +101,7 @@ const VALID_ORIGIN_SCHOOL_LEVELS = new Set([
   'SD / MI',
   'SMP IT (Internal)',
   'SMP / MTs (Eksternal)',
+  'SMA / MA (Eksternal)',
   'PKBM / Lainnya',
 ]);
 
@@ -803,6 +807,11 @@ export function PipelineView({
                       <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md tabular-nums">
                         {item.registrationCode}
                       </span>
+                      {getTransferBadgeLabel(item) && (
+                        <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-md">
+                          {getTransferBadgeLabel(item)}
+                        </span>
+                      )}
                       <StatusLabel status={item.status} track={item.track} />
                       {kkSummary.needsCheck &&
                         (readOnly ? (

@@ -31,12 +31,14 @@ import {
   LeadFormInput,
   normalizeAnnualFeeAmount,
   normalizeAnnualFeePayments,
+  normalizeEnrollmentType,
   normalizeInfoSourceOption,
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
   normalizeReRegistrationDocs,
+  normalizeTargetGrade,
   normalizeYoungerSiblings,
   PaymentStatus,
   PROMO_KELUARGA_JAUH_BENEFIT,
@@ -104,10 +106,21 @@ export function subscribeApplicants(
           : isLegacyPromoBenefit(rawPromo)
             ? DEFAULT_PROMO_BENEFIT
             : rawPromo;
+        const enrollmentType = normalizeEnrollmentType(
+          data.enrollmentType,
+          data.track
+        );
+        const targetGrade = normalizeTargetGrade(
+          data.targetGrade,
+          data.track,
+          enrollmentType
+        );
         return {
           id: d.id,
           ...data,
           academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
+          enrollmentType,
+          targetGrade,
           promoName,
           promoBenefit,
           infoSource: normalizeInfoSourceOption(data.infoSource),
@@ -219,6 +232,8 @@ const ALLOWED_APPLICANT_DOC_KEYS = new Set([
   'gender',
   'track',
   'targetLevel',
+  'enrollmentType',
+  'targetGrade',
   'originClass',
   'domicileCity',
   'domicileProvince',

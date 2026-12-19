@@ -28,6 +28,7 @@ import {
   DEFAULT_ACADEMIC_YEAR,
   DEFAULT_UANG_BANGUNAN_BASE,
   formatRupiah,
+  getTransferBadgeLabel,
   INTERNAL_DISCOUNT_SCHEME_LABELS,
   INTERNAL_DISCOUNT_SCHEME_OPTIONS,
   INTERNAL_FIXED_DISCOUNT_AMOUNT,
@@ -1299,6 +1300,13 @@ export function TuFinanceView({
                         <div className="font-semibold text-slate-900">
                           {applicant.fullName}
                         </div>
+                        {getTransferBadgeLabel(applicant) && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-md">
+                              {getTransferBadgeLabel(applicant)}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex flex-wrap items-center gap-2 mt-0.5">
                           <span className="text-xs text-slate-500 font-mono tabular-nums">
                             {applicant.registrationCode}

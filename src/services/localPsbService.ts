@@ -13,12 +13,14 @@ import {
   LeadFormInput,
   normalizeAnnualFeeAmount,
   normalizeAnnualFeePayments,
+  normalizeEnrollmentType,
   normalizeInfoSourceOption,
   normalizeInternalDiscountScheme,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
   normalizeReRegistrationDocs,
+  normalizeTargetGrade,
   normalizeYoungerSiblings,
   PaymentStatus,
   PROMO_KELUARGA_JAUH_BENEFIT,
@@ -99,9 +101,17 @@ function toApplicant(raw: StoredApplicant): Applicant {
     : isLegacyPromoBenefit(rawPromo)
       ? DEFAULT_PROMO_BENEFIT
       : rawPromo;
+  const enrollmentType = normalizeEnrollmentType(raw.enrollmentType, raw.track);
+  const targetGrade = normalizeTargetGrade(
+    raw.targetGrade,
+    raw.track,
+    enrollmentType
+  );
   return {
     ...raw,
     academicYear: raw.academicYear || DEFAULT_ACADEMIC_YEAR,
+    enrollmentType,
+    targetGrade,
     promoName,
     promoBenefit,
     infoSource: normalizeInfoSourceOption(raw.infoSource),

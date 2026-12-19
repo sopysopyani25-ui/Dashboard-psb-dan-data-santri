@@ -1,6 +1,9 @@
 import {
   Applicant,
   estimateSiblingPsbYears,
+  isTransferApplicant,
+  normalizeEnrollmentType,
+  normalizeTargetGrade,
   normalizeYoungerSiblings,
 } from '../types/psb';
 import {
@@ -153,14 +156,17 @@ function buildStudentPayloadFromPsb(
 ): ActiveStudentFormInput {
   const isSmp = app.track === 'eksternal_smp';
   const unitLevel = isSmp ? 'SMP IT' : 'SMA IT';
-  const gradeLevel: GradeLevel = isSmp ? 'Kelas 7' : 'Kelas 10';
-  const className = isSmp
-    ? app.gender === 'Putra'
-      ? '7 Putra (Baru)'
-      : '7 Putri (Baru)'
-    : app.gender === 'Putra'
-      ? '10 Putra (Baru)'
-      : '10 Putri (Baru)';
+  const enrollmentType = normalizeEnrollmentType(app.enrollmentType, app.track);
+  const isTransfer = isTransferApplicant(app);
+  const gradeLevel: GradeLevel = normalizeTargetGrade(
+    app.targetGrade,
+    app.track,
+    enrollmentType
+  );
+  const gradeNumber = gradeLevel.replace(/\D/g, '') || (isSmp ? '7' : '10');
+  const className = isTransfer
+    ? `${gradeNumber} ${app.gender} (Pindahan)`
+    : `${gradeNumber} ${app.gender} (Baru)`;
 
   const yearCode = targetAcademicYear.slice(2, 4);
   const rawCode = app.registrationCode

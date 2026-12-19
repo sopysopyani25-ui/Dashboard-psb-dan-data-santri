@@ -9,6 +9,8 @@ import {
   DEFAULT_PROMO_BENEFIT,
   DEFAULT_REGISTRATION_FEE,
   DOUBT_REASON_CATEGORIES,
+  ENROLLMENT_TYPE_LABELS,
+  EnrollmentType,
   estimateSiblingPsbYears,
   estimateSiblingPsbYearsFromGrade,
   formatRupiah,
@@ -22,11 +24,13 @@ import {
   isAnakKaryawanPromoName,
   isLegacyPromoBenefit,
   isStandardPromoBenefitPreset,
+  normalizeEnrollmentType,
   normalizeInfoSourceOption,
   normalizePaymentStatus,
   normalizePromoName,
   normalizeRegistrationFee,
   normalizeSiblingGradeValue,
+  normalizeTargetGrade,
   normalizeYoungerSiblings,
   OriginSchoolLevel,
   PAYMENT_STATUS_LABELS,
@@ -43,6 +47,8 @@ import {
   SIBLING_GRADE_OPTIONS,
   SIBLING_INFO_SOURCE,
   STATUS_LABELS,
+  TargetGrade,
+  TRANSFER_GRADE_OPTIONS,
   WITHDRAWAL_REASON_CATEGORIES,
   YoungerSiblingEntry,
 } from '../types/psb';
@@ -295,6 +301,15 @@ function buildDefaultForm(
   initial?: Partial<ApplicantFormInput>
 ): ApplicantFormInput {
   if (editing) {
+    const editingEnrollmentType = normalizeEnrollmentType(
+      editing.enrollmentType,
+      editing.track
+    );
+    const editingTargetGrade = normalizeTargetGrade(
+      editing.targetGrade,
+      editing.track,
+      editingEnrollmentType
+    );
     return {
       academicYear: editing.academicYear || DEFAULT_ACADEMIC_YEAR,
       registrationCode: editing.registrationCode,
@@ -302,6 +317,8 @@ function buildDefaultForm(
       gender: editing.gender === 'Putri' ? 'Putri' : 'Putra',
       track: editing.track,
       targetLevel: editing.targetLevel,
+      enrollmentType: editingEnrollmentType,
+      targetGrade: editingTargetGrade,
       originClass: editing.originClass,
       domicileCity: editing.domicileCity,
       domicileProvince: editing.domicileProvince,
@@ -374,6 +391,15 @@ function buildDefaultForm(
             memory.lastOverall ||
             matchedInitialDefault);
 
+  const initialEnrollmentType = normalizeEnrollmentType(
+    initial?.enrollmentType,
+    track
+  );
+  const initialTargetGrade = normalizeTargetGrade(
+    initial?.targetGrade,
+    track,
+    initialEnrollmentType
+  );
   return {
     academicYear: targetAcademicYear,
     registrationCode: initial?.registrationCode || autoCode,
@@ -381,6 +407,8 @@ function buildDefaultForm(
     gender: initial?.gender || 'Putra',
     track,
     targetLevel,
+    enrollmentType: initialEnrollmentType,
+    targetGrade: initialTargetGrade,
     originClass:
       initial?.originClass || (track === 'internal_sma' ? '9A Putra' : '-'),
     domicileCity: initial?.domicileCity || '',
@@ -391,8 +419,12 @@ function buildDefaultForm(
       (track === 'internal_sma'
         ? 'SMP IT (Internal)'
         : track === 'eksternal_smp'
-          ? 'SD / MI'
-          : 'SMP / MTs (Eksternal)'),
+          ? initialEnrollmentType === 'pindahan'
+            ? 'SMP / MTs (Eksternal)'
+            : 'SD / MI'
+          : initialEnrollmentType === 'pindahan'
+            ? 'SMA / MA (Eksternal)'
+            : 'SMP / MTs (Eksternal)'),
     originSchoolName:
       initial?.originSchoolName ||
       (track === 'internal_sma' ? 'SMP IT Ummul Quro' : ''),
@@ -504,12 +536,6 @@ export function ApplicantFormModal({
 
   const handleTrackChange = (track: RegistrationTrack) => {
     const targetLevel = deriveTargetLevel(track);
-    const defaultOriginLevel: OriginSchoolLevel =
-      track === 'internal_sma'
-        ? 'SMP IT (Internal)'
-        : track === 'eksternal_smp'
-          ? 'SD / MI'
-          : 'SMP / MTs (Eksternal)';
 
     setForm((prev) => {
       const nextRegistrationCode =
@@ -528,12 +554,34 @@ export function ApplicantFormModal({
             ? 'Media Sosial (IG / TikTok / YouTube)'
             : prev.infoSource;
 
+      const nextEnrollmentType = normalizeEnrollmentType(
+        prev.enrollmentType,
+        track
+      );
+      const nextTargetGrade = normalizeTargetGrade(
+        prev.targetGrade,
+        track,
+        nextEnrollmentType
+      );
+      const nextOriginLevel: OriginSchoolLevel =
+        track === 'internal_sma'
+          ? 'SMP IT (Internal)'
+          : track === 'eksternal_smp'
+            ? nextEnrollmentType === 'pindahan'
+              ? 'SMP / MTs (Eksternal)'
+              : 'SD / MI'
+            : nextEnrollmentType === 'pindahan'
+              ? 'SMA / MA (Eksternal)'
+              : 'SMP / MTs (Eksternal)';
+
       return {
         ...prev,
         registrationCode: nextRegistrationCode,
         track,
         targetLevel,
-        originSchoolLevel: defaultOriginLevel,
+        enrollmentType: nextEnrollmentType,
+        targetGrade: nextTargetGrade,
+        originSchoolLevel: nextOriginLevel,
         originClass:
           track === 'internal_sma'
             ? prev.originClass && prev.originClass !== '-'
@@ -826,6 +874,99 @@ export function ApplicantFormModal({
                 );
               })}
             </div>
+
+            {form.track !== 'internal_sma' && (
+              <div className="pt-2 grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div
+                  className={
+                    form.enrollmentType === 'pindahan'
+                      ? 'sm:col-span-7'
+                      : 'sm:col-span-12'
+                  }
+                >
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Tipe Pendaftar
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['reguler', 'pindahan'] as EnrollmentType[]).map((type) => {
+                      const active =
+                        normalizeEnrollmentType(
+                          form.enrollmentType,
+                          form.track
+                        ) === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => {
+                            const nextGrade = normalizeTargetGrade(
+                              form.targetGrade,
+                              form.track,
+                              type
+                            );
+                            const nextOriginSchoolLevel: OriginSchoolLevel =
+                              form.track === 'eksternal_smp'
+                                ? type === 'pindahan'
+                                  ? 'SMP / MTs (Eksternal)'
+                                  : 'SD / MI'
+                                : type === 'pindahan'
+                                  ? 'SMA / MA (Eksternal)'
+                                  : 'SMP / MTs (Eksternal)';
+                            setForm((prev) => ({
+                              ...prev,
+                              enrollmentType: type,
+                              targetGrade: nextGrade,
+                              originSchoolLevel: nextOriginSchoolLevel,
+                            }));
+                          }}
+                          className={`px-3 py-2 text-xs font-semibold rounded-lg border text-left transition-colors cursor-pointer ${
+                            active
+                              ? type === 'pindahan'
+                                ? 'bg-indigo-50 border-indigo-600 text-indigo-950'
+                                : 'bg-teal-50 border-teal-700 text-teal-950'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                          }`}
+                        >
+                          {ENROLLMENT_TYPE_LABELS[type]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {form.enrollmentType === 'pindahan' && (
+                  <div className="sm:col-span-5">
+                    <label
+                      htmlFor="applicant-target-grade"
+                      className="block text-xs font-semibold text-indigo-900 mb-1.5"
+                    >
+                      Kelas Tujuan *
+                    </label>
+                    <select
+                      id="applicant-target-grade"
+                      value={normalizeTargetGrade(
+                        form.targetGrade,
+                        form.track,
+                        'pindahan'
+                      )}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          targetGrade: e.target.value as TargetGrade,
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-sm font-semibold border border-indigo-300 rounded-lg bg-indigo-50/40 text-indigo-950 focus:outline-none focus:border-indigo-700"
+                    >
+                      {TRANSFER_GRADE_OPTIONS[form.targetLevel].map((grade) => (
+                        <option key={grade} value={grade}>
+                          {grade} ({form.targetLevel})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Section 2: Identitas Calon Santri */}
@@ -991,6 +1132,7 @@ export function ApplicantFormModal({
                 <option value="SMP IT (Internal)">SMP IT (Internal)</option>
                 <option value="SD / MI">SD / MI</option>
                 <option value="SMP / MTs (Eksternal)">SMP / MTs (Eksternal)</option>
+                <option value="SMA / MA (Eksternal)">SMA / MA (Eksternal)</option>
                 <option value="PKBM / Lainnya">PKBM / Lainnya</option>
               </select>
             </div>
@@ -1005,7 +1147,17 @@ export function ApplicantFormModal({
                 onChange={(e) =>
                   setForm({ ...form, originSchoolName: e.target.value })
                 }
-                placeholder="Nama SD / MI / SMP / MTs asal"
+                placeholder={
+                  form.track === 'internal_sma'
+                    ? 'SMP IT Ummul Quro'
+                    : form.enrollmentType === 'pindahan'
+                      ? form.track === 'eksternal_smp'
+                        ? 'Nama SMP/MTs Asal'
+                        : 'Nama SMA/MA Asal'
+                      : form.track === 'eksternal_smp'
+                        ? 'Nama SD / MI asal'
+                        : 'Nama SMP / MTs asal'
+                }
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-700"
                 required
               />

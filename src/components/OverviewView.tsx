@@ -25,6 +25,7 @@ import {
   computeReRegistrationDocsProgress,
   DEFAULT_ACADEMIC_YEAR,
   formatRupiah,
+  getTransferBadgeLabel,
   LEAD_CATEGORY_LABELS,
   Lead,
   LeadCategory,
@@ -1820,6 +1821,13 @@ export function OverviewView({
                         <div className="font-semibold text-slate-900">
                           {item.fullName}
                         </div>
+                        {getTransferBadgeLabel(item) && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-md">
+                              {getTransferBadgeLabel(item)}
+                            </span>
+                          </div>
+                        )}
                         <div className="text-xs text-slate-500 mt-0.5">
                           {item.gender} · {item.targetLevel} (
                           {item.track === 'internal_sma'
@@ -2316,6 +2324,11 @@ export function OverviewView({
                         <span className="text-sm font-semibold text-slate-900">
                           {item.fullName}
                         </span>
+                        {getTransferBadgeLabel(item) && (
+                          <span className="inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-md">
+                            {getTransferBadgeLabel(item)}
+                          </span>
+                        )}
                         <span className="text-xs font-mono tabular-nums text-slate-500">
                           {item.registrationCode} · {item.gender}
                         </span>

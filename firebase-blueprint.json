@@ -40,6 +40,16 @@
           "enum": ["SMP IT", "SMA IT"],
           "description": "Jenjang pendidikan tujuan."
         },
+        "enrollmentType": {
+          "type": "string",
+          "enum": ["reguler", "pindahan"],
+          "description": "Tipe pendaftar eksternal: reguler (kelas awal) atau pindahan (mutasi)."
+        },
+        "targetGrade": {
+          "type": "string",
+          "enum": ["Kelas 7", "Kelas 8", "Kelas 9", "Kelas 10", "Kelas 11", "Kelas 12"],
+          "description": "Tingkat kelas tujuan untuk penempatan santri aktif (Kelas 8/9 SMP atau Kelas 11/12 SMA untuk pindahan)."
+        },
         "originClass": {
           "type": "string",
           "maxLength": 40,
@@ -64,7 +74,7 @@
         },
         "originSchoolLevel": {
           "type": "string",
-          "enum": ["SD / MI", "SMP IT (Internal)", "SMP / MTs (Eksternal)", "PKBM / Lainnya"],
+          "enum": ["SD / MI", "SMP IT (Internal)", "SMP / MTs (Eksternal)", "SMA / MA (Eksternal)", "PKBM / Lainnya"],
           "description": "Jenjang asal sekolah sebelumnya."
         },
         "originSchoolName": {
