@@ -14,6 +14,10 @@ import {
   GradeLevel,
 } from '../types/santri';
 import {
+  getAcademicYearStart,
+  PAIRED_CYCLE_SANTRI_MIN_START,
+} from '../services/academicYearService';
+import {
   sanitizeActiveStudentPayload,
   sanitizeAlumniPayload,
 } from './santriValidation';
@@ -148,21 +152,23 @@ function buildAlumniPayloadFromActive(
   });
 }
 
-function buildStudentPayloadFromPsb(
+export function buildStudentPayloadFromPsb(
   app: Applicant,
   targetAcademicYear: string,
   matchedSourceStudent: ActiveStudent | undefined,
-  usedNisSet: Set<string>
+  usedNisSet: Set<string>,
+  overrideGradeLevel?: GradeLevel
 ): ActiveStudentFormInput {
   const isSmp = app.track === 'eksternal_smp';
   const unitLevel = isSmp ? 'SMP IT' : 'SMA IT';
   const enrollmentType = normalizeEnrollmentType(app.enrollmentType, app.track);
   const isTransfer = isTransferApplicant(app);
-  const gradeLevel: GradeLevel = normalizeTargetGrade(
+  const defaultGradeLevel: GradeLevel = normalizeTargetGrade(
     app.targetGrade,
     app.track,
     enrollmentType
   );
+  const gradeLevel: GradeLevel = overrideGradeLevel || defaultGradeLevel;
   const gradeNumber = gradeLevel.replace(/\D/g, '') || (isSmp ? '7' : '10');
   const className = isTransfer
     ? `${gradeNumber} ${app.gender} (Pindahan)`
@@ -477,4 +483,188 @@ export function clearLastPromotionRollback(): void {
     // ignore
   }
 }
+
+export const LEGACY_PSB_IMPORT_MAX_START_YEAR = PAIRED_CYCLE_SANTRI_MIN_START; // 2026 (TA 2026/2027 ke bawah)
+
+export type LegacyGradeMode = 'auto' | 'Kelas 7' | 'Kelas 8' | 'Kelas 9';
+
+export interface LegacyPsbImportOptions {
+  /** Override penempatan kelas SMP IT per TA (default: 'auto' → Kelas 7 reguler / Kelas 8-9 pindahan). */
+  smpGradeOverrideByYear?: Record<string, LegacyGradeMode>;
+  /** Sertakan pendaftar SMA IT (Internal/Eksternal) TA <= 2026/2027 jika ada. Default: false (khusus SMP IT Kelas 7-9). */
+  includeSma?: boolean;
+}
+
+export interface LegacyPsbImportYearSummary {
+  academicYear: string;
+  readyCount: number;
+  skippedCount: number;
+  smpCount: number;
+  smaCount: number;
+  gradeCounts: Record<string, number>;
+}
+
+export interface LegacyPsbImportPlan {
+  items: Array<{
+    applicant: Applicant;
+    targetAcademicYear: string;
+    payload: ActiveStudentFormInput;
+  }>;
+  byYear: LegacyPsbImportYearSummary[];
+  skippedExistingCount: number;
+  excludedFutureCount: number;
+  excludedSmaCount: number;
+  totalCandidateCount: number;
+}
+
+export function isLegacyPsbYear(academicYear: string): boolean {
+  const start = getAcademicYearStart(academicYear);
+  return start !== null && start <= LEGACY_PSB_IMPORT_MAX_START_YEAR;
+}
+
+/**
+ * Menyusun rencana pemindahan pendaftar PSB berstatus "diterima" dari TA 2026/2027
+ * dan TA sebelumnya ke data Santri Aktif di TA yang SAMA (tanpa membawa PSB TA 2027/2028+).
+ */
+export function buildLegacyPsbToSantriPlan(
+  allApplicants: Applicant[],
+  allStudents: ActiveStudent[],
+  options: LegacyPsbImportOptions = {}
+): LegacyPsbImportPlan {
+  const includeSma = Boolean(options.includeSma);
+  const gradeOverrides = options.smpGradeOverrideByYear || {};
+
+  // Deduplikasi per TA tujuan (karena setiap santri masuk ke TA yang sama dengan TA PSB-nya).
+  const nisByYear = new Map<string, Set<string>>();
+  const sourceAppIdByYear = new Map<string, Set<string>>();
+  const namePhoneByYear = new Map<string, Set<string>>();
+
+  const ensureYearSets = (yr: string) => {
+    let nis = nisByYear.get(yr);
+    let srcIds = sourceAppIdByYear.get(yr);
+    let np = namePhoneByYear.get(yr);
+    if (!nis) {
+      nis = new Set<string>();
+      srcIds = new Set<string>();
+      np = new Set<string>();
+      for (const s of allStudents) {
+        if (s.academicYear !== yr) continue;
+        nis.add(s.nis.toUpperCase());
+        if (s.sourceApplicantId) srcIds.add(s.sourceApplicantId);
+        np.add(`${normalizeKey(s.fullName)}|${normalizePhoneDigits(s.guardianPhone)}`);
+      }
+      nisByYear.set(yr, nis);
+      sourceAppIdByYear.set(yr, srcIds!);
+      namePhoneByYear.set(yr, np!);
+    }
+    return { nis, srcIds: srcIds!, np: np! };
+  };
+
+  let excludedFutureCount = 0;
+  let excludedSmaCount = 0;
+  let skippedExistingCount = 0;
+  let totalCandidateCount = 0;
+
+  const yearStats = new Map<string, LegacyPsbImportYearSummary>();
+  const ensureYearSummary = (yr: string) => {
+    let sum = yearStats.get(yr);
+    if (!sum) {
+      sum = {
+        academicYear: yr,
+        readyCount: 0,
+        skippedCount: 0,
+        smpCount: 0,
+        smaCount: 0,
+        gradeCounts: {},
+      };
+      yearStats.set(yr, sum);
+    }
+    return sum;
+  };
+
+  const acceptedSorted = allApplicants
+    .filter((a) => a.status === 'diterima')
+    .sort((a, b) => {
+      const ya = getAcademicYearStart(a.academicYear) ?? 0;
+      const yb = getAcademicYearStart(b.academicYear) ?? 0;
+      if (ya !== yb) return ya - yb;
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+  const items: LegacyPsbImportPlan['items'] = [];
+
+  for (const app of acceptedSorted) {
+    const startYear = getAcademicYearStart(app.academicYear);
+    if (startYear === null) continue;
+
+    // Wajib kecualikan TA 2027/2028 dan selanjutnya.
+    if (startYear > LEGACY_PSB_IMPORT_MAX_START_YEAR) {
+      excludedFutureCount += 1;
+      continue;
+    }
+
+    const isSmp = app.track === 'eksternal_smp';
+    if (!isSmp && !includeSma) {
+      excludedSmaCount += 1;
+      continue;
+    }
+
+    totalCandidateCount += 1;
+    const targetYr = app.academicYear;
+    const summary = ensureYearSummary(targetYr);
+    const { nis, srcIds, np } = ensureYearSets(targetYr);
+    const npKey = `${normalizeKey(app.fullName)}|${normalizePhoneDigits(app.parentPhone)}`;
+
+    if (srcIds.has(app.id) || np.has(npKey)) {
+      skippedExistingCount += 1;
+      summary.skippedCount += 1;
+      continue;
+    }
+
+    let overrideGrade: GradeLevel | undefined;
+    if (isSmp) {
+      const mode = gradeOverrides[targetYr] || 'auto';
+      if (mode !== 'auto') {
+        overrideGrade = mode;
+      }
+    }
+
+    srcIds.add(app.id);
+    np.add(npKey);
+
+    const payload = buildStudentPayloadFromPsb(
+      app,
+      targetYr,
+      undefined,
+      nis,
+      overrideGrade
+    );
+
+    items.push({
+      applicant: app,
+      targetAcademicYear: targetYr,
+      payload,
+    });
+
+    summary.readyCount += 1;
+    if (payload.unitLevel === 'SMP IT') summary.smpCount += 1;
+    else summary.smaCount += 1;
+    summary.gradeCounts[payload.gradeLevel] =
+      (summary.gradeCounts[payload.gradeLevel] || 0) + 1;
+  }
+
+  const byYear = Array.from(yearStats.values()).sort((a, b) =>
+    a.academicYear.localeCompare(b.academicYear)
+  );
+
+  return {
+    items,
+    byYear,
+    skippedExistingCount,
+    excludedFutureCount,
+    excludedSmaCount,
+    totalCandidateCount,
+  };
+}
+
 

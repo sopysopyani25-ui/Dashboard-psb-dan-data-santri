@@ -21,6 +21,8 @@ interface SantriOverviewViewProps {
   onNavigateTab: (tab: SantriActiveTab) => void;
   onOpenNewStudent: (unitLevel?: 'SMP IT' | 'SMA IT') => void;
   onOpenPromotion?: () => void;
+  legacyImportCount?: number;
+  onOpenLegacyImport?: () => void;
   onOpenAlumniPortal?: () => void;
   readOnly?: boolean;
 }
@@ -107,6 +109,8 @@ export function SantriOverviewView({
   onNavigateTab,
   onOpenNewStudent,
   onOpenPromotion,
+  legacyImportCount = 0,
+  onOpenLegacyImport,
   onOpenAlumniPortal,
   readOnly = false,
 }: SantriOverviewViewProps) {
@@ -246,6 +250,25 @@ export function SantriOverviewView({
         </div>
       )}
 
+      {!readOnly && onOpenLegacyImport && legacyImportCount > 0 && (
+        <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="text-xs text-teal-950 leading-relaxed">
+            <span className="font-bold">
+              Ditemukan {legacyImportCount} santri PSB Diterima (TA ≤ 2026/2027)
+            </span>{' '}
+            yang belum masuk ke Data Santri Aktif. Pindahkan sekarang ke <strong>TA yang sama</strong> sebagai SMP IT Kelas 7–9 (data PSB TA 2027/2028 ke atas tidak ikut dibawa).
+          </div>
+          <button
+            type="button"
+            onClick={onOpenLegacyImport}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-semibold rounded-lg hover:bg-teal-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <span>Pindahkan ke Santri Aktif</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Year Pairing & Promotion Quick Action Strip */}
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-slate-600 leading-relaxed">
@@ -296,6 +319,18 @@ export function SantriOverviewView({
             >
               <Award className="w-3.5 h-3.5 text-amber-700" />
               <span>Buka Data Alumni ({alumniCount})</span>
+            </button>
+          )}
+          {!readOnly && onOpenLegacyImport && (
+            <button
+              type="button"
+              onClick={onOpenLegacyImport}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-teal-300 text-teal-800 text-xs font-semibold rounded-lg hover:bg-teal-50 transition-colors cursor-pointer"
+            >
+              <span>
+                Impor PSB ≤ 2026/2027
+                {legacyImportCount > 0 ? ` (${legacyImportCount})` : ''}
+              </span>
             </button>
           )}
           {!readOnly && onOpenPromotion && (

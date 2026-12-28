@@ -21,6 +21,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GradePromotionModal } from './components/GradePromotionModal';
 import { LeadFormModal } from './components/LeadFormModal';
 import { LeadsView } from './components/LeadsView';
+import { LegacyPsbImportModal } from './components/LegacyPsbImportModal';
 import { LoginScreen, ReportPinGateScreen } from './components/LoginScreen';
 import {
   loadMasukBasis,
@@ -166,7 +167,9 @@ import {
   SantriActiveTab,
 } from './types/santri';
 import {
+  buildLegacyPsbToSantriPlan,
   clearLastPromotionRollback,
+  LegacyPsbImportPlan,
   loadLastPromotionRollback,
   PromotionPlan,
   PromotionRollbackRecord,
@@ -305,6 +308,7 @@ function DashboardShell() {
   const [alumniModalOpen, setAlumniModalOpen] = useState(false);
   const [editingAlumni, setEditingAlumni] = useState<Alumni | null>(null);
   const [promotionModalOpen, setPromotionModalOpen] = useState(false);
+  const [legacyImportModalOpen, setLegacyImportModalOpen] = useState(false);
 
   // Delete Modal State
   const [deleteTarget, setDeleteTarget] = useState<
@@ -684,6 +688,11 @@ function DashboardShell() {
   const scopedExternalLeadSyncPlan = useMemo(
     () => computeExternalApplicantLeadSyncPlan(scopedApplicants, scopedLeads),
     [scopedApplicants, scopedLeads]
+  );
+
+  const legacyPsbImportPlan = useMemo(
+    () => buildLegacyPsbToSantriPlan(applicants, students),
+    [applicants, students]
   );
 
   useEffect(() => {
@@ -1414,6 +1423,73 @@ function DashboardShell() {
     }
 
     return res;
+  };
+
+  const handleExecuteLegacyImport = async (plan: LegacyPsbImportPlan) => {
+    if (!isAdmin) {
+      throw new Error('Hanya Admin yang dapat memindahkan data PSB ke Santri Aktif.');
+    }
+    const yearsPopulated = Array.from(
+      new Set(plan.items.map((item) => item.targetAcademicYear))
+    ).sort((a, b) => a.localeCompare(b));
+
+    const promoPlan: PromotionPlan = {
+      promotedStudents: [],
+      graduatedAlumni: [],
+      importedFromPsb: plan.items.map((item) => ({
+        applicant: item.applicant,
+        payload: item.payload,
+      })),
+      skippedStudentsCount: 0,
+      skippedAlumniCount: 0,
+      skippedPsbCount: plan.skippedExistingCount,
+    };
+
+    const res =
+      isCloudMode && user
+        ? await executeCloudPromotionAndImport(
+            promoPlan,
+            user.uid,
+            user.email || 'tu@ummulquro.sch.id'
+          )
+        : executeLocalPromotionAndImport(promoPlan, taConfig.teamName);
+
+    if (!isCloudMode) {
+      refreshLocalState();
+    }
+
+    if (res.createdStudentIds.length > 0) {
+      const record: PromotionRollbackRecord = {
+        mode: isCloudMode ? 'cloud' : 'local',
+        sourceYear: 'PSB ≤ 2026/2027',
+        targetYear: yearsPopulated.join(', '),
+        previousActiveYear: taConfig.activeYear,
+        createdStudentIds: res.createdStudentIds,
+        createdAlumniIds: [],
+        promotedCount: 0,
+        graduatedCount: 0,
+        importedPsbCount: res.importedPsbCount,
+        executedAtIso: new Date().toISOString(),
+      };
+      saveLastPromotionRollback(record);
+      setLastPromotionRollback(record);
+    }
+
+    if (yearsPopulated.length > 0) {
+      const updatedConfig = saveAcademicYearConfig({
+        ...taConfig,
+        years: sortAcademicYears([...taConfig.years, ...yearsPopulated]),
+      });
+      setTaConfig(updatedConfig);
+      if (isCloudMode && isAdmin) {
+        saveCloudWorkspaceSettings(updatedConfig).catch(() => {});
+      }
+    }
+
+    return {
+      importedCount: res.importedPsbCount,
+      yearsPopulated,
+    };
   };
 
   const handleRollbackPromotion = async (record: PromotionRollbackRecord) => {
@@ -2151,6 +2227,10 @@ function DashboardShell() {
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
                       onOpenAlumniPortal={() => switchPortal('alumni')}
+                      legacyImportCount={legacyPsbImportPlan.items.length}
+                      onOpenLegacyImport={
+                        isAdmin ? () => setLegacyImportModalOpen(true) : undefined
+                      }
                       onOpenPromotion={
                         canManagePromotion
                           ? () => setPromotionModalOpen(true)
@@ -2257,6 +2337,19 @@ function DashboardShell() {
             onClose={() => setPromotionModalOpen(false)}
             onExecute={handleExecutePromotion}
             onRollback={handleRollbackPromotion}
+          />
+
+          <LegacyPsbImportModal
+            open={legacyImportModalOpen}
+            allApplicants={applicants}
+            allStudents={students}
+            onClose={() => setLegacyImportModalOpen(false)}
+            onExecute={handleExecuteLegacyImport}
+            onGoToSantriYear={(yr) => {
+              setActivePortal('santri');
+              setSantriTab('overview');
+              setSantriYearOverride(yr);
+            }}
           />
 
           <AcademicYearModal
