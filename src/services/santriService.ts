@@ -20,6 +20,7 @@ import {
   ActiveStudentFormInput,
   Alumni,
   AlumniFormInput,
+  cleanParentOccupation,
 } from '../types/santri';
 import { PromotionPlan } from '../utils/promotionPlanner';
 import {
@@ -61,7 +62,7 @@ export function subscribeActiveStudents(
           academicYear: data.academicYear || DEFAULT_ACADEMIC_YEAR,
           originSchool: data.originSchool || 'Sekolah Asal Belum Diisi',
           originSchoolAddress: data.originSchoolAddress || '-',
-          parentOccupation: data.parentOccupation || 'Lainnya',
+          parentOccupation: cleanParentOccupation(data.parentOccupation),
           siblingFollowUpStatus: data.siblingFollowUpStatus || 'tidak_ada',
           siblingName: data.siblingName || '',
           siblingEducationLevel: data.siblingEducationLevel || '',

@@ -126,6 +126,7 @@ export function Sidebar({
       count: santriCounts.totalAll,
       Icon: Users,
     },
+    { id: 'analytics', label: 'Laporan & Analitik', Icon: BarChart3 },
   ];
 
   const alumniNavItems: Array<{

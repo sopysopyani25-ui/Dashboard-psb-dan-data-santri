@@ -54,9 +54,6 @@ export function validateActiveStudentInput(
   if (sanitizePhone(input.guardianPhone).length < 6) {
     return 'Nomor WhatsApp wali minimal 6 digit.';
   }
-  if (input.parentOccupation.trim().length < 2) {
-    return 'Profesi / pekerjaan orang tua wajib diisi.';
-  }
   if (
     input.siblingFollowUpStatus !== 'tidak_ada' &&
     input.siblingName.trim().length < 2

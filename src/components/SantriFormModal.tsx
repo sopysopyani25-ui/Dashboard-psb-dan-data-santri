@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { formatFirestoreErrorForUi } from '../firebase';
 import {
@@ -12,6 +12,7 @@ import {
 import {
   ActiveStudent,
   ActiveStudentFormInput,
+  cleanParentOccupation,
   GradeLevel,
   PARENT_OCCUPATION_OPTIONS,
   SIBLING_EDUCATION_OPTIONS,
@@ -31,6 +32,7 @@ interface SantriFormModalProps {
   defaultUnit?: TargetLevel;
   availableYears: string[];
   defaultAcademicYear: string;
+  focusSection?: 'sibling' | null;
   onClose: () => void;
   onSubmit: (data: ActiveStudentFormInput) => Promise<void>;
 }
@@ -55,7 +57,7 @@ function buildInitial(
       originSchoolAddress: editing.originSchoolAddress,
       guardianName: editing.guardianName,
       guardianPhone: editing.guardianPhone,
-      parentOccupation: editing.parentOccupation,
+      parentOccupation: cleanParentOccupation(editing.parentOccupation),
       siblingFollowUpStatus: editing.siblingFollowUpStatus || 'tidak_ada',
       siblingName: editing.siblingName || '',
       siblingEducationLevel: editing.siblingEducationLevel || '',
@@ -93,6 +95,7 @@ export function SantriFormModal({
   defaultUnit = 'SMP IT',
   availableYears,
   defaultAcademicYear,
+  focusSection = null,
   onClose,
   onSubmit,
 }: SantriFormModalProps) {
@@ -102,6 +105,8 @@ export function SantriFormModal({
   const [customOccupationMode, setCustomOccupationMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [highlightSibling, setHighlightSibling] = useState(false);
+  const siblingSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -114,8 +119,25 @@ export function SantriFormModal({
         )
       );
       setError(null);
+      if (focusSection === 'sibling') {
+        setHighlightSibling(true);
+        const scrollTimer = window.setTimeout(() => {
+          siblingSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+        }, 80);
+        const clearTimer = window.setTimeout(() => {
+          setHighlightSibling(false);
+        }, 2000);
+        return () => {
+          window.clearTimeout(scrollTimer);
+          window.clearTimeout(clearTimer);
+        };
+      }
+      setHighlightSibling(false);
     }
-  }, [open, editingStudent, defaultUnit, defaultAcademicYear]);
+  }, [open, editingStudent, defaultUnit, defaultAcademicYear, focusSection]);
 
   if (!open) return null;
 
@@ -401,7 +423,6 @@ export function SantriFormModal({
                 <div className="flex gap-1.5">
                   <input
                     type="text"
-                    required
                     value={form.parentOccupation}
                     onChange={(e) =>
                       setForm({ ...form, parentOccupation: e.target.value })
@@ -415,7 +436,7 @@ export function SantriFormModal({
                       setCustomOccupationMode(false);
                       setForm({
                         ...form,
-                        parentOccupation: PARENT_OCCUPATION_OPTIONS[2],
+                        parentOccupation: '',
                       });
                     }}
                     className="px-2 py-1 text-xs text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer shrink-0"
@@ -426,9 +447,11 @@ export function SantriFormModal({
               ) : (
                 <select
                   value={
-                    PARENT_OCCUPATION_OPTIONS.includes(form.parentOccupation)
-                      ? form.parentOccupation
-                      : '__custom__'
+                    !form.parentOccupation
+                      ? ''
+                      : PARENT_OCCUPATION_OPTIONS.includes(form.parentOccupation)
+                        ? form.parentOccupation
+                        : '__custom__'
                   }
                   onChange={(e) => {
                     if (e.target.value === '__custom__') {
@@ -440,6 +463,7 @@ export function SantriFormModal({
                   }}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
+                  <option value="">— Belum diisi —</option>
                   {PARENT_OCCUPATION_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -468,7 +492,14 @@ export function SantriFormModal({
           </div>
 
           {/* Data Saudara Kandung untuk Follow Up PSB Tahun Ke Depan */}
-          <div className="p-4 bg-sky-50/60 border border-sky-200 rounded-xl space-y-3.5">
+          <div
+            ref={siblingSectionRef}
+            className={`p-4 bg-sky-50/60 border rounded-xl space-y-3.5 transition-all ${
+              highlightSibling
+                ? 'border-sky-500 ring-2 ring-sky-300'
+                : 'border-sky-200'
+            }`}
+          >
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wide text-sky-900">
                 Data Saudara Kandung (Follow Up PSB Tahun Ke Depan)

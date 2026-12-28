@@ -4,6 +4,7 @@ import { Gender } from '../types/psb';
 import {
   ActiveStudent,
   ALL_GRADES,
+  cleanParentOccupation,
   GradeLevel,
   SIBLING_FOLLOWUP_LABELS,
   SiblingFollowUpStatus,
@@ -12,12 +13,57 @@ import {
 } from '../types/santri';
 import { exportSantriCsv } from './SantriOverviewView';
 
+function summarizeSiblingBadge(item: ActiveStudent): {
+  label: string;
+  title: string;
+  toneClass: string;
+} | null {
+  const rawName = (item.siblingName || '').trim();
+  const hasRecord =
+    item.siblingFollowUpStatus !== 'tidak_ada' || rawName.length > 0;
+  if (!hasRecord) return null;
+
+  const nameParts = rawName
+    .split(/[,;|/]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const firstFull = nameParts[0] || 'Saudara';
+  const shortName = firstFull.split(/\s+/)[0] || firstFull;
+
+  const noteExtraMatches = (item.siblingNotes || '').match(/Adik #\d+:/gi);
+  const extraCount =
+    Math.max(0, nameParts.length - 1) +
+    (noteExtraMatches ? noteExtraMatches.length : 0);
+
+  const targetYear = (item.siblingTargetYear || '').trim();
+  const pieces = [shortName];
+  if (targetYear) {
+    pieces.push(`TA ${targetYear}`);
+  }
+  const baseLabel = pieces.join(' • ');
+  const label = extraCount > 0 ? `${baseLabel} +${extraCount} lainnya` : baseLabel;
+
+  const statusLabel = SIBLING_FOLLOWUP_LABELS[item.siblingFollowUpStatus];
+  const title = `${statusLabel}${rawName ? ` — ${rawName}` : ''}${
+    targetYear ? ` (Target TA ${targetYear})` : ''
+  }. Klik untuk lihat detail lengkap.`;
+
+  const toneClass =
+    item.siblingFollowUpStatus === 'potensial_psb'
+      ? 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+      : item.siblingFollowUpStatus === 'sudah_difollow_up'
+        ? 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
+        : 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100';
+
+  return { label, title, toneClass };
+}
+
 interface SantriTableViewProps {
   mode: 'smp' | 'sma' | 'all';
   students: ActiveStudent[];
   activeYear: string;
   onAddNew: (defaultUnit?: 'SMP IT' | 'SMA IT') => void;
-  onEdit: (student: ActiveStudent) => void;
+  onEdit: (student: ActiveStudent, focusSection?: 'sibling') => void;
   onDelete: (student: ActiveStudent) => void;
   onOpenPromotion?: () => void;
   readOnly?: boolean;
@@ -55,7 +101,7 @@ export function SantriTableView({
     return Array.from(
       new Set(
         baseList
-          .map((s) => s.parentOccupation.trim())
+          .map((s) => cleanParentOccupation(s.parentOccupation))
           .filter((val) => val.length > 0)
       )
     ).sort((a, b) => a.localeCompare(b));
@@ -80,7 +126,7 @@ export function SantriTableView({
       if (gradeFilter !== 'ALL' && s.gradeLevel !== gradeFilter) return false;
       if (
         occupationFilter !== 'ALL' &&
-        s.parentOccupation !== occupationFilter
+        cleanParentOccupation(s.parentOccupation) !== occupationFilter
       ) {
         return false;
       }
@@ -363,64 +409,56 @@ export function SantriTableView({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div className="font-medium text-slate-800">
                         {item.guardianName}
                       </div>
-                      <div className="text-xs font-semibold text-sky-800 mt-0.5">
-                        {item.parentOccupation}
-                      </div>
+                      {(() => {
+                        const occ = cleanParentOccupation(item.parentOccupation);
+                        return occ ? (
+                          <div className="text-xs font-semibold text-sky-800 mt-0.5">
+                            {occ}
+                          </div>
+                        ) : (
+                          <div className="text-xs font-normal text-slate-300 mt-0.5">
+                            -
+                          </div>
+                        );
+                      })()}
                       <div className="font-mono text-xs text-slate-500 mt-0.5 tabular-nums">
                         {item.guardianPhone}
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 max-w-[250px]">
-                      {item.siblingFollowUpStatus === 'tidak_ada' ? (
-                        <div className="space-y-1">
-                          <div className="text-xs text-slate-400">
-                            Belum ada data saudara
-                          </div>
-                          {!readOnly && (
-                            <button
-                              type="button"
-                              onClick={() => onEdit(item)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-800 hover:underline cursor-pointer"
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {(() => {
+                        const badge = summarizeSiblingBadge(item);
+                        if (!badge) {
+                          return (
+                            <span className="text-xs text-slate-300">-</span>
+                          );
+                        }
+                        if (readOnly) {
+                          return (
+                            <span
+                              title={badge.title}
+                              className={`inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold border rounded-full whitespace-nowrap ${badge.toneClass}`}
                             >
-                              <Plus className="w-3 h-3" />
-                              <span>Tambah Saudara</span>
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          <span
-                            className={`inline-block px-2 py-0.5 text-[11px] font-bold rounded ${
-                              item.siblingFollowUpStatus === 'potensial_psb'
-                                ? 'bg-amber-100 text-amber-900'
-                                : item.siblingFollowUpStatus === 'sudah_difollow_up'
-                                  ? 'bg-sky-100 text-sky-900'
-                                  : 'bg-emerald-100 text-emerald-900'
-                            }`}
+                              {badge.label}
+                            </span>
+                          );
+                        }
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item, 'sibling')}
+                            title={badge.title}
+                            className={`inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold border rounded-full whitespace-nowrap transition-colors cursor-pointer ${badge.toneClass}`}
                           >
-                            {SIBLING_FOLLOWUP_LABELS[item.siblingFollowUpStatus]}
-                          </span>
-                          <div className="text-xs font-semibold text-slate-900">
-                            {item.siblingName}
-                          </div>
-                          <div className="text-xs text-slate-600">
-                            {item.siblingEducationLevel || '-'}
-                            {item.siblingTargetYear
-                              ? ` · Target TA ${item.siblingTargetYear}`
-                              : ''}
-                          </div>
-                          {item.siblingNotes && (
-                            <div className="text-[11px] text-slate-500 leading-snug line-clamp-2">
-                              {item.siblingNotes}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                            {badge.label}
+                          </button>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">

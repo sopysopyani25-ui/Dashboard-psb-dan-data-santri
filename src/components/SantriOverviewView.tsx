@@ -5,6 +5,7 @@ import {
 } from '../services/academicYearService';
 import {
   ActiveStudent,
+  cleanParentOccupation,
   GradeLevel,
   SantriActiveTab,
   SIBLING_FOLLOWUP_LABELS,
@@ -170,7 +171,7 @@ export function SantriOverviewView({
     { occupation: string; smp: number; sma: number; total: number }
   >();
   for (const s of students) {
-    const occ = s.parentOccupation.trim() || 'Lainnya';
+    const occ = cleanParentOccupation(s.parentOccupation) || 'Belum Diisi';
     const current = occupationMap.get(occ) || {
       occupation: occ,
       smp: 0,

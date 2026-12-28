@@ -31,6 +31,7 @@ import {
 } from './components/OverviewView';
 import { PipelineView } from './components/PipelineView';
 import { PortalHub } from './components/PortalHub';
+import { SantriAnalyticsView } from './components/SantriAnalyticsView';
 import { SantriFormModal } from './components/SantriFormModal';
 import { SantriOverviewView } from './components/SantriOverviewView';
 import { SantriTableView } from './components/SantriTableView';
@@ -210,6 +211,7 @@ const SANTRI_VIEW_TITLES: Record<SantriActiveTab, string> = {
   smp: 'Data Santri Aktif SMP IT (Kelas 7–9)',
   sma: 'Data Santri Aktif SMA IT (Kelas 10–12)',
   all: 'Seluruh Data Santri SMP IT & SMA IT',
+  analytics: 'Laporan & Analitik Santri Aktif',
 };
 
 const ALUMNI_VIEW_TITLES: Record<AlumniActiveTab, string> = {
@@ -303,6 +305,7 @@ function DashboardShell() {
   const [santriModalOpen, setSantriModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<ActiveStudent | null>(null);
   const [defaultStudentUnit, setDefaultStudentUnit] = useState<TargetLevel>('SMP IT');
+  const [santriFocusSection, setSantriFocusSection] = useState<'sibling' | null>(null);
 
   // Alumni & Grade Promotion Modal State
   const [alumniModalOpen, setAlumniModalOpen] = useState(false);
@@ -1250,13 +1253,18 @@ function DashboardShell() {
     if (!isAdmin) return;
     setEditingStudent(null);
     setDefaultStudentUnit(unitLevel);
+    setSantriFocusSection(null);
     setSantriModalOpen(true);
   };
 
-  const handleOpenEditStudent = (student: ActiveStudent) => {
+  const handleOpenEditStudent = (
+    student: ActiveStudent,
+    focusSection?: 'sibling'
+  ) => {
     if (!isAdmin) return;
     setEditingStudent(student);
     setDefaultStudentUnit(student.unitLevel);
+    setSantriFocusSection(focusSection || null);
     setSantriModalOpen(true);
   };
 
@@ -2237,6 +2245,13 @@ function DashboardShell() {
                           : undefined
                       }
                     />
+                  ) : santriTab === 'analytics' ? (
+                    <SantriAnalyticsView
+                      students={scopedStudents}
+                      allStudents={students}
+                      activeYear={santriEffectiveYear}
+                      loading={loadingData}
+                    />
                   ) : (
                     <SantriTableView
                       mode={santriTab}
@@ -2310,7 +2325,11 @@ function DashboardShell() {
             defaultUnit={defaultStudentUnit}
             availableYears={availableYears}
             defaultAcademicYear={defaultSantriFormYear}
-            onClose={() => setSantriModalOpen(false)}
+            focusSection={santriFocusSection}
+            onClose={() => {
+              setSantriModalOpen(false);
+              setSantriFocusSection(null);
+            }}
             onSubmit={handleSaveStudent}
           />
 

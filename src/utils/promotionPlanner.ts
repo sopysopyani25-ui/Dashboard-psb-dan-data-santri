@@ -11,6 +11,7 @@ import {
   ActiveStudentFormInput,
   Alumni,
   AlumniFormInput,
+  cleanParentOccupation,
   GradeLevel,
 } from '../types/santri';
 import {
@@ -233,8 +234,9 @@ export function buildStudentPayloadFromPsb(
     guardianName: app.parentName || matchedSourceStudent?.guardianName || '-',
     guardianPhone:
       app.parentPhone || matchedSourceStudent?.guardianPhone || '0812000000',
-    parentOccupation:
-      matchedSourceStudent?.parentOccupation || 'Belum Diisi (Impor PSB)',
+    parentOccupation: cleanParentOccupation(
+      matchedSourceStudent?.parentOccupation
+    ),
     siblingFollowUpStatus:
       validSiblings.length > 0
         ? 'potensial_psb'

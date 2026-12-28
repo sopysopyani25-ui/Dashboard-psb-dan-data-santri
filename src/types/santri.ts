@@ -129,5 +129,15 @@ export const SIBLING_EDUCATION_OPTIONS: string[] = [
   'SMP / MTs Kelas 9',
 ];
 
-export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all';
+export const LEGACY_UNFILLED_OCCUPATION = 'Belum Diisi (Impor PSB)';
+
+export function cleanParentOccupation(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed.toLowerCase() === LEGACY_UNFILLED_OCCUPATION.toLowerCase()) {
+    return '';
+  }
+  return trimmed;
+}
+
+export type SantriActiveTab = 'overview' | 'smp' | 'sma' | 'all' | 'analytics';
 export type AlumniActiveTab = 'all' | 'sma' | 'smp';
