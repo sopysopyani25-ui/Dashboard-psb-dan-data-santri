@@ -1178,6 +1178,7 @@ export function OverviewView({
         applicants={applicants}
         activeYear={activeYear}
         availableYears={availableYears}
+        onInspectApplicants={setRekapShortcut}
       />
 
       {/* REKAP INTERNAL IX SMP — Structured Matrix */}
@@ -2340,6 +2341,11 @@ export function OverviewView({
                           : ` · ${item.originSchoolName}`}
                         {' · '}
                         Wali: {item.parentName} ({item.parentPhone})
+                        {item.registrationDate ? (
+                          <span className="text-slate-500 font-mono tabular-nums">
+                            {' · '}Tgl daftar: {item.registrationDate}
+                          </span>
+                        ) : null}
                       </div>
                       {(item.status === 'ragu' ||
                         item.status === 'mengundurkan_diri') &&

@@ -6,6 +6,12 @@ interface MonthlyRegistrationRecapProps {
   applicants: Applicant[];
   activeYear: string;
   availableYears?: string[];
+  onInspectApplicants?: (payload: {
+    title: string;
+    subtitle: string;
+    navigateTo: 'internal' | 'external';
+    items: Applicant[];
+  }) => void;
 }
 
 const MONTH_SHORT_ID = [
@@ -68,6 +74,7 @@ interface MonthBucket {
   externalProses: number;
   externalMundur: number;
   externalNetActive: number;
+  items: Applicant[];
 }
 
 function parseTaStartYear(ta: string): number | null {
@@ -80,6 +87,7 @@ export function MonthlyRegistrationRecap({
   applicants,
   activeYear,
   availableYears = [],
+  onInspectApplicants,
 }: MonthlyRegistrationRecapProps) {
   const preferredMode = useMemo(() => {
     const activeStart = parseTaStartYear(activeYear);
@@ -260,6 +268,7 @@ export function MonthlyRegistrationRecap({
         externalProses,
         externalMundur,
         externalNetActive: externalTotal - externalMundur,
+        items,
       };
     });
   }, [applicants, effectiveMode]);
@@ -287,6 +296,7 @@ export function MonthlyRegistrationRecap({
     let externalProses = 0;
     let externalMundur = 0;
 
+    const periodItems: Applicant[] = [];
     for (const b of buckets) {
       total += b.total;
       internal += b.internalSma;
@@ -302,7 +312,12 @@ export function MonthlyRegistrationRecap({
       externalRagu += b.externalRagu;
       externalProses += b.externalProses;
       externalMundur += b.externalMundur;
+      periodItems.push(...b.items);
     }
+    const isProses = (a: Applicant) =>
+      a.status !== 'diterima' &&
+      a.status !== 'ragu' &&
+      a.status !== 'mengundurkan_diri';
     return {
       total,
       internal,
@@ -313,6 +328,8 @@ export function MonthlyRegistrationRecap({
       proses,
       mundur,
       netActive: total - mundur,
+      prosesItems: periodItems.filter(isProses),
+      raguItems: periodItems.filter((a) => a.status === 'ragu'),
       external: {
         total: externalTotal,
         eksSmp,
@@ -322,9 +339,21 @@ export function MonthlyRegistrationRecap({
         proses: externalProses,
         mundur: externalMundur,
         netActive: externalTotal - externalMundur,
+        prosesItems: periodItems.filter((a) => a.track !== 'internal_sma' && isProses(a)),
+        raguItems: periodItems.filter((a) => a.track !== 'internal_sma' && a.status === 'ragu'),
       },
     };
   }, [buckets]);
+
+  const inspectList = (
+    title: string,
+    subtitle: string,
+    items: Applicant[],
+    navigateTo: 'internal' | 'external' = 'external'
+  ) => {
+    if (!onInspectApplicants || items.length === 0) return;
+    onInspectApplicants({ title, subtitle, navigateTo, items });
+  };
 
   return (
     <section className="bg-white border border-slate-200 rounded-xl p-3 lg:px-4 lg:py-3 space-y-2.5">
@@ -382,11 +411,57 @@ export function MonthlyRegistrationRecap({
           <div className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 leading-tight">
             {periodSummary.external.total}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-            Aktif: {periodSummary.external.netActive}
-            {periodSummary.external.ragu > 0 ? ` · ${periodSummary.external.ragu} ragu` : ''}
-            {periodSummary.external.proses > 0 ? ` · ${periodSummary.external.proses} proses` : ''}
-            {periodSummary.external.mundur > 0 ? ` · ${periodSummary.external.mundur} mundur` : ''}
+          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums flex flex-wrap items-center gap-1">
+            <span>Aktif: {periodSummary.external.netActive}</span>
+            {periodSummary.external.ragu > 0 && (
+              <>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    inspectList(
+                      'Pendaftar Eksternal · Status Ragu',
+                      `${periodSummary.external.ragu} pendaftar pada periode ini`,
+                      periodSummary.external.raguItems,
+                      'external'
+                    )
+                  }
+                  className={
+                    onInspectApplicants
+                      ? 'underline decoration-dotted hover:text-slate-900 font-semibold cursor-pointer'
+                      : ''
+                  }
+                >
+                  {periodSummary.external.ragu} ragu
+                </button>
+              </>
+            )}
+            {periodSummary.external.proses > 0 && (
+              <>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    inspectList(
+                      'Pendaftar Eksternal · Masih Proses',
+                      `${periodSummary.external.proses} pendaftar berstatus Mendaftar / Tes Seleksi pada periode ini`,
+                      periodSummary.external.prosesItems,
+                      'external'
+                    )
+                  }
+                  className={
+                    onInspectApplicants
+                      ? 'underline decoration-dotted hover:text-slate-900 font-semibold cursor-pointer'
+                      : ''
+                  }
+                >
+                  {periodSummary.external.proses} proses
+                </button>
+              </>
+            )}
+            {periodSummary.external.mundur > 0 && (
+              <span>· {periodSummary.external.mundur} mundur</span>
+            )}
           </div>
         </div>
 
@@ -397,10 +472,60 @@ export function MonthlyRegistrationRecap({
           <div className="text-lg font-bold text-emerald-900 font-mono tabular-nums mt-0.5 leading-tight">
             {periodSummary.diterima}
           </div>
-          <div className="text-[11px] text-emerald-700 mt-0.5 tabular-nums">
-            {periodSummary.netActive === periodSummary.diterima
-              ? 'Semua pendaftar aktif sudah diterima'
-              : `Dari ${periodSummary.netActive} aktif (${periodSummary.ragu > 0 ? `${periodSummary.ragu} ragu` : ''}${periodSummary.ragu > 0 && periodSummary.proses > 0 ? ', ' : ''}${periodSummary.proses > 0 ? `${periodSummary.proses} proses` : ''})`}
+          <div className="text-[11px] text-emerald-700 mt-0.5 tabular-nums flex flex-wrap items-center gap-1">
+            {periodSummary.netActive === periodSummary.diterima ? (
+              <span>Semua pendaftar aktif sudah diterima</span>
+            ) : (
+              <>
+                <span>Dari {periodSummary.netActive} aktif (</span>
+                {periodSummary.ragu > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      inspectList(
+                        'Pendaftar · Status Ragu',
+                        `${periodSummary.ragu} pendaftar pada periode ini`,
+                        periodSummary.raguItems,
+                        periodSummary.raguItems.every((i) => i.track === 'internal_sma')
+                          ? 'internal'
+                          : 'external'
+                      )
+                    }
+                    className={
+                      onInspectApplicants
+                        ? 'underline decoration-dotted hover:text-emerald-950 font-semibold cursor-pointer'
+                        : ''
+                    }
+                  >
+                    {periodSummary.ragu} ragu
+                  </button>
+                )}
+                {periodSummary.ragu > 0 && periodSummary.proses > 0 && <span>,</span>}
+                {periodSummary.proses > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      inspectList(
+                        'Pendaftar · Masih Proses (Belum Diterima)',
+                        `${periodSummary.proses} pendaftar berstatus Mendaftar / Tes Seleksi pada periode ini`,
+                        periodSummary.prosesItems,
+                        periodSummary.prosesItems.every((i) => i.track === 'internal_sma')
+                          ? 'internal'
+                          : 'external'
+                      )
+                    }
+                    className={
+                      onInspectApplicants
+                        ? 'underline decoration-dotted hover:text-emerald-950 font-semibold cursor-pointer'
+                        : ''
+                    }
+                  >
+                    {periodSummary.proses} proses
+                  </button>
+                )}
+                <span>)</span>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -466,25 +591,150 @@ export function MonthlyRegistrationRecap({
                     }
                   >
                     <td className="sticky left-0 z-10 bg-white border-b border-r border-slate-200 py-2 px-3 font-semibold text-slate-800 whitespace-nowrap shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
-                      {b.longLabel}
+                      {b.total > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Pendaftar Bulan ${b.longLabel}`,
+                              `${b.total} pendaftar tercatat pada ${b.longLabel}`,
+                              b.items,
+                              b.items.every((i) => i.track === 'internal_sma')
+                                ? 'internal'
+                                : 'external'
+                            )
+                          }
+                          className="text-left text-teal-800 hover:text-teal-950 hover:underline cursor-pointer"
+                        >
+                          {b.longLabel}
+                        </button>
+                      ) : (
+                        b.longLabel
+                      )}
                     </td>
                     <td className="border-b border-r border-slate-200 py-2 px-3 text-center font-mono tabular-nums font-semibold">
-                      {b.internalSma}
+                      {b.internalSma > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Internal SMA · ${b.longLabel}`,
+                              `${b.internalSma} pendaftar pada ${b.longLabel}`,
+                              b.items.filter((i) => i.track === 'internal_sma'),
+                              'internal'
+                            )
+                          }
+                          className="hover:underline text-emerald-800 cursor-pointer"
+                        >
+                          {b.internalSma}
+                        </button>
+                      ) : (
+                        b.internalSma
+                      )}
                     </td>
                     <td className="border-b border-r border-slate-200 py-2 px-3 text-center font-mono tabular-nums font-semibold">
-                      {b.eksternalSmp}
+                      {b.eksternalSmp > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Eksternal SMP IT · ${b.longLabel}`,
+                              `${b.eksternalSmp} pendaftar pada ${b.longLabel}`,
+                              b.items.filter((i) => i.track === 'eksternal_smp'),
+                              'external'
+                            )
+                          }
+                          className="hover:underline text-sky-800 cursor-pointer"
+                        >
+                          {b.eksternalSmp}
+                        </button>
+                      ) : (
+                        b.eksternalSmp
+                      )}
                     </td>
                     <td className="border-b border-r border-slate-200 py-2 px-3 text-center font-mono tabular-nums font-semibold">
-                      {b.eksternalSma}
+                      {b.eksternalSma > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Eksternal SMA IT · ${b.longLabel}`,
+                              `${b.eksternalSma} pendaftar pada ${b.longLabel}`,
+                              b.items.filter((i) => i.track === 'eksternal_sma'),
+                              'external'
+                            )
+                          }
+                          className="hover:underline text-teal-800 cursor-pointer"
+                        >
+                          {b.eksternalSma}
+                        </button>
+                      ) : (
+                        b.eksternalSma
+                      )}
                     </td>
                     <td className="border-b border-r border-slate-200 py-2 px-3 text-center font-mono tabular-nums font-bold text-slate-900">
-                      {b.total}
+                      {b.total > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Total Masuk · ${b.longLabel}`,
+                              `${b.total} pendaftar tercatat pada ${b.longLabel}`,
+                              b.items,
+                              b.items.every((i) => i.track === 'internal_sma')
+                                ? 'internal'
+                                : 'external'
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {b.total}
+                        </button>
+                      ) : (
+                        b.total
+                      )}
                     </td>
                     <td className="border-b border-r border-slate-200 py-2 px-3 text-center font-mono tabular-nums font-semibold text-teal-700">
-                      {b.diterima}
+                      {b.diterima > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Diterima · ${b.longLabel}`,
+                              `${b.diterima} pendaftar diterima pada ${b.longLabel}`,
+                              b.items.filter((i) => i.status === 'diterima'),
+                              b.items.filter((i) => i.status === 'diterima').every((i) => i.track === 'internal_sma')
+                                ? 'internal'
+                                : 'external'
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {b.diterima}
+                        </button>
+                      ) : (
+                        b.diterima
+                      )}
                     </td>
                     <td className="border-b border-r border-slate-200 py-2 px-3 text-center font-mono tabular-nums text-red-600">
-                      {b.mengundurkanDiri}
+                      {b.mengundurkanDiri > 0 && onInspectApplicants ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            inspectList(
+                              `Mundur · ${b.longLabel}`,
+                              `${b.mengundurkanDiri} pendaftar mundur pada ${b.longLabel}`,
+                              b.items.filter((i) => i.status === 'mengundurkan_diri'),
+                              'external'
+                            )
+                          }
+                          className="hover:underline cursor-pointer"
+                        >
+                          {b.mengundurkanDiri}
+                        </button>
+                      ) : (
+                        b.mengundurkanDiri
+                      )}
                     </td>
                     <td className="border-b border-slate-200 py-2 px-3 text-center font-mono tabular-nums font-bold text-emerald-700">
                       {b.netActive}
