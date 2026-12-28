@@ -26,6 +26,12 @@ import {
   saveAllTargetsMap,
 } from './quotaService';
 import {
+  loadRombelConfig,
+  RombelConfig,
+  sanitizeRombelConfig,
+  saveRombelConfig,
+} from './rombelService';
+import {
   loadTuTariffs,
   sanitizeTuTariffConfig,
   saveTuTariffs,
@@ -71,7 +77,8 @@ export function subscribeCloudWorkspaceSettings(
   onUpdate: (
     taConfig: AcademicYearConfig,
     quotasMap: Record<string, PsbQuotaTargets>,
-    tuTariffs: TuTariffConfig
+    tuTariffs: TuTariffConfig,
+    rombelConfig: RombelConfig
   ) => void
 ) {
   const ref = doc(db, 'workspaceSettings', 'shared');
@@ -85,6 +92,7 @@ export function subscribeCloudWorkspaceSettings(
         teamName?: string;
         quotasJson?: string;
         tuTariffs?: Partial<TuTariffConfig>;
+        rombelConfigJson?: string;
       };
       try {
         const parsedYears = data.yearsJson
@@ -126,7 +134,13 @@ export function subscribeCloudWorkspaceSettings(
           ? saveTuTariffs(data.tuTariffs)
           : loadTuTariffs();
 
-        onUpdate(savedTa, quotasMap, tuTariffs);
+        let rombelConfig = loadRombelConfig();
+        if (data.rombelConfigJson) {
+          const parsedRombel = JSON.parse(data.rombelConfigJson);
+          rombelConfig = saveRombelConfig(parsedRombel);
+        }
+
+        onUpdate(savedTa, quotasMap, tuTariffs, rombelConfig);
       } catch {
         // Ignore malformed JSON gracefully
       }
@@ -140,7 +154,8 @@ export function subscribeCloudWorkspaceSettings(
 export async function saveCloudWorkspaceSettings(
   taConfig: AcademicYearConfig,
   quotasMap?: Record<string, PsbQuotaTargets>,
-  tuTariffs?: TuTariffConfig
+  tuTariffs?: TuTariffConfig,
+  rombelConfig?: RombelConfig
 ): Promise<void> {
   const cleanYears = sortAcademicYears([
     ...PRESET_ACADEMIC_YEARS,
@@ -168,6 +183,11 @@ export async function saveCloudWorkspaceSettings(
   if (tuTariffs !== undefined) {
     payload.tuTariffs = sanitizeTuTariffConfig(tuTariffs);
   }
+  if (rombelConfig !== undefined) {
+    payload.rombelConfigJson = JSON.stringify(
+      sanitizeRombelConfig(rombelConfig)
+    ).slice(0, 12000);
+  }
 
   try {
     await setDoc(doc(db, 'workspaceSettings', 'shared'), payload, {
@@ -193,6 +213,28 @@ export async function saveCloudTuTariffs(
     const msg = err instanceof Error ? err.message.toLowerCase() : '';
     if (msg.includes('not-found') || msg.includes('no document to update')) {
       await saveCloudWorkspaceSettings(taConfig, undefined, cleanTariffs);
+      return;
+    }
+    handleFirestoreError(err, OperationType.WRITE, SHARED_SETTINGS_PATH);
+  }
+}
+
+export async function saveCloudRombelConfig(
+  taConfig: AcademicYearConfig,
+  rombelConfig: RombelConfig
+): Promise<void> {
+  const clean = sanitizeRombelConfig(rombelConfig);
+  const rombelConfigJson = JSON.stringify(clean).slice(0, 12000);
+  const ref = doc(db, 'workspaceSettings', 'shared');
+  try {
+    await updateDoc(ref, {
+      rombelConfigJson,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('not-found') || msg.includes('no document to update')) {
+      await saveCloudWorkspaceSettings(taConfig, undefined, undefined, clean);
       return;
     }
     handleFirestoreError(err, OperationType.WRITE, SHARED_SETTINGS_PATH);

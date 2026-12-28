@@ -22,6 +22,14 @@ import {
   SMP_GRADES,
 } from '../types/santri';
 import {
+  formatRombelLabel,
+  getRombelsForGradeAndGender,
+  isUnassignedRombel,
+  loadRombelConfig,
+  RombelConfig,
+  UNASSIGNED_ROMBEL,
+} from '../services/rombelService';
+import {
   normalizeGradeForUnit,
   validateActiveStudentInput,
 } from '../utils/santriValidation';
@@ -32,6 +40,7 @@ interface SantriFormModalProps {
   defaultUnit?: TargetLevel;
   availableYears: string[];
   defaultAcademicYear: string;
+  rombelConfig?: RombelConfig;
   focusSection?: 'sibling' | null;
   onClose: () => void;
   onSubmit: (data: ActiveStudentFormInput) => Promise<void>;
@@ -73,7 +82,7 @@ function buildInitial(
     gender: 'Putra',
     unitLevel: defaultUnit,
     gradeLevel: defaultUnit === 'SMP IT' ? 'Kelas 7' : 'Kelas 10',
-    className: defaultUnit === 'SMP IT' ? '7A Ikhwan' : '10 IPA Ikhwan',
+    className: UNASSIGNED_ROMBEL,
     dormitoryRoom: '',
     originRegion: 'Kota Tasikmalaya',
     originSchool: '',
@@ -95,10 +104,12 @@ export function SantriFormModal({
   defaultUnit = 'SMP IT',
   availableYears,
   defaultAcademicYear,
+  rombelConfig,
   focusSection = null,
   onClose,
   onSubmit,
 }: SantriFormModalProps) {
+  const effectiveRombelConfig = rombelConfig || loadRombelConfig();
   const [form, setForm] = useState<ActiveStudentFormInput>(() =>
     buildInitial(editingStudent, defaultUnit, defaultAcademicYear)
   );
@@ -148,12 +159,29 @@ export function SantriFormModal({
     new Set([...availableYears, form.academicYear || DEFAULT_ACADEMIC_YEAR])
   ).sort((a, b) => a.localeCompare(b));
 
+  const compatibleRombels = getRombelsForGradeAndGender(
+    effectiveRombelConfig,
+    form.academicYear || defaultAcademicYear,
+    form.gradeLevel,
+    form.gender
+  );
+  const compatibleLabels = compatibleRombels.map(formatRombelLabel);
+
   const handleUnitChange = (nextUnit: TargetLevel) => {
     const nextGrade = normalizeGradeForUnit(nextUnit, form.gradeLevel);
+    const nextValidLabels = getRombelsForGradeAndGender(
+      effectiveRombelConfig,
+      form.academicYear || defaultAcademicYear,
+      nextGrade,
+      form.gender
+    ).map(formatRombelLabel);
     setForm((prev) => ({
       ...prev,
       unitLevel: nextUnit,
       gradeLevel: nextGrade,
+      className: nextValidLabels.includes(prev.className)
+        ? prev.className
+        : UNASSIGNED_ROMBEL,
     }));
   };
 
@@ -252,9 +280,22 @@ export function SantriFormModal({
               </label>
               <select
                 value={form.gender}
-                onChange={(e) =>
-                  setForm({ ...form, gender: e.target.value as Gender })
-                }
+                onChange={(e) => {
+                  const nextGender = e.target.value as Gender;
+                  const nextValidLabels = getRombelsForGradeAndGender(
+                    effectiveRombelConfig,
+                    form.academicYear || defaultAcademicYear,
+                    form.gradeLevel,
+                    nextGender
+                  ).map(formatRombelLabel);
+                  setForm((prev) => ({
+                    ...prev,
+                    gender: nextGender,
+                    className: nextValidLabels.includes(prev.className)
+                      ? prev.className
+                      : UNASSIGNED_ROMBEL,
+                  }));
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 <option value="Putra">Ikhwan (Putra)</option>
@@ -300,9 +341,22 @@ export function SantriFormModal({
               </label>
               <select
                 value={form.gradeLevel}
-                onChange={(e) =>
-                  setForm({ ...form, gradeLevel: e.target.value as GradeLevel })
-                }
+                onChange={(e) => {
+                  const nextGrade = e.target.value as GradeLevel;
+                  const nextValidLabels = getRombelsForGradeAndGender(
+                    effectiveRombelConfig,
+                    form.academicYear || defaultAcademicYear,
+                    nextGrade,
+                    form.gender
+                  ).map(formatRombelLabel);
+                  setForm((prev) => ({
+                    ...prev,
+                    gradeLevel: nextGrade,
+                    className: nextValidLabels.includes(prev.className)
+                      ? prev.className
+                      : UNASSIGNED_ROMBEL,
+                  }));
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 {gradeOptions.map((g) => (
@@ -315,18 +369,28 @@ export function SantriFormModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Rombel / Kelas
+                Rombel / Kelas ({form.gender === 'Putra' ? 'Ikhwan' : 'Akhwat'})
               </label>
-              <input
-                type="text"
-                required
-                value={form.className}
+              <select
+                value={form.className || UNASSIGNED_ROMBEL}
                 onChange={(e) =>
                   setForm({ ...form, className: e.target.value })
                 }
-                placeholder="7A Ikhwan / 10 IPA Akhwat"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value={UNASSIGNED_ROMBEL}>{UNASSIGNED_ROMBEL}</option>
+                {compatibleLabels.map((lbl) => (
+                  <option key={lbl} value={lbl}>
+                    {lbl}
+                  </option>
+                ))}
+                {!isUnassignedRombel(form.className) &&
+                  !compatibleLabels.includes(form.className) && (
+                    <option value={form.className}>
+                      {form.className} (Saat ini)
+                    </option>
+                  )}
+              </select>
             </div>
           </div>
 

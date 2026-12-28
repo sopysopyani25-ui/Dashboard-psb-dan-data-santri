@@ -18,6 +18,7 @@ import {
   getAcademicYearStart,
   PAIRED_CYCLE_SANTRI_MIN_START,
 } from '../services/academicYearService';
+import { UNASSIGNED_ROMBEL } from '../services/rombelService';
 import {
   sanitizeActiveStudentPayload,
   sanitizeAlumniPayload,
@@ -60,19 +61,6 @@ function normalizePhoneDigits(phone: string): string {
   return (phone || '').replace(/\D/g, '').slice(-9);
 }
 
-function bumpClassName(
-  className: string,
-  fromNum: number,
-  toNum: number
-): string {
-  const trimmed = (className || '').trim();
-  const re = new RegExp(`^${fromNum}(?=\\b|[A-Za-z\\s-])`);
-  if (re.test(trimmed)) {
-    return trimmed.replace(re, String(toNum)).slice(0, 40);
-  }
-  return trimmed.slice(0, 40) || String(toNum);
-}
-
 function getNextGradeInfo(grade: GradeLevel): {
   nextGrade: GradeLevel;
   fromNum: number;
@@ -103,9 +91,7 @@ export function deriveGraduationYear(academicYear: string): string {
 function buildStudentPayloadFromActive(
   s: ActiveStudent,
   targetAcademicYear: string,
-  nextGrade: GradeLevel,
-  fromNum: number,
-  toNum: number
+  nextGrade: GradeLevel
 ): ActiveStudentFormInput {
   return sanitizeActiveStudentPayload({
     academicYear: targetAcademicYear,
@@ -114,7 +100,7 @@ function buildStudentPayloadFromActive(
     gender: s.gender,
     unitLevel: s.unitLevel,
     gradeLevel: nextGrade,
-    className: bumpClassName(s.className, fromNum, toNum),
+    className: UNASSIGNED_ROMBEL,
     dormitoryRoom: s.dormitoryRoom,
     originRegion: s.originRegion,
     originSchool: s.originSchool,
@@ -341,9 +327,7 @@ export function buildPromotionPlan(
         payload: buildStudentPayloadFromActive(
           s,
           options.targetAcademicYear,
-          nextInfo.nextGrade,
-          nextInfo.fromNum,
-          nextInfo.toNum
+          nextInfo.nextGrade
         ),
       });
     } else if (s.gradeLevel === 'Kelas 12' || s.gradeLevel === 'Kelas 9') {

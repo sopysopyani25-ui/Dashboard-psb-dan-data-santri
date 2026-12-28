@@ -221,6 +221,27 @@ export function deleteLocalActiveStudent(studentId: string): void {
   writeStored(readStored().filter((item) => item.id !== studentId));
 }
 
+export function batchUpdateLocalStudentClasses(
+  updates: Array<{ id: string; className: string }>
+): number {
+  if (updates.length === 0) return 0;
+  const map = new Map<string, string>();
+  for (const u of updates) {
+    map.set(u.id, (u.className || '').trim().slice(0, 40) || 'Belum Pembagian Rombel');
+  }
+  const now = Date.now();
+  let updatedCount = 0;
+  const next = readStored().map((item) => {
+    if (item.id && map.has(item.id)) {
+      updatedCount += 1;
+      return { ...item, className: map.get(item.id)!, updatedAtMs: now };
+    }
+    return item;
+  });
+  if (updatedCount > 0) writeStored(next);
+  return updatedCount;
+}
+
 export function seedLocalSantriSample(
   academicYear = DEFAULT_ACADEMIC_YEAR
 ): void {

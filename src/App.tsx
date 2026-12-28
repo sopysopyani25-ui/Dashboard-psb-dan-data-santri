@@ -31,6 +31,7 @@ import {
 } from './components/OverviewView';
 import { PipelineView } from './components/PipelineView';
 import { PortalHub } from './components/PortalHub';
+import { RombelConfigModal } from './components/RombelConfigModal';
 import { SantriAnalyticsView } from './components/SantriAnalyticsView';
 import { SantriFormModal } from './components/SantriFormModal';
 import { SantriOverviewView } from './components/SantriOverviewView';
@@ -60,6 +61,7 @@ import {
   removeCloudAdminEmail,
   removeCloudAdminMember,
   removeReportViewer,
+  saveCloudRombelConfig,
   saveCloudTuTariffs,
   saveCloudWorkspaceSettings,
   saveReportPinSecret,
@@ -86,6 +88,7 @@ import {
   updateLocalLead,
 } from './services/localPsbService';
 import {
+  batchUpdateLocalStudentClasses,
   createLocalActiveStudent,
   createLocalAlumni,
   deleteLocalActiveStudent,
@@ -115,6 +118,12 @@ import {
   updateLead,
 } from './services/psbService';
 import {
+  loadRombelConfig,
+  RombelConfig,
+  saveRombelConfig,
+} from './services/rombelService';
+import {
+  batchUpdateCloudStudentClasses,
   createActiveStudent,
   createAlumni,
   deleteActiveStudent,
@@ -256,6 +265,9 @@ function DashboardShell() {
   const [tuTariffs, setTuTariffs] = useState<TuTariffConfig>(() =>
     loadTuTariffs()
   );
+  const [rombelConfig, setRombelConfig] = useState<RombelConfig>(() =>
+    loadRombelConfig()
+  );
   const [taModalOpen, setTaModalOpen] = useState(false);
   const [quotaVersion, setQuotaVersion] = useState(0);
   const [masukBasis, setMasukBasis] = useState<MasukBasis>(loadMasukBasis);
@@ -312,6 +324,7 @@ function DashboardShell() {
   const [editingAlumni, setEditingAlumni] = useState<Alumni | null>(null);
   const [promotionModalOpen, setPromotionModalOpen] = useState(false);
   const [legacyImportModalOpen, setLegacyImportModalOpen] = useState(false);
+  const [rombelModalOpen, setRombelModalOpen] = useState(false);
 
   // Delete Modal State
   const [deleteTarget, setDeleteTarget] = useState<
@@ -501,9 +514,10 @@ function DashboardShell() {
     );
 
     const unsubSettings = subscribeCloudWorkspaceSettings(
-      (remoteTa, _quotas, remoteTariffs) => {
+      (remoteTa, _quotas, remoteTariffs, remoteRombel) => {
         setTaConfig(remoteTa);
         setTuTariffs(remoteTariffs);
+        setRombelConfig(remoteRombel);
         setQuotaVersion((v) => v + 1);
       }
     );
@@ -1328,6 +1342,32 @@ function DashboardShell() {
         }).catch(() => {});
       }
     }
+  };
+
+  const handleSaveRombelConfig = async (nextConfig: RombelConfig) => {
+    if (!isAdmin) {
+      throw new Error('Mode Hanya Baca: hanya Admin yang dapat mengatur rombel.');
+    }
+    const saved = saveRombelConfig(nextConfig);
+    setRombelConfig(saved);
+    if (isCloudMode && user) {
+      await saveCloudRombelConfig(taConfig, saved);
+    }
+  };
+
+  const handleBatchAssignRombel = async (
+    updates: Array<{ id: string; className: string }>
+  ) => {
+    if (!isAdmin) {
+      throw new Error('Mode Hanya Baca: hanya Admin yang dapat mengubah rombel santri.');
+    }
+    if (updates.length === 0) return;
+    if (isCloudMode && user) {
+      await batchUpdateCloudStudentClasses(updates);
+      return;
+    }
+    batchUpdateLocalStudentClasses(updates);
+    refreshLocalState();
   };
 
   // Alumni & Promotion Handlers
@@ -2232,6 +2272,7 @@ function DashboardShell() {
                       psbYear={taConfig.activeYear}
                       loading={loadingData}
                       readOnly={readOnly}
+                      rombelConfig={rombelConfig}
                       onNavigateTab={setSantriTab}
                       onOpenNewStudent={handleOpenNewStudent}
                       onOpenAlumniPortal={() => switchPortal('alumni')}
@@ -2243,6 +2284,9 @@ function DashboardShell() {
                         canManagePromotion
                           ? () => setPromotionModalOpen(true)
                           : undefined
+                      }
+                      onOpenRombelConfig={
+                        isAdmin ? () => setRombelModalOpen(true) : undefined
                       }
                     />
                   ) : santriTab === 'analytics' ? (
@@ -2258,6 +2302,7 @@ function DashboardShell() {
                       students={scopedStudents}
                       activeYear={santriEffectiveYear}
                       readOnly={readOnly}
+                      rombelConfig={rombelConfig}
                       onAddNew={handleOpenNewStudent}
                       onEdit={handleOpenEditStudent}
                       onDelete={(item) => {
@@ -2267,6 +2312,12 @@ function DashboardShell() {
                         canManagePromotion
                           ? () => setPromotionModalOpen(true)
                           : undefined
+                      }
+                      onOpenRombelConfig={
+                        isAdmin ? () => setRombelModalOpen(true) : undefined
+                      }
+                      onBatchAssignRombel={
+                        isAdmin ? handleBatchAssignRombel : undefined
                       }
                     />
                   )}
@@ -2326,11 +2377,21 @@ function DashboardShell() {
             availableYears={availableYears}
             defaultAcademicYear={defaultSantriFormYear}
             focusSection={santriFocusSection}
+            rombelConfig={rombelConfig}
             onClose={() => {
               setSantriModalOpen(false);
               setSantriFocusSection(null);
             }}
             onSubmit={handleSaveStudent}
+          />
+
+          <RombelConfigModal
+            open={rombelModalOpen}
+            academicYear={defaultSantriFormYear}
+            config={rombelConfig}
+            students={scopedStudents}
+            onClose={() => setRombelModalOpen(false)}
+            onSave={handleSaveRombelConfig}
           />
 
           <AlumniFormModal

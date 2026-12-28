@@ -138,6 +138,30 @@ export async function deleteActiveStudent(studentId: string): Promise<void> {
   }
 }
 
+export async function batchUpdateCloudStudentClasses(
+  updates: Array<{ id: string; className: string }>
+): Promise<number> {
+  if (updates.length === 0) return 0;
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+      const chunk = updates.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        const cleanClass = (item.className || '').trim().slice(0, 40) || 'Belum Pembagian Rombel';
+        batch.update(doc(db, 'activeStudents', item.id), {
+          className: cleanClass,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+    return updates.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'activeStudents');
+  }
+}
+
 export function subscribeAlumni(
   uid: string,
   isAdmin: boolean,

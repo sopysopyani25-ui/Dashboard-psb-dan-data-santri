@@ -1,8 +1,16 @@
-import { ArrowRight, Award, Download, Plus, RefreshCw } from 'lucide-react';
+import { ArrowRight, Award, Download, LayoutGrid, Plus, RefreshCw } from 'lucide-react';
 import {
   getPairedPsbYear,
   shiftAcademicYear,
 } from '../services/academicYearService';
+import {
+  doesStudentMatchRombel,
+  formatRombelLabel,
+  getRombelsForGrade,
+  isUnassignedRombel,
+  loadRombelConfig,
+  RombelConfig,
+} from '../services/rombelService';
 import {
   ActiveStudent,
   cleanParentOccupation,
@@ -18,10 +26,12 @@ interface SantriOverviewViewProps {
   alumniCount?: number;
   activeYear: string;
   psbYear?: string;
+  rombelConfig?: RombelConfig;
   loading: boolean;
   onNavigateTab: (tab: SantriActiveTab) => void;
   onOpenNewStudent: (unitLevel?: 'SMP IT' | 'SMA IT') => void;
   onOpenPromotion?: () => void;
+  onOpenRombelConfig?: () => void;
   legacyImportCount?: number;
   onOpenLegacyImport?: () => void;
   onOpenAlumniPortal?: () => void;
@@ -106,15 +116,22 @@ export function SantriOverviewView({
   alumniCount = 0,
   activeYear,
   psbYear,
+  rombelConfig,
   loading,
   onNavigateTab,
   onOpenNewStudent,
   onOpenPromotion,
+  onOpenRombelConfig,
   legacyImportCount = 0,
   onOpenLegacyImport,
   onOpenAlumniPortal,
   readOnly = false,
 }: SantriOverviewViewProps) {
+  const effectiveRombelConfig = rombelConfig || loadRombelConfig();
+  const rombelYearKey =
+    activeYear === 'ALL'
+      ? students[0]?.academicYear || '2026/2027'
+      : activeYear;
   const activeAll = countGender(students);
   const activeSmp = countGender(
     students.filter((s) => s.unitLevel === 'SMP IT')
@@ -126,6 +143,38 @@ export function SantriOverviewView({
   const gradeRow = (grade: GradeLevel) => {
     const matches = students.filter((s) => s.gradeLevel === grade);
     return countGender(matches);
+  };
+
+  const renderGradeRombelSummary = (grade: GradeLevel) => {
+    const gradeStudents = students.filter((s) => s.gradeLevel === grade);
+    const defs = getRombelsForGrade(effectiveRombelConfig, rombelYearKey, grade);
+    const parts: Array<{ label: string; count: number; muted?: boolean }> = defs.map(
+      (def) => ({
+        label: formatRombelLabel(def),
+        count: gradeStudents.filter((s) => doesStudentMatchRombel(s, def)).length,
+      })
+    );
+    const unassignedCount = gradeStudents.filter((s) =>
+      isUnassignedRombel(s.className)
+    ).length;
+    if (unassignedCount > 0) {
+      parts.push({ label: 'Belum dibagi', count: unassignedCount, muted: true });
+    }
+    return (
+      <div className="text-[11px] font-normal text-slate-600 mt-0.5 leading-snug">
+        {parts.map((p, idx) => (
+          <span key={p.label}>
+            {idx > 0 && <span className="text-slate-300 mx-1.5">|</span>}
+            <span className={p.muted ? 'text-amber-700 font-medium' : ''}>
+              {p.label}:{' '}
+              <span className="font-mono font-semibold tabular-nums">
+                {p.count}
+              </span>
+            </span>
+          </span>
+        ))}
+      </div>
+    );
   };
 
   // Aggregate Sekolah Asal + Alamat Sekolah
@@ -334,6 +383,16 @@ export function SantriOverviewView({
               </span>
             </button>
           )}
+          {!readOnly && onOpenRombelConfig && (
+            <button
+              type="button"
+              onClick={onOpenRombelConfig}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-sky-700" />
+              <span>Kelola Rombel</span>
+            </button>
+          )}
           {!readOnly && onOpenPromotion && (
             <button
               type="button"
@@ -481,7 +540,8 @@ export function SantriOverviewView({
                   return (
                     <tr key={grade} className="hover:bg-slate-50/70">
                       <td className="sticky left-0 z-10 py-2.5 px-3 text-left font-semibold text-slate-800 bg-emerald-50 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
-                        {grade} · SMP IT
+                        <div>{grade} · SMP IT</div>
+                        {renderGradeRombelSummary(grade)}
                       </td>
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-b border-r border-slate-200">
                         {row.putra}
@@ -522,7 +582,8 @@ export function SantriOverviewView({
                   return (
                     <tr key={grade} className="hover:bg-slate-50/70">
                       <td className="sticky left-0 z-10 py-2.5 px-3 text-left font-semibold text-slate-800 bg-indigo-50 border-b border-r border-slate-200 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.12)]">
-                        {grade} · SMA IT
+                        <div>{grade} · SMA IT</div>
+                        {renderGradeRombelSummary(grade)}
                       </td>
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-900 tabular-nums border-b border-r border-slate-200">
                         {row.putra}

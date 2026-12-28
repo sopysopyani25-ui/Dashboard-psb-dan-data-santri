@@ -578,7 +578,7 @@ export function GradePromotionModal({
                   Naik Kelas Otomatis (Kelas 7 → 8, 8 → 9, 10 → 11, 11 → 12)
                 </div>
                 <div className="text-slate-500 mt-0.5">
-                  Menyalin data santri TA {sourceYear} ke TA {targetYear} dengan tingkat kelas berikutnya serta menjaga data wali, asrama &amp; saudara kandung.
+                  Menyalin data santri TA {sourceYear} ke TA {targetYear} dengan tingkat kelas berikutnya, mengosongkan rombel ke <span className="font-semibold text-slate-700">&quot;Belum Pembagian Rombel&quot;</span> agar dapat disusun ulang, serta menjaga data wali, asrama &amp; saudara kandung.
                 </div>
               </div>
               <span className="font-mono font-bold text-xs px-2 py-0.5 bg-sky-100 text-sky-900 rounded">
