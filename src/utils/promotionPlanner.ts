@@ -156,10 +156,7 @@ export function buildStudentPayloadFromPsb(
     enrollmentType
   );
   const gradeLevel: GradeLevel = overrideGradeLevel || defaultGradeLevel;
-  const gradeNumber = gradeLevel.replace(/\D/g, '') || (isSmp ? '7' : '10');
-  const className = isTransfer
-    ? `${gradeNumber} ${app.gender} (Pindahan)`
-    : `${gradeNumber} ${app.gender} (Baru)`;
+  const className = UNASSIGNED_ROMBEL;
 
   const yearCode = targetAcademicYear.slice(2, 4);
   const rawCode = app.registrationCode
@@ -473,12 +470,24 @@ export function clearLastPromotionRollback(): void {
 export const LEGACY_PSB_IMPORT_MAX_START_YEAR = PAIRED_CYCLE_SANTRI_MIN_START; // 2026 (TA 2026/2027 ke bawah)
 
 export type LegacyGradeMode = 'auto' | 'Kelas 7' | 'Kelas 8' | 'Kelas 9';
+export type LegacySmaGradeMode = 'auto' | 'Kelas 10' | 'Kelas 11' | 'Kelas 12';
 
 export interface LegacyPsbImportOptions {
   /** Override penempatan kelas SMP IT per TA (default: 'auto' → Kelas 7 reguler / Kelas 8-9 pindahan). */
   smpGradeOverrideByYear?: Record<string, LegacyGradeMode>;
-  /** Sertakan pendaftar SMA IT (Internal/Eksternal) TA <= 2026/2027 jika ada. Default: false (khusus SMP IT Kelas 7-9). */
+  /** Override penempatan kelas SMA IT per TA (default: 'auto' → Kelas 10 reguler & internal / Kelas 11-12 pindahan). */
+  smaGradeOverrideByYear?: Record<string, LegacySmaGradeMode>;
+  /** Sertakan pendaftar SMA IT (Internal/Eksternal) TA <= 2026/2027. Default: true (SMP IT Kelas 7-9 & SMA IT Kelas 10-12). */
   includeSma?: boolean;
+}
+
+export function buildLegacyPsbStudentDocId(
+  applicantId: string,
+  targetAcademicYear: string
+): string {
+  const yearCompact = targetAcademicYear.replace(/\D/g, '').slice(0, 8) || '20262027';
+  const safeId = (applicantId || 'app').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  return `psb_${yearCompact}_${safeId}`;
 }
 
 export interface LegacyPsbImportYearSummary {
@@ -517,8 +526,9 @@ export function buildLegacyPsbToSantriPlan(
   allStudents: ActiveStudent[],
   options: LegacyPsbImportOptions = {}
 ): LegacyPsbImportPlan {
-  const includeSma = Boolean(options.includeSma);
-  const gradeOverrides = options.smpGradeOverrideByYear || {};
+  const includeSma = options.includeSma !== false;
+  const smpGradeOverrides = options.smpGradeOverrideByYear || {};
+  const smaGradeOverrides = options.smaGradeOverrideByYear || {};
 
   // Deduplikasi per TA tujuan (karena setiap santri masuk ke TA yang sama dengan TA PSB-nya).
   const nisByYear = new Map<string, Set<string>>();
@@ -609,11 +619,25 @@ export function buildLegacyPsbToSantriPlan(
 
     let overrideGrade: GradeLevel | undefined;
     if (isSmp) {
-      const mode = gradeOverrides[targetYr] || 'auto';
+      const mode = smpGradeOverrides[targetYr] || 'auto';
+      if (mode !== 'auto') {
+        overrideGrade = mode;
+      }
+    } else {
+      const mode = smaGradeOverrides[targetYr] || 'auto';
       if (mode !== 'auto') {
         overrideGrade = mode;
       }
     }
+
+    const matchedPrev =
+      app.track === 'internal_sma'
+        ? allStudents.find(
+            (s) =>
+              s.gradeLevel === 'Kelas 9' &&
+              normalizeKey(s.fullName) === normalizeKey(app.fullName)
+          )
+        : undefined;
 
     srcIds.add(app.id);
     np.add(npKey);
@@ -621,7 +645,7 @@ export function buildLegacyPsbToSantriPlan(
     const payload = buildStudentPayloadFromPsb(
       app,
       targetYr,
-      undefined,
+      matchedPrev,
       nis,
       overrideGrade
     );

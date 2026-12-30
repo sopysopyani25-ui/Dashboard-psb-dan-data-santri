@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -22,7 +23,10 @@ import {
   AlumniFormInput,
   cleanParentOccupation,
 } from '../types/santri';
-import { PromotionPlan } from '../utils/promotionPlanner';
+import {
+  buildLegacyPsbStudentDocId,
+  PromotionPlan,
+} from '../utils/promotionPlanner';
 import {
   sanitizeActiveStudentPayload,
   sanitizeAlumniPayload,
@@ -345,5 +349,60 @@ export async function rollbackCloudPromotionAndImport(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, 'activeStudents|alumni');
+  }
+}
+
+export async function syncCloudAcceptedLegacyPsbItems(
+  items: Array<{
+    applicantId: string;
+    targetAcademicYear: string;
+    payload: ActiveStudentFormInput;
+  }>,
+  uid: string,
+  email: string
+): Promise<{ importedPsbCount: number; createdStudentIds: string[] }> {
+  if (items.length === 0) {
+    return { importedPsbCount: 0, createdStudentIds: [] };
+  }
+  const createdStudentIds: string[] = [];
+  const CHUNK_SIZE = 400;
+  try {
+    const newItems: Array<{
+      docId: string;
+      payload: ActiveStudentFormInput;
+    }> = [];
+    for (const item of items) {
+      const docId = buildLegacyPsbStudentDocId(
+        item.applicantId,
+        item.targetAcademicYear
+      );
+      const ref = doc(db, 'activeStudents', docId);
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) continue;
+      newItems.push({ docId, payload: item.payload });
+    }
+
+    for (let i = 0; i < newItems.length; i += CHUNK_SIZE) {
+      const chunk = newItems.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const entry of chunk) {
+        const ref = doc(db, 'activeStudents', entry.docId);
+        createdStudentIds.push(ref.id);
+        batch.set(ref, {
+          ...entry.payload,
+          createdBy: uid,
+          createdByEmail: email.slice(0, 150),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+    return {
+      importedPsbCount: createdStudentIds.length,
+      createdStudentIds,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'activeStudents');
   }
 }

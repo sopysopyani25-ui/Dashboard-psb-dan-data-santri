@@ -13,6 +13,7 @@ import {
   buildLegacyPsbToSantriPlan,
   LegacyGradeMode,
   LegacyPsbImportPlan,
+  LegacySmaGradeMode,
 } from '../utils/promotionPlanner';
 
 interface LegacyPsbImportModalProps {
@@ -27,11 +28,18 @@ interface LegacyPsbImportModalProps {
   onGoToSantriYear?: (academicYear: string) => void;
 }
 
-const GRADE_MODE_OPTIONS: Array<{ value: LegacyGradeMode; label: string }> = [
+const SMP_GRADE_MODE_OPTIONS: Array<{ value: LegacyGradeMode; label: string }> = [
   { value: 'auto', label: 'Sesuai Data (7 / Pindahan 8–9)' },
   { value: 'Kelas 7', label: 'Kelas 7' },
   { value: 'Kelas 8', label: 'Kelas 8' },
   { value: 'Kelas 9', label: 'Kelas 9' },
+];
+
+const SMA_GRADE_MODE_OPTIONS: Array<{ value: LegacySmaGradeMode; label: string }> = [
+  { value: 'auto', label: 'Sesuai Data (10 / Pindahan 11–12)' },
+  { value: 'Kelas 10', label: 'Kelas 10' },
+  { value: 'Kelas 11', label: 'Kelas 11' },
+  { value: 'Kelas 12', label: 'Kelas 12' },
 ];
 
 export function LegacyPsbImportModal({
@@ -45,7 +53,10 @@ export function LegacyPsbImportModal({
   const [gradeOverrideByYear, setGradeOverrideByYear] = useState<
     Record<string, LegacyGradeMode>
   >({});
-  const [includeSma, setIncludeSma] = useState(false);
+  const [smaGradeOverrideByYear, setSmaGradeOverrideByYear] = useState<
+    Record<string, LegacySmaGradeMode>
+  >({});
+  const [includeSma, setIncludeSma] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -56,7 +67,8 @@ export function LegacyPsbImportModal({
   useEffect(() => {
     if (open) {
       setGradeOverrideByYear({});
-      setIncludeSma(false);
+      setSmaGradeOverrideByYear({});
+      setIncludeSma(true);
       setError(null);
       setResult(null);
     }
@@ -66,9 +78,10 @@ export function LegacyPsbImportModal({
     () =>
       buildLegacyPsbToSantriPlan(allApplicants, allStudents, {
         smpGradeOverrideByYear: gradeOverrideByYear,
+        smaGradeOverrideByYear,
         includeSma,
       }),
-    [allApplicants, allStudents, gradeOverrideByYear, includeSma]
+    [allApplicants, allStudents, gradeOverrideByYear, smaGradeOverrideByYear, includeSma]
   );
 
   // Hitung jumlah SMA IT yang tersedia di TA <= 2026/2027 meskipun toggle sedang off.
@@ -121,7 +134,7 @@ export function LegacyPsbImportModal({
               Pindahkan PSB Diterima (TA ≤ 2026/2027) ke Santri Aktif
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Setiap santri masuk ke <strong className="text-slate-700">TA yang sama</strong> sebagai SMP IT Kelas 7–9. Data PSB TA 2027/2028 dan seterusnya tidak dibawa.
+              Setiap santri masuk otomatis ke <strong className="text-slate-700">TA yang sama</strong> sesuai jenjang: SMP IT (Kelas 7–9) &amp; SMA IT (Kelas 10–12). Data PSB TA 2027/2028 ke atas tidak dibawa.
             </p>
           </div>
           <button
@@ -227,18 +240,18 @@ export function LegacyPsbImportModal({
                 </div>
               </div>
 
-              {/* Optional SMA toggle only if SMA accepted records exist <= 2026/2027 */}
+              {/* Optional SMA toggle (default ON) */}
               {baseSmaExcluded > 0 && (
-                <label className="flex items-start gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 cursor-pointer">
+                <label className="flex items-start gap-2.5 p-3 bg-sky-50/70 border border-sky-200 rounded-lg text-xs text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeSma}
                     onChange={(e) => setIncludeSma(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-teal-700"
+                    className="mt-0.5 rounded border-sky-400 text-sky-700"
                   />
                   <span>
-                    Ikut sertakan <strong>{baseSmaExcluded}</strong> pendaftar{' '}
-                    <strong>SMA IT</strong> (TA ≤ 2026/2027). Secara default tidak dicentang karena fokus ke SMP IT Kelas 7–9.
+                    Sertakan <strong>{baseSmaExcluded}</strong> pendaftar{' '}
+                    <strong>SMA IT</strong> (Internal &amp; Eksternal, Kelas 10–12) dari TA ≤ 2026/2027.
                   </span>
                 </label>
               )}
@@ -247,52 +260,82 @@ export function LegacyPsbImportModal({
               {plan.byYear.length > 0 ? (
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
                   <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                    Rincian per Tahun Ajaran &amp; Penempatan Kelas SMP
+                    Rincian per Tahun Ajaran &amp; Penempatan Kelas SMP / SMA
                   </div>
                   <div className="divide-y divide-slate-100">
                     {plan.byYear.map((row) => (
                       <div
                         key={row.academicYear}
-                        className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
+                        className="px-3.5 py-2.5 flex flex-col gap-2 text-xs"
                       >
-                        <div className="space-y-0.5">
-                          <div className="font-bold font-mono text-slate-900">
-                            TA {row.academicYear}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <div className="font-bold font-mono text-slate-900">
+                              TA {row.academicYear}
+                            </div>
+                            <div className="text-slate-600 tabular-nums">
+                              {row.readyCount} baru
+                              {row.skippedCount > 0
+                                ? ` · ${row.skippedCount} sudah ada`
+                                : ''}
+                              {Object.keys(row.gradeCounts).length > 0
+                                ? ` (${Object.entries(row.gradeCounts)
+                                    .sort(([a], [b]) => a.localeCompare(b))
+                                    .map(([g, c]) => `${g}: ${c}`)
+                                    .join(', ')})`
+                                : ''}
+                            </div>
                           </div>
-                          <div className="text-slate-600 tabular-nums">
-                            {row.readyCount} baru
-                            {row.skippedCount > 0
-                              ? ` · ${row.skippedCount} sudah ada`
-                              : ''}
-                            {Object.keys(row.gradeCounts).length > 0
-                              ? ` (${Object.entries(row.gradeCounts)
-                                  .sort(([a], [b]) => a.localeCompare(b))
-                                  .map(([g, c]) => `${g}: ${c}`)
-                                  .join(', ')})`
-                              : ''}
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {(row.smpCount > 0 || row.smaCount === 0) && (
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-slate-500">
+                                  SMP:
+                                </span>
+                                <select
+                                  aria-label={`Penempatan kelas SMP TA ${row.academicYear}`}
+                                  value={gradeOverrideByYear[row.academicYear] || 'auto'}
+                                  onChange={(e) =>
+                                    setGradeOverrideByYear((prev) => ({
+                                      ...prev,
+                                      [row.academicYear]: e.target.value as LegacyGradeMode,
+                                    }))
+                                  }
+                                  className="bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-medium text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
+                                >
+                                  {SMP_GRADE_MODE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                            {includeSma && row.smaCount > 0 && (
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-slate-500">
+                                  SMA:
+                                </span>
+                                <select
+                                  aria-label={`Penempatan kelas SMA TA ${row.academicYear}`}
+                                  value={smaGradeOverrideByYear[row.academicYear] || 'auto'}
+                                  onChange={(e) =>
+                                    setSmaGradeOverrideByYear((prev) => ({
+                                      ...prev,
+                                      [row.academicYear]: e.target.value as LegacySmaGradeMode,
+                                    }))
+                                  }
+                                  className="bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-medium text-slate-800 focus:outline-none focus:border-sky-700 cursor-pointer"
+                                >
+                                  {SMA_GRADE_MODE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-[11px] text-slate-500">
-                            Kelas SMP:
-                          </span>
-                          <select
-                            aria-label={`Penempatan kelas SMP TA ${row.academicYear}`}
-                            value={gradeOverrideByYear[row.academicYear] || 'auto'}
-                            onChange={(e) =>
-                              setGradeOverrideByYear((prev) => ({
-                                ...prev,
-                                [row.academicYear]: e.target.value as LegacyGradeMode,
-                              }))
-                            }
-                            className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs font-medium text-slate-800 focus:outline-none focus:border-teal-700 cursor-pointer"
-                          >
-                            {GRADE_MODE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
                         </div>
                       </div>
                     ))}

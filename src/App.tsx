@@ -97,6 +97,7 @@ import {
   loadLocalActiveStudents,
   loadLocalAlumni,
   rollbackLocalPromotionAndImport,
+  syncLocalAcceptedLegacyPsbItems,
   updateLocalActiveStudent,
   updateLocalAlumni,
 } from './services/localSantriService';
@@ -132,6 +133,7 @@ import {
   rollbackCloudPromotionAndImport,
   subscribeActiveStudents,
   subscribeAlumni,
+  syncCloudAcceptedLegacyPsbItems,
   updateActiveStudent,
   updateAlumni,
 } from './services/santriService';
@@ -179,6 +181,7 @@ import {
 import {
   buildLegacyPsbToSantriPlan,
   clearLastPromotionRollback,
+  isLegacyPsbYear,
   LegacyPsbImportPlan,
   loadLastPromotionRollback,
   PromotionPlan,
@@ -347,6 +350,7 @@ function DashboardShell() {
     );
   const migratedSessionKeyRef = useRef<string>('');
   const autoLeadBackfillSessionRef = useRef<string>('');
+  const autoLegacySantriSyncSessionRef = useRef<string>('');
   const hasUserSelectedTaRef = useRef<boolean>(hasSavedAcademicYearConfig());
 
   useEffect(() => {
@@ -743,6 +747,71 @@ function DashboardShell() {
     externalLeadSyncPlan.totalOps,
   ]);
 
+  // Auto-sync semua pendaftar PSB Diterima dari TA <= 2026/2027 (SMP IT Kelas 7-9 & SMA IT Kelas 10-12)
+  // ke Data Santri Aktif di TA yang sama. Data PSB TA 2027/2028+ otomatis dikecualikan.
+  useEffect(() => {
+    if (!authReady || loadingData || !isAdmin) return;
+    if (legacyPsbImportPlan.items.length === 0) return;
+
+    const sessionKey = isCloudMode && uid ? `cloud_${uid}` : 'local';
+    if (autoLegacySantriSyncSessionRef.current === sessionKey) return;
+    autoLegacySantriSyncSessionRef.current = sessionKey;
+
+    const syncItems = legacyPsbImportPlan.items.map((item) => ({
+      applicantId: item.applicant.id,
+      targetAcademicYear: item.targetAcademicYear,
+      payload: item.payload,
+    }));
+
+    if (isCloudMode && uid) {
+      syncCloudAcceptedLegacyPsbItems(
+        syncItems,
+        uid,
+        user?.email || 'tu@ummulquro.sch.id'
+      ).catch(() => {
+        autoLegacySantriSyncSessionRef.current = '';
+      });
+    } else {
+      syncLocalAcceptedLegacyPsbItems(syncItems, taConfig.teamName);
+      refreshLocalState();
+    }
+  }, [
+    authReady,
+    loadingData,
+    isAdmin,
+    isCloudMode,
+    uid,
+    user?.email,
+    taConfig.teamName,
+    legacyPsbImportPlan.items,
+  ]);
+
+  const autoSyncSingleAcceptedLegacyApplicant = async (
+    candidate: Applicant
+  ): Promise<void> => {
+    if (candidate.status !== 'diterima') return;
+    if (!isLegacyPsbYear(candidate.academicYear)) return;
+    const plan = buildLegacyPsbToSantriPlan([candidate], students, {
+      includeSma: true,
+    });
+    if (plan.items.length === 0) return;
+    const syncItems = plan.items.map((item) => ({
+      applicantId: item.applicant.id,
+      targetAcademicYear: item.targetAcademicYear,
+      payload: item.payload,
+    }));
+    if (isCloudMode && uid) {
+      await syncCloudAcceptedLegacyPsbItems(
+        syncItems,
+        uid,
+        user?.email || 'tu@ummulquro.sch.id'
+      );
+      return;
+    }
+    syncLocalAcceptedLegacyPsbItems(syncItems, taConfig.teamName);
+    refreshLocalState();
+  };
+
   const handleUpdateTaConfig = (next: AcademicYearConfig) => {
     hasUserSelectedTaRef.current = true;
     const saved = saveAcademicYearConfig(next);
@@ -980,6 +1049,8 @@ function DashboardShell() {
         : {}),
     };
 
+    let savedApplicantId = editingApplicant?.id || '';
+
     if (isCloudMode && user) {
       if (editingApplicant) {
         await updateApplicant(editingApplicant.id, payloadToSave);
@@ -989,6 +1060,7 @@ function DashboardShell() {
           user.uid,
           user.email || 'panitia@pesantren.id'
         );
+        savedApplicantId = newId;
         if (convertingLeadId) {
           const explicitLead = leads.find((l) => l.id === convertingLeadId);
           await markLeadConverted(
@@ -1028,6 +1100,7 @@ function DashboardShell() {
         updateLocalApplicant(editingApplicant.id, payloadToSave);
       } else {
         const newId = createLocalApplicant(payloadToSave, taConfig.teamName);
+        savedApplicantId = newId;
         if (convertingLeadId) {
           const explicitLead = leads.find((l) => l.id === convertingLeadId);
           markLocalLeadConverted(
@@ -1062,6 +1135,21 @@ function DashboardShell() {
         }
       }
       refreshLocalState();
+    }
+
+    if (
+      savedApplicantId &&
+      payloadToSave.status === 'diterima' &&
+      isLegacyPsbYear(payloadToSave.academicYear)
+    ) {
+      const candidateApplicant = {
+        ...(editingApplicant || ({} as Applicant)),
+        ...payloadToSave,
+        id: savedApplicantId,
+      } as Applicant;
+      await autoSyncSingleAcceptedLegacyApplicant(candidateApplicant).catch(
+        () => {}
+      );
     }
 
     const updatedBy = user?.displayName || user?.email || 'Admin';
@@ -1117,10 +1205,19 @@ function DashboardShell() {
     if (!isAdmin) throw new Error('Mode Hanya Baca: hanya Admin yang dapat mengubah status.');
     if (isCloudMode) {
       await updateApplicantStatus(applicantId, payload);
-      return;
+    } else {
+      updateLocalApplicantStatus(applicantId, payload);
+      refreshLocalState();
     }
-    updateLocalApplicantStatus(applicantId, payload);
-    refreshLocalState();
+    if (payload.status === 'diterima') {
+      const existing = applicants.find((a) => a.id === applicantId);
+      if (existing && isLegacyPsbYear(existing.academicYear)) {
+        await autoSyncSingleAcceptedLegacyApplicant({
+          ...existing,
+          status: 'diterima',
+        }).catch(() => {});
+      }
+    }
   };
 
   const handleUpdateReRegistrationDocs = async (
@@ -1481,26 +1578,20 @@ function DashboardShell() {
       new Set(plan.items.map((item) => item.targetAcademicYear))
     ).sort((a, b) => a.localeCompare(b));
 
-    const promoPlan: PromotionPlan = {
-      promotedStudents: [],
-      graduatedAlumni: [],
-      importedFromPsb: plan.items.map((item) => ({
-        applicant: item.applicant,
-        payload: item.payload,
-      })),
-      skippedStudentsCount: 0,
-      skippedAlumniCount: 0,
-      skippedPsbCount: plan.skippedExistingCount,
-    };
+    const syncItems = plan.items.map((item) => ({
+      applicantId: item.applicant.id,
+      targetAcademicYear: item.targetAcademicYear,
+      payload: item.payload,
+    }));
 
     const res =
       isCloudMode && user
-        ? await executeCloudPromotionAndImport(
-            promoPlan,
+        ? await syncCloudAcceptedLegacyPsbItems(
+            syncItems,
             user.uid,
             user.email || 'tu@ummulquro.sch.id'
           )
-        : executeLocalPromotionAndImport(promoPlan, taConfig.teamName);
+        : syncLocalAcceptedLegacyPsbItems(syncItems, taConfig.teamName);
 
     if (!isCloudMode) {
       refreshLocalState();

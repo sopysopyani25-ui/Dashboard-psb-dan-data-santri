@@ -6,7 +6,10 @@ import {
   Alumni,
   AlumniFormInput,
 } from '../types/santri';
-import { PromotionPlan } from '../utils/promotionPlanner';
+import {
+  buildLegacyPsbStudentDocId,
+  PromotionPlan,
+} from '../utils/promotionPlanner';
 import {
   sanitizeActiveStudentPayload,
   sanitizeAlumniPayload,
@@ -643,5 +646,47 @@ export function rollbackLocalPromotionAndImport(
   return {
     deletedStudents,
     deletedAlumni,
+  };
+}
+
+export function syncLocalAcceptedLegacyPsbItems(
+  items: Array<{
+    applicantId: string;
+    targetAcademicYear: string;
+    payload: ActiveStudentFormInput;
+  }>,
+  teamName = 'Tim Tata Usaha Santri'
+): { importedPsbCount: number; createdStudentIds: string[] } {
+  if (items.length === 0) {
+    return { importedPsbCount: 0, createdStudentIds: [] };
+  }
+  const existing = readStored();
+  const existingIds = new Set(existing.map((s) => s.id));
+  const now = Date.now();
+  const created: StoredStudent[] = [];
+
+  items.forEach((item, idx) => {
+    const id = buildLegacyPsbStudentDocId(
+      item.applicantId,
+      item.targetAcademicYear
+    );
+    if (existingIds.has(id)) return;
+    existingIds.add(id);
+    created.push({
+      id,
+      ...item.payload,
+      createdBy: 'local_tu',
+      createdByEmail: teamName.slice(0, 80),
+      createdAtMs: now - idx,
+      updatedAtMs: now - idx,
+    });
+  });
+
+  if (created.length > 0) {
+    writeStored([...created, ...existing]);
+  }
+  return {
+    importedPsbCount: created.length,
+    createdStudentIds: created.map((s) => s.id),
   };
 }

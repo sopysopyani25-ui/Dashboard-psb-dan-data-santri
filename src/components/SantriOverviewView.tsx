@@ -306,7 +306,7 @@ export function SantriOverviewView({
             <span className="font-bold">
               Ditemukan {legacyImportCount} santri PSB Diterima (TA ≤ 2026/2027)
             </span>{' '}
-            yang belum masuk ke Data Santri Aktif. Pindahkan sekarang ke <strong>TA yang sama</strong> sebagai SMP IT Kelas 7–9 (data PSB TA 2027/2028 ke atas tidak ikut dibawa).
+            yang belum masuk ke Data Santri Aktif. Sistem akan menyinkronkan ke <strong>TA yang sama</strong> sesuai jenjang (SMP IT Kelas 7–9 &amp; SMA IT Kelas 10–12); data PSB TA 2027/2028 ke atas tidak ikut dibawa.
           </div>
           <button
             type="button"
