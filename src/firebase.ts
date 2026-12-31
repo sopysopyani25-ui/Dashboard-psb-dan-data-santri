@@ -31,6 +31,7 @@ export const BOOTSTRAPPED_ADMIN_EMAILS = [
   'sopysopyani25@gmail.com',
   'admisihumasmedia@gmail.com',
   'wildawasviah2625@gmail.com',
+  'wantoroalquds@gmail.com',
 ] as const;
 
 export function isAdmisiDefaultEmail(email?: string | null): boolean {

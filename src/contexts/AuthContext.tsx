@@ -46,10 +46,25 @@ function formatAuthError(err: unknown): string {
     return `Domain "${host}" belum didaftarkan di Firebase Console. Buka console.firebase.google.com → project gen-lang-client-0452028653 → Authentication → Settings → Authorized domains → Add domain → masukkan "${host}".`;
   }
   if (raw.includes('auth/popup-blocked')) {
-    return 'Popup login diblokir browser. Izinkan popup di pengaturan browser lalu klik Masuk dengan Google lagi.';
+    return 'Popup login diblokir browser. Jika dibuka dari WhatsApp/aplikasi lain, salin link lalu buka langsung di Chrome/Safari dan izinkan popup.';
   }
   if (raw.includes('auth/popup-closed-by-user')) {
-    return 'Login Google dibatalkan sebelum selesai.';
+    return 'Jendela login Google tertutup sebelum selesai. Coba buka link langsung di Chrome/Safari lalu ulangi Masuk dengan Google.';
+  }
+  if (raw.includes('auth/cancelled-popup-request')) {
+    return 'Permintaan login Google bertumpuk atau dibatalkan. Tunggu sebentar lalu klik Masuk dengan Google sekali saja.';
+  }
+  if (raw.includes('auth/network-request-failed')) {
+    return 'Koneksi jaringan ke Google/Firebase terputus. Periksa koneksi internet lalu coba lagi.';
+  }
+  if (raw.includes('auth/operation-not-allowed')) {
+    return 'Metode Login Google belum aktif di Firebase Console. Hubungi pemilik aplikasi untuk mengaktifkan Google Sign-In.';
+  }
+  if (raw.includes('auth/user-disabled')) {
+    return 'Akun Google ini dinonaktifkan pada Firebase Authentication. Hubungi pemilik aplikasi.';
+  }
+  if (raw.includes('auth/internal-error')) {
+    return 'Terjadi kendala pada layanan login Google/browser (biasanya cookie pihak ketiga diblokir atau dibuka dari browser dalam aplikasi). Buka link langsung di Chrome/Safari lalu coba lagi.';
   }
   return raw || 'Gagal masuk dengan akun Google.';
 }
@@ -69,8 +84,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubAdminEmailDoc: (() => void) | null = null;
     let unsubReportPinDoc: (() => void) | null = null;
     let unsubViewerDoc: (() => void) | null = null;
+    let readinessTimer: number | null = null;
 
     const cleanupSubs = () => {
+      if (readinessTimer !== null) {
+        window.clearTimeout(readinessTimer);
+        readinessTimer = null;
+      }
       if (unsubAdminDoc) {
         unsubAdminDoc();
         unsubAdminDoc = null;
@@ -106,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setIsAdmin(true);
           setIsAdmisiDefault(isAdmisiDefaultEmail(emailLower));
           setIsViewerVerified(false);
+          setAuthError(null);
           setAuthReady(true);
           return;
         }
@@ -125,6 +146,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let reportPinChecked = false;
         let viewerChecked = false;
 
+        readinessTimer = window.setTimeout(() => {
+          if (!cancelled) {
+            setAuthReady(true);
+          }
+        }, 6000);
+
         const syncState = () => {
           if (cancelled) return;
           const adminFlag = uidAdmin || emailAdmin;
@@ -135,12 +162,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setIsAdmin(adminFlag);
           setIsAdmisiDefault(false);
           setIsViewerVerified(!adminFlag && pinOk);
+          if (adminFlag) {
+            setAuthError(null);
+          }
           if (
-            uidChecked &&
-            emailChecked &&
-            reportPinChecked &&
-            viewerChecked
+            adminFlag ||
+            (uidChecked &&
+              emailChecked &&
+              reportPinChecked &&
+              viewerChecked)
           ) {
+            if (readinessTimer !== null) {
+              window.clearTimeout(readinessTimer);
+              readinessTimer = null;
+            }
             setAuthReady(true);
           }
         };
@@ -240,6 +275,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsAdmin(false);
         setIsAdmisiDefault(false);
         setIsViewerVerified(false);
+        if (currentUser && !currentUser.emailVerified) {
+          setAuthError(
+            `Email "${currentUser.email || 'Google'}" terdeteksi belum terverifikasi oleh Google sehingga belum dapat masuk ke dashboard.`
+          );
+        }
         setAuthReady(true);
       }
     });
