@@ -40,7 +40,7 @@ import { Sidebar } from './components/Sidebar';
 import { StatusReasonModal } from './components/StatusReasonModal';
 import { TuFinanceView } from './components/TuFinanceView';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { formatFirestoreErrorForUi } from './firebase';
+import { formatFirestoreErrorForUi, isTrustedGoogleUser } from './firebase';
 import {
   AcademicYearConfig,
   getPairedSantriYear,
@@ -339,7 +339,7 @@ function DashboardShell() {
   >(null);
 
   const uid = user?.uid;
-  const emailVerified = Boolean(user?.emailVerified);
+  const emailVerified = isTrustedGoogleUser(user);
   const isCloudMode = Boolean(authReady && uid && emailVerified);
   const hasSharedReadAccess = isCloudMode && (isAdmin || isViewer);
   const readOnly = !isAdmin;
@@ -1776,7 +1776,7 @@ function DashboardShell() {
     );
   }
 
-  if (!user || !user.emailVerified) {
+  if (!user || !isTrustedGoogleUser(user)) {
     return <LoginScreen />;
   }
 

@@ -47,6 +47,50 @@ export function isBootstrappedAdminEmail(email?: string | null): boolean {
   );
 }
 
+export function getResolvedUserEmail(
+  user:
+    | {
+        email?: string | null;
+        providerData?: Array<{ providerId?: string | null; email?: string | null }>;
+      }
+    | null
+    | undefined
+): string {
+  if (!user) return '';
+  const googleProvider = user.providerData?.find(
+    (p) => p.providerId === 'google.com' && Boolean(p.email?.trim())
+  );
+  return (
+    googleProvider?.email ||
+    user.email ||
+    user.providerData?.find((p) => Boolean(p.email?.trim()))?.email ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+}
+
+export function isTrustedGoogleUser(
+  user:
+    | {
+        email?: string | null;
+        emailVerified?: boolean | null;
+        isAnonymous?: boolean | null;
+        providerData?: Array<{ providerId?: string | null; email?: string | null }>;
+      }
+    | null
+    | undefined
+): boolean {
+  if (!user || user.isAnonymous) return false;
+  if (user.emailVerified) return true;
+  const hasGoogleProvider = Boolean(
+    user.providerData?.some(
+      (p) => p.providerId === 'google.com' && Boolean(p.email?.trim() || user.email?.trim())
+    )
+  );
+  return hasGoogleProvider;
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

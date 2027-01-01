@@ -10,8 +10,10 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import {
   auth,
   db,
+  getResolvedUserEmail,
   isAdmisiDefaultEmail,
   isBootstrappedAdminEmail,
+  isTrustedGoogleUser,
 } from '../firebase';
 import {
   DEFAULT_REPORT_PIN,
@@ -113,14 +115,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       cleanupSubs();
       setUser(currentUser);
 
-      if (currentUser && currentUser.emailVerified) {
-        const emailLower = (
-          currentUser.email ||
-          currentUser.providerData?.[0]?.email ||
-          ''
-        )
-          .trim()
-          .toLowerCase();
+      if (currentUser && isTrustedGoogleUser(currentUser)) {
+        const emailLower = getResolvedUserEmail(currentUser);
 
         if (isBootstrappedAdminEmail(emailLower)) {
           setIsAdmin(true);
@@ -275,9 +271,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsAdmin(false);
         setIsAdmisiDefault(false);
         setIsViewerVerified(false);
-        if (currentUser && !currentUser.emailVerified) {
+        if (currentUser && !isTrustedGoogleUser(currentUser)) {
           setAuthError(
-            `Email "${currentUser.email || 'Google'}" terdeteksi belum terverifikasi oleh Google sehingga belum dapat masuk ke dashboard.`
+            `Email "${getResolvedUserEmail(currentUser) || 'Google'}" terdeteksi belum terverifikasi oleh Google sehingga belum dapat masuk ke dashboard.`
           );
         }
         setAuthReady(true);
@@ -306,13 +302,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyReportPin = async (pin: string) => {
-    if (!user || !user.emailVerified) {
+    if (!user || !isTrustedGoogleUser(user)) {
       throw new Error('Silakan login dengan akun Google terlebih dahulu.');
     }
+    const resolvedEmail = getResolvedUserEmail(user);
     await verifyReportViewerPin({
       uid: user.uid,
-      email: user.email || user.providerData?.[0]?.email || '',
-      name: user.displayName || user.email || 'Pengunjung Laporan',
+      email: resolvedEmail,
+      name: user.displayName || resolvedEmail || 'Pengunjung Laporan',
       pin,
     });
     setIsViewerVerified(true);
@@ -330,7 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthError = () => setAuthError(null);
   const isViewer = Boolean(
-    authReady && user && user.emailVerified && !isAdmin && isViewerVerified
+    authReady && user && isTrustedGoogleUser(user) && !isAdmin && isViewerVerified
   );
 
   return (
