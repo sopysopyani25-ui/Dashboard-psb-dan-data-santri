@@ -42,31 +42,33 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function formatAuthError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
+  const codeMatch = raw.match(/auth\/[a-z0-9-]+/i);
+  const codeSuffix = codeMatch ? ` (${codeMatch[0]})` : '';
   if (raw.includes('auth/unauthorized-domain')) {
     const host =
       typeof window !== 'undefined' ? window.location.hostname : 'domain-anda';
-    return `Domain "${host}" belum didaftarkan di Firebase Console. Buka console.firebase.google.com → project gen-lang-client-0452028653 → Authentication → Settings → Authorized domains → Add domain → masukkan "${host}".`;
+    return `Domain "${host}" belum didaftarkan di Firebase Console. Buka console.firebase.google.com → project gen-lang-client-0452028653 → Authentication → Settings → Authorized domains → Add domain → masukkan "${host}".${codeSuffix}`;
   }
   if (raw.includes('auth/popup-blocked')) {
-    return 'Popup login diblokir browser. Jika dibuka dari WhatsApp/aplikasi lain, salin link lalu buka langsung di Chrome/Safari dan izinkan popup.';
+    return `Popup login diblokir browser. Jika dibuka dari WhatsApp/aplikasi lain, salin link lalu buka langsung di Chrome/Safari dan izinkan popup.${codeSuffix}`;
   }
   if (raw.includes('auth/popup-closed-by-user')) {
-    return 'Jendela login Google tertutup sebelum selesai. Coba buka link langsung di Chrome/Safari lalu ulangi Masuk dengan Google.';
+    return `Jendela login Google tertutup sebelum selesai. Coba buka link langsung di Chrome/Safari lalu ulangi Masuk dengan Google.${codeSuffix}`;
   }
   if (raw.includes('auth/cancelled-popup-request')) {
-    return 'Permintaan login Google bertumpuk atau dibatalkan. Tunggu sebentar lalu klik Masuk dengan Google sekali saja.';
+    return `Permintaan login Google bertumpuk atau dibatalkan. Tunggu sebentar lalu klik Masuk dengan Google sekali saja.${codeSuffix}`;
   }
   if (raw.includes('auth/network-request-failed')) {
-    return 'Koneksi jaringan ke Google/Firebase terputus. Periksa koneksi internet lalu coba lagi.';
+    return `Koneksi jaringan ke Google/Firebase terputus. Periksa koneksi internet lalu coba lagi.${codeSuffix}`;
   }
   if (raw.includes('auth/operation-not-allowed')) {
-    return 'Metode Login Google belum aktif di Firebase Console. Hubungi pemilik aplikasi untuk mengaktifkan Google Sign-In.';
+    return `Metode Login Google belum aktif di Firebase Console. Hubungi pemilik aplikasi untuk mengaktifkan Google Sign-In.${codeSuffix}`;
   }
   if (raw.includes('auth/user-disabled')) {
-    return 'Akun Google ini dinonaktifkan pada Firebase Authentication. Hubungi pemilik aplikasi.';
+    return `Akun Google ini dinonaktifkan pada Firebase Authentication. Hubungi pemilik aplikasi.${codeSuffix}`;
   }
   if (raw.includes('auth/internal-error')) {
-    return 'Terjadi kendala pada layanan login Google/browser (biasanya cookie pihak ketiga diblokir atau dibuka dari browser dalam aplikasi). Buka link langsung di Chrome/Safari lalu coba lagi.';
+    return `Terjadi kendala pada layanan login Google/browser (biasanya cookie pihak ketiga diblokir atau dibuka dari browser dalam aplikasi). Buka link langsung di Chrome/Safari lalu coba lagi.${codeSuffix}`;
   }
   return raw || 'Gagal masuk dengan akun Google.';
 }
@@ -271,11 +273,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsAdmin(false);
         setIsAdmisiDefault(false);
         setIsViewerVerified(false);
-        if (currentUser && !isTrustedGoogleUser(currentUser)) {
-          setAuthError(
-            `Email "${getResolvedUserEmail(currentUser) || 'Google'}" terdeteksi belum terverifikasi oleh Google sehingga belum dapat masuk ke dashboard.`
-          );
-        }
         setAuthReady(true);
       }
     });

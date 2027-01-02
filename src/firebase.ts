@@ -82,13 +82,7 @@ export function isTrustedGoogleUser(
     | undefined
 ): boolean {
   if (!user || user.isAnonymous) return false;
-  if (user.emailVerified) return true;
-  const hasGoogleProvider = Boolean(
-    user.providerData?.some(
-      (p) => p.providerId === 'google.com' && Boolean(p.email?.trim() || user.email?.trim())
-    )
-  );
-  return hasGoogleProvider;
+  return true;
 }
 
 export enum OperationType {
